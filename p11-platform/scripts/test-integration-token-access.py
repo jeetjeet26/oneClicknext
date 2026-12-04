@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / 'supabase/migrations/20261103232655_protect_integration_credentials_and_ad_links.sql'
+MIGRATION = ROOT / 'supabase/migrations/20261204212249_protect_integration_credentials_and_ad_links.sql'
 TESTS = ROOT / 'supabase/tests/integration_token_access.test.sql'
 
 test_sql = TESTS.read_text()
