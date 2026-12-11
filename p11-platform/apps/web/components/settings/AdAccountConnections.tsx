@@ -1,4 +1,5 @@
 'use client'
+import { confirmAction } from '@/components/ui/AppDialogs'
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -173,7 +174,7 @@ export function AdAccountConnections({ propertyId, propertyName }: { propertyId:
   }
 
   async function unlink(connection: AdConnection) {
-    if (!window.confirm(`Unlink ${connection.account_name || connection.account_id} from ${propertyName}?`)) return
+    if (!(await confirmAction(`Unlink ${connection.account_name || connection.account_id} from ${propertyName}?`, 'Unlink'))) return
     setUnlinking(connection.id)
     setActionError(null)
     try {
@@ -195,7 +196,7 @@ export function AdAccountConnections({ propertyId, propertyName }: { propertyId:
   return <section aria-label={`Advertising connections for ${propertyName}`} className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">Advertising connections for {propertyName}</h3>
-      <button type="button" onClick={reload} disabled={!list && !error || picker !== null || unlinking !== null} className={outlineButton}>Refresh connections</button>
+      <button type="button" onClick={reload} disabled={!list && !error || picker !== null || unlinking !== null} className={outlineButton} aria-label="Refresh connections">Refresh</button>
     </div>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     {actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}

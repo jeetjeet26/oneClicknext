@@ -100,7 +100,7 @@ export function CommunityProfileCard({ profile, property }: Props) {
             className="flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors text-sm font-medium"
           >
             <Edit2 className="h-4 w-4" />
-            Edit Profile
+            Edit profile
           </button>
         </div>
       </div>
@@ -110,7 +110,7 @@ export function CommunityProfileCard({ profile, property }: Props) {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <InfoItem
             icon={<Building2 className="h-4 w-4" />}
-            label="Property Type"
+            label="Property type"
             value={displayPropertyType}
           />
           <InfoItem
@@ -120,7 +120,7 @@ export function CommunityProfileCard({ profile, property }: Props) {
           />
           <InfoItem
             icon={<Calendar className="h-4 w-4" />}
-            label="Year Built"
+            label="Year built"
             value={yearBuilt?.toString() || 'Not specified'}
           />
           <InfoItem
@@ -150,7 +150,7 @@ export function CommunityProfileCard({ profile, property }: Props) {
           {/* Brand Voice */}
           {brandVoice && (
             <div className="md:col-span-2 lg:col-span-3">
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">Brand Voice</p>
+              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">Brand voice</p>
               <p className="text-sm text-slate-700">{brandVoice}</p>
             </div>
           )}

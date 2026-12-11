@@ -1,167 +1,183 @@
 import {
-  Activity,
   BarChart3,
+  BookOpen,
   Bot,
   Building2,
-  ClipboardList,
   FileText,
-  Flame,
   Globe,
+  Home,
   LayoutDashboard,
   MessageSquare,
-  Search,
+  Plug,
   Settings,
-  ShieldCheck,
   Sparkles,
   Star,
   TrendingUp,
   User,
   Users,
   Wand2,
+  type LucideIcon,
 } from "lucide-react";
 
-export const navigationGroups = [
+export type NavigationScope = "portfolio" | "community" | "admin";
+export type NavigationTab = { href: string; label: string };
+export type NavigationItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  description: string;
+  /** Sibling pages that share this destination, shown as tabs above the page. */
+  tabs?: NavigationTab[];
+  /** Other path prefixes that belong to this destination. */
+  includes?: string[];
+};
+export type NavigationGroup = {
+  scope: NavigationScope;
+  label: string;
+  items: NavigationItem[];
+};
+
+// Portfolio pages cover every community. Community pages follow the community
+// chosen in the sidebar. Admin pages manage the agency itself.
+export const navigationGroups: NavigationGroup[] = [
   {
-    label: "Workspace",
+    scope: "portfolio",
+    label: "Portfolio",
     items: [
       {
-        href: "/dashboard/properties/new",
-        label: "Onboarding",
-        icon: ClipboardList,
-        description: "Add a property and complete its setup",
+        href: "/dashboard/home",
+        label: "Home",
+        icon: Home,
+        description: "Every community at a glance",
+        includes: ["/dashboard/properties"],
       },
+      {
+        href: "/dashboard/portfolio",
+        label: "Assistant",
+        icon: Bot,
+        description: "Ask about or compare several communities",
+      },
+    ],
+  },
+  {
+    scope: "community",
+    label: "Community",
+    items: [
       {
         href: "/dashboard",
         label: "Overview",
         icon: LayoutDashboard,
-        description: "Your property at a glance",
+        description: "This community's last 30 days",
       },
       {
         href: "/dashboard/community",
         label: "Community knowledge",
-        icon: Building2,
-        description: "Property facts, floor plans, sources, brand and assets",
+        icon: BookOpen,
+        description: "Facts, floor plans, sources, files and brand",
+        includes: ["/dashboard/brandforge"],
       },
-    ],
-  },
-  {
-    label: "Leasing & relationships",
-    items: [
       {
         href: "/dashboard/leads",
-        label: "TourSpark",
+        label: "Leads",
         icon: Users,
-        description: "Leads and tours",
+        description: "Leads, tours and follow-up",
+        tabs: [
+          { href: "/dashboard/leads", label: "Leads and tours" },
+          { href: "/dashboard/leadpulse", label: "Lead scoring" },
+        ],
       },
       {
         href: "/dashboard/lumaleasing",
-        label: "LumaLeasing",
+        label: "Conversations",
         icon: MessageSquare,
-        description: "Conversations and inquiries",
-      },
-      {
-        href: "/dashboard/leadpulse",
-        label: "LeadPulse",
-        icon: Flame,
-        description: "Follow-up and engagement",
+        description: "Leasing assistant chats and inquiries",
       },
       {
         href: "/dashboard/reviewflow",
-        label: "ReviewFlow AI",
+        label: "Reviews",
         icon: Star,
         description: "Reviews and reputation",
       },
-    ],
-  },
-  {
-    label: "Marketing & insights",
-    items: [
+      {
+        href: "/dashboard/intelligence",
+        label: "Performance",
+        icon: BarChart3,
+        description: "Campaign results, data sources and recommendations",
+      },
       {
         href: "/dashboard/siteforge",
-        label: "SiteForge",
+        label: "Website",
         icon: Globe,
-        description: "Website generation and packages",
+        description: "Website generation and versions",
       },
       {
         href: "/dashboard/forgestudio",
-        label: "ForgeStudio AI",
+        label: "Content",
         icon: Wand2,
-        description: "Creative and content",
+        description: "Social content and creative",
       },
       {
         href: "/dashboard/marketvision",
-        label: "MarketVision 360",
+        label: "Market",
         icon: TrendingUp,
-        description: "Market intelligence",
+        description: "Competitors, pricing and search visibility",
+        tabs: [
+          { href: "/dashboard/marketvision", label: "Competitors and pricing" },
+          { href: "/dashboard/propertyaudit", label: "Search and AI visibility" },
+        ],
       },
       {
-        href: "/dashboard/propertyaudit",
-        label: "PropertyAudit",
-        icon: Search,
-        description: "Visibility and website health",
+        href: "/dashboard/delivery",
+        label: "Reporting",
+        icon: FileText,
+        description: "Client reports, agency review and history",
+        tabs: [
+          { href: "/dashboard/delivery", label: "Client reports" },
+          { href: "/dashboard/agency", label: "Agency review" },
+          { href: "/dashboard/activity", label: "Activity history" },
+        ],
       },
       {
-        href: "/dashboard/intelligence",
-        label: "Property intelligence",
-        icon: Sparkles,
-        description: "Performance, market context and measured results",
-      },
-      {
-        href: "/dashboard/portfolio",
-        label: "Portfolio assistant",
-        icon: Bot,
-        description: "Find and compare explicitly selected communities",
+        href: "/dashboard/pipelines",
+        label: "Setup",
+        icon: Plug,
+        description: "Data imports, CRM and workflows",
+        tabs: [
+          { href: "/dashboard/pipelines", label: "Data imports" },
+          { href: "/dashboard/settings/crm", label: "CRM" },
+          { href: "/dashboard/settings/workflows", label: "Workflows" },
+        ],
       },
     ],
   },
   {
-    label: "Operations",
+    scope: "admin",
+    label: "Admin",
     items: [
       {
-        href: "/dashboard/delivery",
-        label: "Client reporting",
-        icon: FileText,
-        description: "Client reports and leasing outcomes",
-      },
-      {
-        href: "/dashboard/agency",
-        label: "Agency review",
-        icon: ShieldCheck,
-        description: "Review agency work",
-      },
-      {
-        href: "/dashboard/activity",
-        label: "Activity history",
-        icon: Activity,
-        description: "Changes and decisions",
-      },
-      {
-        href: "/dashboard/pipelines",
-        label: "Pipelines",
-        icon: FileText,
-        description: "Data imports and connections",
-      },
-      {
         href: "/dashboard/team",
-        label: "Team",
-        icon: Users,
-        description: "Internal team access",
+        label: "Team and clients",
+        icon: Building2,
+        description: "Team access and client logins",
+        tabs: [
+          { href: "/dashboard/team", label: "Team" },
+          { href: "/dashboard/clients", label: "Client access" },
+        ],
       },
       {
-        href: "/dashboard/clients",
-        label: "Client access",
-        icon: Building2,
-        description: "Client logins and assigned properties",
+        href: "/dashboard/settings",
+        label: "Settings",
+        icon: Settings,
+        description: "Organization, account and ad accounts",
+        tabs: [
+          { href: "/dashboard/settings", label: "Organization and account" },
+          { href: "/dashboard/settings/advertising", label: "Advertising accounts" },
+        ],
       },
     ],
   },
 ];
-export const settingsNavigation = {
-  href: "/dashboard/settings",
-  label: "Settings",
-  icon: Settings,
-  description: "Workspace preferences",
-};
+
 export const portalNavigation = [
   { href: "/client", label: "Home", icon: LayoutDashboard },
   { href: "/client/performance", label: "Results", icon: BarChart3 },
@@ -173,22 +189,46 @@ export const portalNavigation = [
     icon: MessageSquare,
   },
 ];
-export function currentSection(path: string) {
-  if (path === "/dashboard/profile") return { href: path, label: "Profile", description: "Account settings", icon: User };
-  const all = [...navigationGroups.flatMap((g) => g.items), settingsNavigation];
-  const match = all
-    .filter(
-      (i) =>
-        path === i.href ||
-        (i.href !== "/dashboard" && path.startsWith(i.href + "/")),
-    )
-    .sort((a, b) => b.href.length - a.href.length)[0];
+
+export type CurrentSection = {
+  href: string;
+  label: string;
+  description: string;
+  icon: LucideIcon;
+  scope: NavigationScope;
+  tabs?: NavigationTab[];
+  /** The tab that owns the current path, when the destination has tabs. */
+  activeTab?: string;
+};
+
+function owns(href: string, path: string) {
+  return path === href || (href !== "/dashboard" && path.startsWith(href + "/"));
+}
+
+export function currentSection(path: string): CurrentSection {
+  if (path === "/dashboard/profile") return { href: path, label: "Profile", description: "Account settings", icon: User, scope: "admin" };
+  let best: { section: CurrentSection; length: number } | null = null;
+  for (const group of navigationGroups) {
+    for (const item of group.items) {
+      // The longest matching path wins, so /dashboard/settings/crm belongs to Setup, not Settings.
+      const candidates = [item.href, ...(item.tabs?.map((tab) => tab.href) ?? []), ...(item.includes ?? [])];
+      for (const href of candidates) {
+        if (!owns(href, path) || (best && best.length >= href.length)) continue;
+        const activeTab = item.tabs?.filter((tab) => owns(tab.href, path)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
+        best = {
+          length: href.length,
+          section: { href: item.href, label: item.label, description: item.description, icon: item.icon, scope: group.scope, tabs: item.tabs, activeTab },
+        };
+      }
+    }
+  }
   return (
-    match ?? {
+    best?.section ?? {
       label: "Workspace",
       description: "Your property workspace",
       icon: Sparkles,
       href: "/dashboard",
+      scope: "community",
     }
   );
 }

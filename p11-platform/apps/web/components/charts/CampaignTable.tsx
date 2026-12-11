@@ -202,7 +202,7 @@ export function CampaignTable({
       <div className="p-6 border-b border-slate-200">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h3 className="text-lg font-semibold text-slate-900">Campaign Performance</h3>
+            <h3 className="text-lg font-semibold text-slate-900">Campaign performance</h3>
             <p className="text-sm text-slate-500 mt-1">
               {filteredCampaigns.length} of {campaigns.length} campaigns
             </p>
@@ -263,7 +263,7 @@ export function CampaignTable({
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
-                All Channels
+                All channels
               </button>
               {channels.map(ch => (
                 <button
@@ -496,7 +496,7 @@ export function CampaignTable({
           </div>
         </div>
       )}
-      {filteredCampaigns.length>25&&<div className="flex items-center justify-between gap-3 border-t p-3"><button disabled={page===0} onClick={()=>setPage(page-1)}>Previous campaigns</button><span>Campaign page {page+1} of {Math.ceil(filteredCampaigns.length/25)}</span><button disabled={(page+1)*25>=filteredCampaigns.length} onClick={()=>setPage(page+1)}>Next campaigns</button></div>}
+      {filteredCampaigns.length>25&&<div className="flex items-center justify-between gap-3 border-t p-3"><button disabled={page===0} onClick={()=>setPage(page-1)} aria-label="Previous campaigns">Previous</button><span>Campaign page {page+1} of {Math.ceil(filteredCampaigns.length/25)}</span><button disabled={(page+1)*25>=filteredCampaigns.length} onClick={()=>setPage(page+1)} aria-label="Next campaigns">Next</button></div>}
     </div>
   )
 }

@@ -85,14 +85,14 @@ export function CompetitorComparisonView({
       {/* Market Overview */}
       <div className="bg-white rounded-xl border border-gray-200 p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-4">
-          Market Overview
+          Market overview
         </h3>
         
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Brand Positioning Distribution */}
           <div>
             <h4 className="text-sm font-medium text-gray-700 mb-3">
-              Brand Positioning
+              Brand positioning
             </h4>
             <div className="space-y-2">
               {Object.entries(aggregatedInsights.brandVoices)
@@ -124,7 +124,7 @@ export function CompetitorComparisonView({
           {/* Common Marketing Themes */}
           <div>
             <h4 className="text-sm font-medium text-gray-700 mb-3">
-              Common Marketing Themes
+              Common marketing themes
             </h4>
             <div className="flex flex-wrap gap-2">
               {sortedThemes.map(([theme, count]) => (
@@ -142,7 +142,7 @@ export function CompetitorComparisonView({
           {/* Lifestyle Focus */}
           <div>
             <h4 className="text-sm font-medium text-gray-700 mb-3">
-              Lifestyle Focus Areas
+              Lifestyle focus areas
             </h4>
             <div className="flex flex-wrap gap-2">
               {Object.entries(aggregatedInsights.lifestyleCounts)
@@ -165,14 +165,14 @@ export function CompetitorComparisonView({
       {/* Differentiators Analysis */}
       <div className="bg-white rounded-xl border border-gray-200 p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-4">
-          Common Differentiators
+          Common differentiators
         </h3>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Unique Selling Points */}
           <div>
             <h4 className="text-sm font-medium text-gray-700 mb-3">
-              Most Common Selling Points
+              Most common selling points
             </h4>
             <ul className="space-y-2">
               {sortedUSPs.map(([usp, count]) => (
@@ -188,13 +188,13 @@ export function CompetitorComparisonView({
           {/* Highlighted Amenities */}
           <div>
             <h4 className="text-sm font-medium text-gray-700 mb-3">
-              Top Highlighted Amenities
+              Top highlighted amenities
             </h4>
             <div className="flex flex-wrap gap-2">
               {sortedAmenities.map(([amenity, count]) => (
                 <span 
                   key={amenity}
-                  className="px-2 py-1 text-xs bg-emerald-50 text-emerald-700 rounded"
+                  className="px-2 py-1 text-xs bg-indigo-50 text-indigo-700 rounded"
                 >
                   {amenity} ({count})
                 </span>
@@ -208,13 +208,13 @@ export function CompetitorComparisonView({
       {yourProperty && (
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            Your Competitive Position
+            Your competitive position
           </h3>
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <h4 className="text-sm font-medium text-gray-700 mb-3">
-                Brand Alignment
+                Brand alignment
               </h4>
               <div className="p-4 bg-gray-50 rounded-lg">
                 <p className="text-sm text-gray-600 mb-2">
@@ -231,7 +231,7 @@ export function CompetitorComparisonView({
 
             <div>
               <h4 className="text-sm font-medium text-gray-700 mb-3">
-                Audience Overlap
+                Audience overlap
               </h4>
               <div className="p-4 bg-gray-50 rounded-lg">
                 <p className="text-sm text-gray-600 mb-2">
@@ -252,7 +252,7 @@ export function CompetitorComparisonView({
       {/* Individual Competitor Comparison */}
       <div className="bg-white rounded-xl border border-gray-200 p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-4">
-          Competitor Details
+          Competitor details
         </h3>
         
         <div className="overflow-x-auto">
@@ -260,8 +260,8 @@ export function CompetitorComparisonView({
             <thead>
               <tr className="border-b border-gray-200">
                 <th className="text-left py-3 px-4 font-medium text-gray-700">Competitor</th>
-                <th className="text-left py-3 px-4 font-medium text-gray-700">Brand Voice</th>
-                <th className="text-left py-3 px-4 font-medium text-gray-700">Target Audience</th>
+                <th className="text-left py-3 px-4 font-medium text-gray-700">Brand voice</th>
+                <th className="text-left py-3 px-4 font-medium text-gray-700">Target audience</th>
                 <th className="text-left py-3 px-4 font-medium text-gray-700">Top USP</th>
                 <th className="text-center py-3 px-4 font-medium text-gray-700">Sentiment</th>
               </tr>

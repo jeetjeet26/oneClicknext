@@ -26,7 +26,7 @@ export function KnowledgeInventory({propertyId}:{propertyId:string}) {
  useEffect(()=>{void load();return cancel},[load,cancel])
  function navigate(kind:Kind,groupKey?:string){const u=new URL(window.location.href);if(groupKey)u.searchParams.set('knowledgeGroup',groupKey);else u.searchParams.delete('knowledgeGroup');window.history.replaceState(null,'',u);setView({kind,groupKey})}
  return <section aria-label="Saved knowledge inventory" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 text-slate-900">
-  <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">Saved knowledge inventory</h3><button type="button" className={button} disabled={busy} onClick={()=>void load()}>Reload inventory</button></div>
+  <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">Saved knowledge inventory</h3><button type="button" className={button} disabled={busy} onClick={()=>void load()} aria-label="Reload inventory">Refresh</button></div>
   <p className="text-sm text-slate-600">These are stored sources and text chunks. Recorded processing status does not confirm that an assistant has reviewed or used them. Reading this inventory does not run an import or train a model.</p>
   {error&&<div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800"><p>{error}</p>{data&&<p>The displayed page is from the earlier read.</p>}<button type="button" className={`${button} mt-2`} onClick={()=>void load()}>Retry reading knowledge</button></div>}
   {busy&&<p role="status">Reading saved knowledge…</p>}

@@ -479,7 +479,7 @@ export function PropertyAssetsStep({
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">Property assets</h3>
-          <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+          <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-600">
             Optional, but recommended
           </span>
         </div>
@@ -498,7 +498,7 @@ export function PropertyAssetsStep({
             alt text. You can correct any suggestion below.
           </p>
         </div>
-        <label className="flex min-h-12 min-w-0 cursor-pointer items-center justify-center rounded-md border border-dashed px-3 text-center text-sm hover:bg-gray-50 dark:hover:bg-gray-900">
+        <label className="flex min-h-12 min-w-0 cursor-pointer items-center justify-center rounded-md border border-dashed px-3 text-center text-sm hover:bg-gray-50">
           {uploading ? 'Analyzing and uploading…' : 'Choose property photos'}
           <input
             type="file"
@@ -513,7 +513,7 @@ export function PropertyAssetsStep({
           />
         </label>
         {assetError && (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">
+          <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
             {assetError}
           </p>
         )}
@@ -524,7 +524,7 @@ export function PropertyAssetsStep({
                 key={asset.id}
                 className="min-w-0 overflow-hidden rounded-md border"
               >
-                <div className="relative aspect-[4/3] bg-gray-100 dark:bg-gray-900">
+                <div className="relative aspect-[4/3] bg-gray-100">
                   <Image
                     src={asset.url}
                     alt={asset.altText || asset.filename}
@@ -538,7 +538,7 @@ export function PropertyAssetsStep({
                   <div className="truncate text-xs font-medium">
                     {asset.filename}
                   </div>
-                  <div className="text-[11px] text-gray-500">
+                  <div className="text-xs text-gray-500">
                     {asset.sourceMetadata?.analysisMode === 'visual_ai'
                       ? 'AI identified'
                       : 'File metadata only'}
@@ -547,11 +547,11 @@ export function PropertyAssetsStep({
                       : ''}
                   </div>
                   {asset.sourceMetadata?.observedElements?.length ? (
-                    <p className="line-clamp-2 text-[11px] text-gray-500">
+                    <p className="line-clamp-2 text-xs text-gray-500">
                       {asset.sourceMetadata.observedElements.slice(0, 3).join(', ')}
                     </p>
                   ) : null}
-                  <label className="block text-[11px] text-gray-500">
+                  <label className="block text-xs text-gray-500">
                     Use as
                     <select
                       value={asset.category}
@@ -575,7 +575,7 @@ export function PropertyAssetsStep({
                     <button
                       type="button"
                       onClick={() => void deleteAsset(asset)}
-                      className="shrink-0 text-[11px] text-red-600 hover:underline"
+                      className="shrink-0 text-xs text-red-600 hover:underline"
                     >
                       Remove
                     </button>
@@ -585,7 +585,7 @@ export function PropertyAssetsStep({
             ))}
           </div>
         ) : (
-          <div className="rounded-md bg-gray-50 px-3 py-4 text-center text-xs text-gray-500 dark:bg-gray-900">
+          <div className="rounded-md bg-gray-50 px-3 py-4 text-center text-xs text-gray-500">
             No property photos added. You can continue without them.
           </div>
         )}
@@ -774,7 +774,7 @@ export function PropertyAssetsStep({
                     }
                     placeholder={`${row.name || 'Apartment'} floor plan layout`}
                   />
-                  <label className="flex h-10 cursor-pointer items-center justify-center rounded-md border px-3 text-xs hover:bg-gray-50 dark:hover:bg-gray-900">
+                  <label className="flex h-10 cursor-pointer items-center justify-center rounded-md border px-3 text-xs hover:bg-gray-50">
                     {row.imageUrl ? 'Replace layout image' : 'Upload layout image'}
                     <input
                       type="file"
@@ -789,7 +789,7 @@ export function PropertyAssetsStep({
                   </label>
                 </div>
                 {row.imageUrl && (
-                  <div className="text-xs text-green-700 dark:text-green-400">
+                  <div className="text-xs text-green-700">
                     Layout image attached
                   </div>
                 )}
@@ -829,7 +829,7 @@ export function PropertyAssetsStep({
                 setCsvFile(event.target.files?.[0] || null)
                 setPreview(null)
               }}
-              className="block w-full text-xs file:mr-3 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-xs dark:file:bg-gray-800"
+              className="block w-full text-xs file:mr-3 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-xs"
             />
           </div>
         )}
@@ -847,18 +847,18 @@ export function PropertyAssetsStep({
         </div>
 
         {floorPlanError && (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">
+          <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
             {floorPlanError}
           </p>
         )}
         {floorPlanStatus && (
-          <p className="rounded-md bg-green-50 px-3 py-2 text-xs text-green-700 dark:bg-green-950/40 dark:text-green-300">
+          <p className="rounded-md bg-green-50 px-3 py-2 text-xs text-green-700">
             {floorPlanStatus}
           </p>
         )}
 
         {preview && (
-          <div className="space-y-3 rounded-md bg-gray-50 p-3 dark:bg-gray-900">
+          <div className="space-y-3 rounded-md bg-gray-50 p-3">
             <div className="text-xs font-semibold">
               Preview: {preview.rows.length} valid row
               {preview.rows.length === 1 ? '' : 's'}
@@ -907,7 +907,7 @@ export function PropertyAssetsStep({
             {preview.errors.map((error) => (
               <div
                 key={`${error.row}-${error.field}-${error.message}`}
-                className="rounded bg-red-50 px-2 py-1.5 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300"
+                className="rounded bg-red-50 px-2 py-1.5 text-xs text-red-700"
               >
                 Row {error.row}
                 {error.field ? `, ${error.field}` : ''}: {error.message}
@@ -951,7 +951,7 @@ function AssetInput({
 }) {
   return (
     <label className={`space-y-1 text-xs ${className}`}>
-      <span className="text-gray-600 dark:text-gray-300">{label}</span>
+      <span className="text-gray-600">{label}</span>
       <input
         type={type}
         min={min}

@@ -19,5 +19,5 @@ export function ActivityRecorder({actorId}:{actorId:string}) {
   last.current={key,eventId:crypto.randomUUID()}
   recordPageObservation({id:last.current.eventId,episodeId:episode.current.id,propertyId:currentProperty.id,expectedActorId:actorId,path:page.path})
  },[actorId,currentProperty.id,hasLoadedProperties,isSwitchingProperty,pathname])
- return <>{dropped>0&&<p role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">Some page observations could not be retained while recording was unavailable.</p>}{failures>0?<p role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">Some page activity has not been recorded. <button className="underline" onClick={()=>retryObservations(actorId)}>Retry recording</button></p>:null}</>
+ return <>{dropped>0&&<p role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">Some page activity couldn’t be saved while recording was unavailable.</p>}{failures>0?<p role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">Some page activity has not been recorded. <button className="underline" onClick={()=>retryObservations(actorId)}>Retry recording</button></p>:null}</>
 }

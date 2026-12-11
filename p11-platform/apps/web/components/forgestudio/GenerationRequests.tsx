@@ -1,4 +1,5 @@
 'use client'
+import { formatWhen } from '@/utils/format/display'
 import { DecisionNote } from '@/components/ui/decision-note'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {savedEditorialRequest} from '@/utils/forgestudio/client'
@@ -21,12 +22,12 @@ export function GenerationRequests({propertyId,refreshKey,onGenerated}:{property
    if(data.result?.packageId)onGenerated({packageId:data.result.packageId,revisionId:data.result.revisionId})
   }catch(error){setError(error instanceof Error?error.message:'Saved decision could not be confirmed')}finally{setBusy(null)}
  }
- return <section aria-label="Saved generation requests" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
-  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Saved generation requests</h3><button onClick={()=>void load()} disabled={Boolean(busy)||loadingMore} className="text-sm underline">Reload generation requests</button></div>
-  <p className="text-sm text-slate-500">Recovering a saved result does not call the model again.</p>
+ return <section aria-label="Saved generation requests" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Saved generation requests</h3><button onClick={()=>void load()} disabled={Boolean(busy)||loadingMore} className="text-sm underline" aria-label="Reload generation requests">Refresh</button></div>
+  <p className="text-sm text-slate-500">Loading a saved result doesn’t use the AI model again.</p>
   {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
-  {loading?<p role="status" className="text-sm">Loading saved requests…</p>:!error&&rows.length===0?<p className="text-sm text-slate-500">No saved generation requests yet.</p>:rows.map(row=><div key={row.id} className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-   <p className="font-medium">{row.social_content_briefs?.title||'Saved campaign brief'}</p><p className="text-sm">{labels[row.state]||row.state} · {new Date(row.created_at).toLocaleString()}</p>
+  {loading?<p role="status" className="text-sm">Loading saved requests…</p>:!error&&rows.length===0?<p className="text-sm text-slate-500">No saved generation requests yet.</p>:rows.map(row=><div key={row.id} className="space-y-2 rounded-lg border border-slate-200 p-3">
+   <p className="font-medium">{row.social_content_briefs?.title||'Saved campaign brief'}</p><p className="text-sm">{labels[row.state]||row.state} · {formatWhen(row.created_at)}</p>
    {row.error_code==='model_uncertain'&&<p className="text-sm text-amber-700">The model response is uncertain. This request will not silently run again.</p>}
    {['preparing','ready','generating'].includes(row.state)&&Date.parse(row.claim_expires_at)<Date.now()&&<p className="text-sm text-amber-700">The request has exceeded its expected duration. Reload for a late result, or explicitly stop it before requesting a new attempt.</p>}
    {row.state==='stopped'&&row.hasSavedResult&&<p className="text-sm">A result arrived after the stop and remains in the private history. It was not applied to the campaign.</p>}

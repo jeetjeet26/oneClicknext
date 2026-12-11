@@ -61,18 +61,18 @@ export default function ForgeStudioPage() {
             <Sparkles className="w-7 h-7" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-              <span className="text-slate-900 dark:text-slate-100">ForgeStudio AI</span>
+            <h1 className="text-2xl font-bold text-slate-900">
+              <span className="text-slate-900">Content</span>
             </h1>
-            <p className="text-slate-700 dark:text-slate-300">
-              Create, review and publish content for {currentProperty.name}
+            <p className="text-slate-700">
+              ForgeStudio AI · Create, review and publish content for {currentProperty.name}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-3">
           <button
             onClick={() => setRefreshKey(prev => prev + 1)}
-            className="flex items-center gap-2 px-4 py-2 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+            className="flex items-center gap-2 px-4 py-2 border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
           >
             <RefreshCw className="w-4 h-4" />
             Refresh
@@ -114,25 +114,21 @@ export default function ForgeStudioPage() {
             <h3 className="font-semibold">A clear publishing schedule</h3>
           </div>
           <p className="text-sm text-slate-500 leading-relaxed">
-            Scheduled posts retain their approved content, saved results, and recovery history
+            Scheduled posts keep their approved content, saved results, and recovery history
           </p>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="border-b border-slate-200 dark:border-slate-700">
-        <nav className="flex gap-6 overflow-x-auto">
+      <div>
+        <nav aria-label="Sections" className="workspace-tabs">
           {tabs.map((tab) => {
             const Icon = tab.icon
             return (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  activeTab === tab.id
-                    ? 'border-violet-500 text-violet-600 dark:text-violet-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                }`}
+                aria-current={activeTab === tab.id ? 'page' : undefined}
               >
                 <Icon className="w-4 h-4" />
                 {tab.label}

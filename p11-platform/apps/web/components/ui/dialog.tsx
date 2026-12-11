@@ -75,7 +75,7 @@ export function DialogContent({ className = '', children, ...props }: React.HTML
     <div
       role="dialog"
       aria-modal="true"
-      className={`relative z-50 bg-white dark:bg-gray-800 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-700 w-full max-w-lg mx-4 ${className}`}
+      className={`relative z-50 bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-lg mx-4 ${className}`}
       {...props}
     >
       {children}
@@ -86,7 +86,7 @@ export function DialogContent({ className = '', children, ...props }: React.HTML
 export function DialogHeader({ className = '', ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={`flex flex-col space-y-1.5 p-6 border-b border-gray-200 dark:border-gray-700 ${className}`}
+      className={`flex flex-col space-y-1.5 p-6 border-b border-gray-200 ${className}`}
       {...props}
     />
   )
@@ -95,7 +95,7 @@ export function DialogHeader({ className = '', ...props }: React.HTMLAttributes<
 export function DialogTitle({ className = '', ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h2
-      className={`text-lg font-semibold text-gray-900 dark:text-white ${className}`}
+      className={`text-lg font-semibold text-gray-900 ${className}`}
       {...props}
     />
   )
@@ -104,7 +104,7 @@ export function DialogTitle({ className = '', ...props }: React.HTMLAttributes<H
 export function DialogDescription({ className = '', ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={`text-sm text-gray-500 dark:text-gray-400 ${className}`}
+      className={`text-sm text-gray-500 ${className}`}
       {...props}
     />
   )
@@ -113,7 +113,7 @@ export function DialogDescription({ className = '', ...props }: React.HTMLAttrib
 export function DialogFooter({ className = '', ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={`flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 p-6 border-t border-gray-200 dark:border-gray-700 ${className}`}
+      className={`flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 p-6 border-t border-gray-200 ${className}`}
       {...props}
     />
   )

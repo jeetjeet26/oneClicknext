@@ -28,14 +28,14 @@ export function InsightsPanel({
   }
 
   return (
-    <div className="bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-950/40 dark:to-purple-950/40 rounded-xl border border-indigo-200 dark:border-indigo-800 p-6">
+    <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl border border-indigo-200 p-6">
       <div className="flex items-start gap-3 mb-4">
-        <Lightbulb className="w-5 h-5 text-indigo-600 dark:text-indigo-400 mt-0.5 flex-shrink-0" />
+        <Lightbulb className="w-5 h-5 text-indigo-600 mt-0.5 flex-shrink-0" />
         <div className="flex-1">
-          <h3 className="font-semibold text-gray-900 dark:text-white">
-            Key Insights This Period
+          <h3 className="font-semibold text-gray-900">
+            Key insights this period
           </h3>
-          <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+          <p className="text-sm text-gray-600 mt-1">
             Auto-generated analysis of your GEO performance
           </p>
         </div>
@@ -50,20 +50,20 @@ export function InsightsPanel({
             <span className="flex-shrink-0 mt-0.5 text-lg">
               {insight.icon}
             </span>
-            <span className="text-gray-700 dark:text-gray-300">
+            <span className="text-gray-700">
               {insight.text}
             </span>
           </div>
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-indigo-200 dark:border-indigo-800">
+      <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-indigo-200">
         {onViewFullAnalysis && (
           <button
             onClick={onViewFullAnalysis}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
           >
-            View Full Analysis
+            View full analysis
             <ArrowRight className="w-3 h-3" />
           </button>
         )}
@@ -71,20 +71,20 @@ export function InsightsPanel({
         {onExportReport && (
           <button
             onClick={onExportReport}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/20 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-indigo-300 text-indigo-700 rounded-lg hover:bg-indigo-100 transition-colors"
           >
             <Download className="w-3 h-3" />
-            Export Report
+            Export report
           </button>
         )}
 
         {onScheduleReview && (
           <button
             onClick={onScheduleReview}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/20 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-indigo-300 text-indigo-700 rounded-lg hover:bg-indigo-100 transition-colors"
           >
             <Calendar className="w-3 h-3" />
-            Schedule Review
+            Schedule review
           </button>
         )}
       </div>

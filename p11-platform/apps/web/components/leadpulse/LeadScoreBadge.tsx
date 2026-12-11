@@ -58,7 +58,7 @@ const SIZE_CONFIG = {
     padding: 'px-2 py-0.5',
     text: 'text-xs',
     icon: 'w-3 h-3',
-    score: 'text-[10px]',
+    score: 'text-xs',
   },
   md: {
     padding: 'px-2.5 py-1',
@@ -136,7 +136,7 @@ export function LeadScoreCompact({
       <div className="flex flex-col">
         <span className={`text-sm font-semibold ${config.lightText}`}>{score}</span>
         {trend && (
-          <span className="text-[10px] flex items-center gap-0.5">
+          <span className="text-xs flex items-center gap-0.5">
             {trend === 'up' ? (
               <>
                 <TrendingUp className="w-3 h-3 text-green-500" />
@@ -209,7 +209,7 @@ export function LeadScoreRing({
           fill="none"
           stroke="currentColor"
           strokeWidth={strokeWidth}
-          className="text-gray-200 dark:text-gray-700"
+          className="text-gray-200"
         />
         {/* Progress ring */}
         <circle

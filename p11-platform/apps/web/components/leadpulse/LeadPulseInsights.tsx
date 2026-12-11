@@ -107,7 +107,7 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
 
   if (loading) {
     return (
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-8">
+      <div className="bg-white rounded-xl border border-gray-200 p-8">
         <div className="flex items-center justify-center">
           <RefreshCw className="w-6 h-6 animate-spin text-indigo-500" />
           <span className="ml-2 text-gray-500">Loading insights...</span>
@@ -118,7 +118,7 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
 
   if (error) {
     return (
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-red-200 p-6">
+      <div className="bg-white rounded-xl border border-red-200 p-6">
         <p className="text-red-500 text-center">{error}</p>
         <button
           onClick={fetchInsights}
@@ -133,9 +133,9 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
 
   if (!insights || insights.totalLeads === 0) {
     return (
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-8 text-center">
+      <div className="bg-white rounded-xl border border-gray-200 p-8 text-center">
         <Sparkles className="w-12 h-12 mx-auto text-indigo-300 mb-4" />
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white">No Leads Yet</h3>
+        <h3 className="text-lg font-semibold text-gray-900">No leads yet</h3>
         <p className="text-gray-500 mt-2">Start capturing leads to see scoring insights!</p>
       </div>
     )
@@ -146,27 +146,27 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
       {/* Overview Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <MetricCard
-          title="Total Leads"
+          title="Total leads"
           value={insights.totalLeads}
           icon={Target}
           color="indigo"
         />
         <MetricCard
-          title="Scored Leads"
+          title="Scored leads"
           value={insights.scoredLeads}
           subtitle={`${Math.round((insights.scoredLeads / insights.totalLeads) * 100)}% scored`}
           icon={Activity}
           color="purple"
         />
         <MetricCard
-          title="Average Score"
+          title="Average score"
           value={insights.avgScore}
           subtitle="out of 100"
           icon={BarChart3}
           color="blue"
         />
         <MetricCard
-          title="Hot Leads"
+          title="Hot leads"
           value={insights.distribution.find(d => d.bucket === 'hot')?.count || 0}
           subtitle={`${insights.distribution.find(d => d.bucket === 'hot')?.percentage || 0}% of total`}
           icon={Flame}
@@ -175,9 +175,9 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
       </div>
 
       {/* Distribution Chart */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
-          Score Distribution
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <h3 className="text-lg font-semibold text-gray-900 mb-6">
+          Score distribution
         </h3>
         <div className="space-y-4">
           {insights.distribution.map((dist) => {
@@ -190,14 +190,14 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
                 </div>
                 <div className="flex-1">
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300 capitalize">
+                    <span className="text-sm font-medium text-gray-700 capitalize">
                       {dist.bucket}
                     </span>
                     <span className="text-sm text-gray-500">
                       {dist.count} leads ({dist.percentage}%)
                     </span>
                   </div>
-                  <div className="h-3 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
+                  <div className="h-3 bg-gray-100 rounded-full overflow-hidden">
                     <div
                       className={`h-full ${config.barColor} rounded-full transition-all duration-500`}
                       style={{ width: `${dist.percentage}%` }}
@@ -205,7 +205,7 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
                   </div>
                 </div>
                 <div className="w-16 text-right">
-                  <span className="text-sm font-bold text-gray-900 dark:text-white">
+                  <span className="text-sm font-bold text-gray-900">
                     Avg: {dist.avgScore}
                   </span>
                 </div>
@@ -218,10 +218,10 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
       {/* Top Factors */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Positive Factors */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h3 className="text-sm font-semibold text-green-600 uppercase tracking-wide mb-4 flex items-center gap-2">
             <TrendingUp className="w-4 h-4" />
-            Top Score Boosters
+            Top score boosters
           </h3>
           {insights.topFactors.positive.length === 0 ? (
             <p className="text-gray-500 text-sm">No positive factors yet</p>
@@ -229,7 +229,7 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
             <ul className="space-y-3">
               {insights.topFactors.positive.map((factor, idx) => (
                 <li key={idx} className="flex items-center justify-between">
-                  <span className="text-sm text-gray-700 dark:text-gray-300">
+                  <span className="text-sm text-gray-700">
                     {factor.factor}
                   </span>
                   <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs font-medium rounded">
@@ -242,10 +242,10 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
         </div>
 
         {/* Negative Factors */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h3 className="text-sm font-semibold text-red-600 uppercase tracking-wide mb-4 flex items-center gap-2">
             <TrendingUp className="w-4 h-4 rotate-180" />
-            Score Reducers
+            Score reducers
           </h3>
           {insights.topFactors.negative.length === 0 ? (
             <p className="text-gray-500 text-sm">No negative factors recorded</p>
@@ -253,7 +253,7 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
             <ul className="space-y-3">
               {insights.topFactors.negative.map((factor, idx) => (
                 <li key={idx} className="flex items-center justify-between">
-                  <span className="text-sm text-gray-700 dark:text-gray-300">
+                  <span className="text-sm text-gray-700">
                     {factor.factor}
                   </span>
                   <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs font-medium rounded">
@@ -268,8 +268,8 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
 
       {/* Trend Chart */}
       {insights.recentTrend.length > 0 && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <h3 className="text-lg font-semibold text-gray-900 mb-6">
             Saved score trend (last 14 days)
           </h3>
           <div className="h-40">
@@ -303,14 +303,14 @@ function MetricCard({
   }
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
+    <div className="bg-white rounded-xl border border-gray-200 p-4">
       <div className="flex items-center gap-3">
         <div className={`p-2 rounded-lg ${colors[color]}`}>
           <Icon className={`w-5 h-5`} />
         </div>
         <div>
           <p className="text-xs text-gray-500 uppercase tracking-wide">{title}</p>
-          <p className="text-2xl font-bold text-gray-900 dark:text-white">{value}</p>
+          <p className="text-2xl font-bold text-gray-900">{value}</p>
           {subtitle && (
             <p className="text-xs text-gray-500">{subtitle}</p>
           )}
@@ -338,7 +338,7 @@ function SimpleTrendChart({ data }: { data: { date: string; avgScore: number; ho
               title={`${point.date}: Score ${point.avgScore}, ${point.hotLeads} hot leads`}
             />
             {idx % 2 === 0 && (
-              <span className="text-[10px] text-gray-500 mt-1">
+              <span className="text-xs text-gray-500 mt-1">
                 {new Date(point.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
               </span>
             )}

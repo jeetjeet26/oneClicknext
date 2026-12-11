@@ -42,7 +42,7 @@ export function PositioningMatrix({ queries, competitors }: PositioningMatrixPro
     dominate: {
       label: 'DOMINATE',
       subtitle: 'You: #1, Comp: Low',
-      color: 'bg-green-50 dark:bg-green-900/10 border-green-200 dark:border-green-800',
+      color: 'bg-green-50 border-green-200',
       icon: Target,
       iconColor: 'text-green-600',
       description: 'Maintain leadership',
@@ -50,7 +50,7 @@ export function PositioningMatrix({ queries, competitors }: PositioningMatrixPro
     defend: {
       label: 'DEFEND',
       subtitle: 'You: #1-3, Comp: High',
-      color: 'bg-blue-50 dark:bg-blue-900/10 border-blue-200 dark:border-blue-800',
+      color: 'bg-blue-50 border-blue-200',
       icon: Shield,
       iconColor: 'text-blue-600',
       description: 'Protect position',
@@ -58,7 +58,7 @@ export function PositioningMatrix({ queries, competitors }: PositioningMatrixPro
     expand: {
       label: 'EXPAND',
       subtitle: 'No presence, Comp: Low',
-      color: 'bg-purple-50 dark:bg-purple-900/10 border-purple-200 dark:border-purple-800',
+      color: 'bg-purple-50 border-purple-200',
       icon: PlusCircle,
       iconColor: 'text-purple-600',
       description: 'Easy opportunities',
@@ -66,7 +66,7 @@ export function PositioningMatrix({ queries, competitors }: PositioningMatrixPro
     improve: {
       label: 'IMPROVE',
       subtitle: 'You: #4+, Comp: High',
-      color: 'bg-amber-50 dark:bg-amber-900/10 border-amber-200 dark:border-amber-800',
+      color: 'bg-amber-50 border-amber-200',
       icon: TrendingUp,
       iconColor: 'text-amber-600',
       description: 'Critical gaps',
@@ -76,9 +76,9 @@ export function PositioningMatrix({ queries, competitors }: PositioningMatrixPro
   return (
     <div className="space-y-6">
       {/* Matrix Grid */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-        <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-6">
-          Competitive Positioning Matrix
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <h3 className="text-sm font-semibold text-gray-900 mb-6">
+          Competitive positioning matrix
         </h3>
 
         <div className="grid grid-cols-2 gap-4 mb-4">
@@ -129,18 +129,18 @@ export function PositioningMatrix({ queries, competitors }: PositioningMatrixPro
       {/* Selected Quadrant Details */}
       {selectedQuadrant && quadrants[selectedQuadrant].length > 0 && (
         <div className={`rounded-xl border p-6 ${quadrantConfig[selectedQuadrant].color}`}>
-          <h4 className="font-semibold text-gray-900 dark:text-white mb-3">
+          <h4 className="font-semibold text-gray-900 mb-3">
             {quadrantConfig[selectedQuadrant].label} Queries ({quadrants[selectedQuadrant].length})
           </h4>
           <div className="space-y-2">
             {quadrants[selectedQuadrant].slice(0, 10).map(query => (
               <div
                 key={query.queryId}
-                className="bg-white dark:bg-gray-800 rounded-lg p-3 border border-gray-200 dark:border-gray-700"
+                className="bg-white rounded-lg p-3 border border-gray-200"
               >
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
-                    <p className="text-sm font-medium text-gray-900 dark:text-white">
+                    <p className="text-sm font-medium text-gray-900">
                       {query.queryText}
                     </p>
                     <div className="flex items-center gap-3 mt-1 text-xs text-gray-500">
@@ -159,8 +159,8 @@ export function PositioningMatrix({ queries, competitors }: PositioningMatrixPro
           </div>
 
           {/* Strategic Insight */}
-          <div className="mt-4 pt-4 border-t border-gray-300 dark:border-gray-600">
-            <p className="text-sm text-gray-700 dark:text-gray-300">
+          <div className="mt-4 pt-4 border-t border-gray-300">
+            <p className="text-sm text-gray-700">
               <strong>Strategy:</strong> {getQuadrantStrategy(selectedQuadrant)}
             </p>
           </div>
@@ -168,7 +168,7 @@ export function PositioningMatrix({ queries, competitors }: PositioningMatrixPro
       )}
 
       {/* Overall Insight */}
-      <div className="text-sm text-gray-600 dark:text-gray-400">
+      <div className="text-sm text-gray-600">
         <strong>Strategic Focus:</strong> {generateMatrixInsight(quadrants)}
       </div>
     </div>
@@ -201,14 +201,14 @@ function QuadrantCard({
     >
       <div className="flex items-start justify-between mb-3">
         <Icon className={`w-5 h-5 ${config.iconColor}`} />
-        <span className="text-2xl font-bold text-gray-900 dark:text-white">
+        <span className="text-2xl font-bold text-gray-900">
           {count}
         </span>
       </div>
-      <div className="font-semibold text-gray-900 dark:text-white mb-1">
+      <div className="font-semibold text-gray-900 mb-1">
         {config.label}
       </div>
-      <div className="text-xs text-gray-600 dark:text-gray-400 mb-2">
+      <div className="text-xs text-gray-600 mb-2">
         {config.subtitle}
       </div>
       <div className="text-xs text-gray-500">

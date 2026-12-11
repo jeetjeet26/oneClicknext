@@ -1,5 +1,6 @@
 'use client'
 
+import { notify } from '@/components/ui/AppDialogs'
 import { formatConversions } from '@/utils/analytics/marketing-fact'
 
 import { useState, useEffect, useCallback } from 'react'
@@ -199,11 +200,11 @@ export function CampaignDetailDrawer({
           {/* Key Metrics */}
           <div className="p-6 border-b border-slate-100">
             <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-4">
-              Key Metrics
+              Key metrics
             </h3>
             <div className="grid grid-cols-2 gap-4">
               <div className="bg-gradient-to-br from-indigo-50 to-indigo-100/50 rounded-xl p-4">
-                <p className="text-sm text-indigo-600 font-medium mb-1">Total Spend</p>
+                <p className="text-sm text-indigo-600 font-medium mb-1">Total spend</p>
                 <p className="text-2xl font-bold text-indigo-900">{formatCurrency(campaign.spend)}</p>
                 <p className="text-xs text-indigo-500 mt-1">{formatCurrency(dailyAvgSpend)} per observed day</p>
               </div>
@@ -230,7 +231,7 @@ export function CampaignDetailDrawer({
           {/* Performance Rates */}
           <div className="p-6 border-b border-slate-100">
             <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-4">
-              Performance Rates
+              Performance rates
             </h3>
             <div className="space-y-4">
               {/* CTR */}
@@ -275,7 +276,7 @@ export function CampaignDetailDrawer({
               {/* Conversion Rate */}
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-slate-700">Conversion Rate</p>
+                  <p className="text-sm font-medium text-slate-700">Conversion rate</p>
                   <p className="text-xs text-slate-400">Conversions / Clicks × 100</p>
                 </div>
                 <p className="text-lg font-bold text-slate-900">
@@ -291,7 +292,7 @@ export function CampaignDetailDrawer({
           <div className="p-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wider">
-                Daily Trends
+                Daily trends
               </h3>
               <div className="flex gap-1">
                 {(Object.keys(metricConfig) as MetricKey[]).map((metric) => (
@@ -392,7 +393,7 @@ export function CampaignDetailDrawer({
               className="flex-1 px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2"
               onClick={() => {
                 // In a real app, this would open the campaign in the ad platform
-                alert(`Open ${campaign.campaign_id} in ${getMarketingChannelLabel(normalizedChannel)}`)
+                notify(`Open ${campaign.campaign_id} in ${getMarketingChannelLabel(normalizedChannel)}`)
               }}
             >
               <ExternalLink size={16} />

@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { P11Logo } from "@/components/ui/P11Logo";
 import { usePathname } from "next/navigation";
-import { Menu, ArrowUpRight, type LucideIcon } from "lucide-react";
-import { currentSection, navigationGroups, settingsNavigation } from "./navigation";
+import { useEffect, useRef } from "react";
+import { Menu, type LucideIcon } from "lucide-react";
+import { CommunitySwitcher } from "./CommunitySwitcher";
+import { currentSection, navigationGroups, type NavigationGroup } from "./navigation";
 
 function NavLink({
   href,
@@ -31,18 +33,30 @@ function NavLink({
     >
       <Icon size={17} strokeWidth={1.65} aria-hidden="true" />
       <span>{label}</span>
-      {active && <span className="console-nav-dot" />}
     </Link>
+  );
+}
+function NavGroup({ group, activeHref }: { group: NavigationGroup; activeHref: string | null }) {
+  return (
+    <section className="console-nav-group">
+      <h2>{group.label}</h2>
+      <nav aria-label={group.label}>
+        {group.items.map(({ href, label, icon, description }) => (
+          <NavLink key={href} href={href} label={label} icon={icon} description={description} active={activeHref === href} />
+        ))}
+      </nav>
+    </section>
   );
 }
 function SidebarContent() {
   const section = currentSection(usePathname());
-  const activeHref = section.label === "Workspace" ? null : section.href;
+  const activeHref = section.label === "Workspace" || section.label === "Profile" ? null : section.href;
+  const group = (scope: NavigationGroup["scope"]) => navigationGroups.find((g) => g.scope === scope)!;
   return (
     <div className="console-sidebar-content">
       <Link
         className="console-brand"
-        href="/dashboard"
+        href="/dashboard/home"
         aria-label="P11 Console home"
       >
         <P11Logo />
@@ -51,39 +65,41 @@ function SidebarContent() {
           <span className="console-brand-caption">Agency workspace</span>
         </span>
       </Link>
-      <div className="console-workspace-label">
-        <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
-        Internal workspace
+      <div className="console-sidebar-fixed">
+        <NavGroup group={group("portfolio")} activeHref={activeHref} />
+        <CommunitySwitcher />
       </div>
       <div className="console-sidebar-scroll">
-        {navigationGroups.map((group) => (
-          <section key={group.label} className="console-nav-group">
-            <h2>{group.label}</h2>
-            <nav aria-label={group.label}>
-              {group.items.map((item) => (
-                <NavLink key={item.href} {...item} active={activeHref === item.href} />
-              ))}
-            </nav>
-          </section>
-        ))}
+        <nav aria-label="Community" className="console-nav-group">
+          {group("community").items.map(({ href, label, icon, description }) => (
+            <NavLink key={href} href={href} label={label} icon={icon} description={description} active={activeHref === href} />
+          ))}
+        </nav>
       </div>
       <div className="console-sidebar-footer">
-        <NavLink {...settingsNavigation} active={activeHref === settingsNavigation.href} />
-        <p>
-          Real estate marketing. Amplified.
-          <ArrowUpRight size={12} aria-hidden="true" />
-        </p>
+        <NavGroup group={group("admin")} activeHref={activeHref} />
       </div>
     </div>
   );
 }
 export function Sidebar() {
+  const drawer = useRef<HTMLDetailsElement>(null);
+  // On narrow windows the drawer closes when the person clicks or taps anywhere outside it.
+  useEffect(() => {
+    function dismiss(event: PointerEvent) {
+      const element = drawer.current;
+      if (element?.open && !element.contains(event.target as Node)) element.removeAttribute("open");
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, []);
   return (
     <aside className="console-sidebar">
       <div className="hidden h-dvh lg:block">
         <SidebarContent />
       </div>
       <details
+        ref={drawer}
         className="console-mobile-navigation lg:hidden"
         onKeyDown={(e) => {
           if (e.key === "Escape") {

@@ -247,7 +247,7 @@ export function ActivityLog() {
               <Activity size={20} className="text-indigo-600" />
             </div>
             <div>
-              <h2 className="font-semibold text-slate-900">Activity Log</h2>
+              <h2 className="font-semibold text-slate-900">Activity log</h2>
               <p className="text-sm text-slate-500">
                 {total} total activities
               </p>
@@ -300,7 +300,7 @@ export function ActivityLog() {
               onChange={(e) => { setActionFilter(e.target.value as AuditAction | ''); setPage(0); }}
               className="px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500"
             >
-              <option value="">All Actions</option>
+              <option value="">All actions</option>
               {Object.entries(ACTION_LABELS).map(([key, label]) => (
                 <option key={key} value={key}>{label}</option>
               ))}
@@ -310,7 +310,7 @@ export function ActivityLog() {
               onChange={(e) => { setEntityFilter(e.target.value as EntityType | ''); setPage(0); }}
               className="px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500"
             >
-              <option value="">All Types</option>
+              <option value="">All types</option>
               {Object.entries(ENTITY_LABELS).map(([key, label]) => (
                 <option key={key} value={key}>{label.charAt(0).toUpperCase() + label.slice(1)}</option>
               ))}

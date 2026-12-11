@@ -30,11 +30,11 @@ const TYPE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = 
 }
 
 const TYPE_COLORS: Record<string, string> = {
-  social_post: 'text-pink-500 bg-pink-50 dark:bg-pink-500/10',
-  ad_copy: 'text-violet-500 bg-violet-50 dark:bg-violet-500/10',
-  email: 'text-blue-500 bg-blue-50 dark:bg-blue-500/10',
-  video_script: 'text-red-500 bg-red-50 dark:bg-red-500/10',
-  blog_post: 'text-green-500 bg-green-50 dark:bg-green-500/10',
+  social_post: 'text-pink-500 bg-pink-50',
+  ad_copy: 'text-violet-500 bg-violet-50',
+  email: 'text-blue-500 bg-blue-50',
+  video_script: 'text-red-500 bg-red-50',
+  blog_post: 'text-green-500 bg-green-50',
 }
 
 export function TemplateSelector({ propertyId, contentType, onSelect }: TemplateSelectorProps) {
@@ -75,8 +75,8 @@ export function TemplateSelector({ propertyId, contentType, onSelect }: Template
             onClick={() => setSelectedType(type)}
             className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
               selectedType === type
-                ? 'bg-violet-100 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
+                ? 'bg-violet-100 text-violet-700'
+                : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
             {type === 'all' ? 'All' : type.replace('_', ' ')}
@@ -102,18 +102,18 @@ export function TemplateSelector({ propertyId, contentType, onSelect }: Template
               <button
                 key={template.id}
                 onClick={() => onSelect(template)}
-                className="flex items-start gap-4 p-4 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-violet-300 dark:hover:border-violet-500 transition-all text-left"
+                className="flex items-start gap-4 p-4 bg-white rounded-xl border border-slate-200 hover:border-violet-300 transition-all text-left"
               >
                 <div className={`p-2 rounded-lg ${colorClass}`}>
                   <Icon className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h4 className="font-medium text-slate-900 dark:text-white">{template.name}</h4>
+                  <h4 className="font-medium text-slate-900">{template.name}</h4>
                   <p className="text-sm text-slate-500 mt-1 line-clamp-2">{template.description}</p>
                   {template.platform.length > 0 && (
                     <div className="flex gap-1 mt-2">
                       {template.platform.map((p) => (
-                        <span key={p} className="px-2 py-0.5 bg-slate-100 dark:bg-slate-700 text-slate-500 text-xs rounded">
+                        <span key={p} className="px-2 py-0.5 bg-slate-100 text-slate-500 text-xs rounded">
                           {p}
                         </span>
                       ))}

@@ -468,7 +468,7 @@ export function LumaLeasingWidget({
                     <Send className="w-4 h-4" />
                   </button>
                 </div>
-                <p className="text-[10px] text-gray-400 text-center mt-2">
+                <p className="text-xs text-gray-400 text-center mt-2">
                   Powered by P11 Concierge
                 </p>
               </div>
@@ -500,7 +500,7 @@ function MessageBubble({
               onClick={onScheduleTour}
               className="ml-2 px-3 py-1 rounded-full bg-gray-800 text-white text-xs font-medium"
             >
-              Schedule Tour
+              Schedule tour
             </button>
           )}
         </div>
@@ -538,7 +538,7 @@ function MessageBubble({
           }`}
         >
           <p className="whitespace-pre-wrap">{linkifyContent(message.content)}</p>
-          <p className={`text-[10px] mt-1 ${isUser ? 'text-gray-400' : 'text-gray-500'}`}>
+          <p className={`text-xs mt-1 ${isUser ? 'text-gray-400' : 'text-gray-500'}`}>
             {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </p>
         </div>
@@ -705,7 +705,7 @@ function TourBookingView({
           <ChevronLeft className="w-5 h-5" />
         </button>
         <div>
-          <h3 className="font-semibold text-gray-900">Schedule a Tour</h3>
+          <h3 className="font-semibold text-gray-900">Schedule a tour</h3>
           <p className="text-xs text-gray-500">Select a date and time</p>
         </div>
       </div>
@@ -822,7 +822,7 @@ function TourBookingView({
             ) : (
               <>
                 <CheckCircle2 className="w-4 h-4" />
-                Confirm Tour
+                Confirm tour
               </>
             )}
           </button>

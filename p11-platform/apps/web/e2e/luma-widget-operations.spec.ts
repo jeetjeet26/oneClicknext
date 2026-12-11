@@ -15,7 +15,7 @@ const test=base.extend<{fixture:Fixture}>({fixture:async({},provide)=>{
 }})
 test.setTimeout(120000)
 const panel=(p:Page,mode='installation')=>p.getByRole('region',{name:mode==='logo'?'Managed widget logo':'Widget installation controls',exact:true})
-async function open(p:Page,mode='installation'){await p.getByRole('button',{name:'Configuration',exact:true}).click();if(mode==='installation')await p.getByRole('button',{name:'Embed Code',exact:true}).click();await expect(panel(p,mode).getByRole('button',{name:'Refresh widget controls'})).toBeEnabled()}
+async function open(p:Page,mode='installation'){await p.getByRole('button',{name:'Configuration',exact:true}).click();if(mode==='installation')await p.getByRole('button',{name:'Embed code',exact:true}).click();await expect(panel(p,mode).getByRole('button',{name:'Refresh widget controls'})).toBeEnabled()}
 async function login(p:Page,f:Fixture,mode='installation'){await p.goto('/auth/login?redirect=%2Fdashboard%2Flumaleasing');await p.getByLabel('Email address').fill(f.email);await p.getByLabel('Password',{exact:true}).fill(password);await p.getByRole('button',{name:'Sign in',exact:true}).click();await expect(p).toHaveURL(/dashboard\/lumaleasing/,{timeout:30000});await open(p,mode)}
 async function read(f:Fixture){const r=await f.db.rpc('read_luma_widget_operations',{p_actor_id:f.id,p_property_id:f.property});expect(r.error).toBeNull();return r.data}
 async function rpc(f:Fixture,input:Record<string,unknown>,id=randomUUID()){const r=await f.db.rpc('decide_luma_widget_operation',{p_id:id,p_actor_id:f.id,p_property_id:f.property,p_input:input});expect(r.error).toBeNull();return r.data}

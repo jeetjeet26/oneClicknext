@@ -1,4 +1,5 @@
 'use client'
+import { formatWhen, humanize } from '@/utils/format/display'
 import {useCallback,useEffect,useState} from 'react'
 import {HistoryNote} from '@/components/ui/decision-note'
 import {ACTION_LABELS} from '@/utils/actions/catalog'
@@ -12,11 +13,11 @@ export function MarketDecisionHistory({propertyId,resourceId}:{propertyId:string
   {error&&<p role="alert" className="text-red-700">{error}</p>}
   {!busy&&!error&&!rows.length&&<p className="text-sm text-gray-500">No changes yet.</p>}
   <ol className="divide-y">{rows.map(row=><li key={row.id} className="py-3 text-sm">
-   <p>{ACTION_LABELS[`market.${row.kind}`]||row.kind.replaceAll('_',' ')}</p>
-   <time dateTime={row.createdAt} className="text-xs text-muted-foreground">{new Date(row.createdAt).toLocaleString()}</time>
+   <p>{ACTION_LABELS[`market.${row.kind}`]||humanize(row.kind)}</p>
+   <time dateTime={row.createdAt} className="text-xs text-muted-foreground">{formatWhen(row.createdAt)}</time>
    <HistoryNote value={row.reason}/>
   </li>)}</ol>
   {busy&&<p className="text-sm">Loading change history…</p>}
-  {cursor&&<button disabled={busy} onClick={()=>load(cursor)} className="underline text-sm">Load more changes</button>}
+  {cursor&&<button disabled={busy} onClick={()=>load(cursor)} className="underline text-sm" aria-label="Load more changes">Show more</button>}
  </section>
 }

@@ -108,13 +108,13 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
   const getPriorityColor = (priority: string) => {
     switch (priority) {
       case 'high':
-        return 'bg-red-100 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-900'
+        return 'bg-red-100 text-red-700 border-red-200'
       case 'medium':
-        return 'bg-yellow-100 text-yellow-700 border-yellow-200 dark:bg-yellow-900/20 dark:text-yellow-400 dark:border-yellow-900'
+        return 'bg-yellow-100 text-yellow-700 border-yellow-200'
       case 'low':
-        return 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-900'
+        return 'bg-blue-100 text-blue-700 border-blue-200'
       default:
-        return 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-900/20 dark:text-gray-400 dark:border-gray-900'
+        return 'bg-gray-100 text-gray-700 border-gray-200'
     }
   }
 
@@ -154,11 +154,11 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
 
   if (loading) {
     return (
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
         <div className="animate-pulse space-y-4">
-          <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded w-1/3" />
-          <div className="h-24 bg-gray-200 dark:bg-gray-700 rounded" />
-          <div className="h-24 bg-gray-200 dark:bg-gray-700 rounded" />
+          <div className="h-6 bg-gray-200 rounded w-1/3" />
+          <div className="h-24 bg-gray-200 rounded" />
+          <div className="h-24 bg-gray-200 rounded" />
         </div>
       </div>
     )
@@ -166,10 +166,10 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
 
   if (recommendations.length === 0) {
     return (
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-8 text-center">
+      <div className="bg-white rounded-xl border border-gray-200 p-8 text-center">
         <Lightbulb className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-        <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-          No Recommendations Yet
+        <h3 className="text-lg font-medium text-gray-900 mb-2">
+          No recommendations yet
         </h3>
         <p className="text-gray-500">
           Run a GEO audit first to generate content recommendations based on your performance data.
@@ -183,40 +183,40 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
       {/* Summary Cards */}
       {summary && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
-            <div className="text-2xl font-bold text-gray-900 dark:text-white">
+          <div className="bg-white rounded-xl border border-gray-200 p-4">
+            <div className="text-2xl font-bold text-gray-900">
               {summary.totalRecommendations}
             </div>
-            <div className="text-sm text-gray-500">Total Recommendations</div>
+            <div className="text-sm text-gray-500">Total recommendations</div>
           </div>
-          <div className="bg-red-50 dark:bg-red-900/10 rounded-xl border border-red-200 dark:border-red-900 p-4">
-            <div className="text-2xl font-bold text-red-600 dark:text-red-400">
+          <div className="bg-red-50 rounded-xl border border-red-200 p-4">
+            <div className="text-2xl font-bold text-red-600">
               {summary.highPriority}
             </div>
-            <div className="text-sm text-red-600 dark:text-red-400">High Priority</div>
+            <div className="text-sm text-red-600">High priority</div>
           </div>
-          <div className="bg-yellow-50 dark:bg-yellow-900/10 rounded-xl border border-yellow-200 dark:border-yellow-900 p-4">
-            <div className="text-2xl font-bold text-yellow-600 dark:text-yellow-400">
+          <div className="bg-yellow-50 rounded-xl border border-yellow-200 p-4">
+            <div className="text-2xl font-bold text-yellow-600">
               {summary.mediumPriority}
             </div>
-            <div className="text-sm text-yellow-600 dark:text-yellow-400">Medium Priority</div>
+            <div className="text-sm text-yellow-600">Medium priority</div>
           </div>
-          <div className="bg-blue-50 dark:bg-blue-900/10 rounded-xl border border-blue-200 dark:border-blue-900 p-4">
-            <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
+          <div className="bg-blue-50 rounded-xl border border-blue-200 p-4">
+            <div className="text-2xl font-bold text-blue-600">
               {summary.lowPriority}
             </div>
-            <div className="text-sm text-blue-600 dark:text-blue-400">Low Priority</div>
+            <div className="text-sm text-blue-600">Low priority</div>
           </div>
         </div>
       )}
 
       {/* Filters */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
+      <div className="bg-white rounded-xl border border-gray-200 p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
               <Filter className="w-4 h-4 text-gray-500" />
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+              <span className="text-sm font-medium text-gray-700">
                 Priority:
               </span>
               <div className="flex gap-2">
@@ -227,7 +227,7 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
                     className={`px-3 py-1 text-xs font-medium rounded-lg transition-colors ${
                       filter === p
                         ? 'bg-indigo-600 text-white'
-                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300'
+                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                     }`}
                   >
                     {p.charAt(0).toUpperCase() + p.slice(1)}
@@ -237,25 +237,25 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Type:</span>
+              <span className="text-sm font-medium text-gray-700">Type:</span>
               <select
                 value={typeFilter}
                 onChange={e => setTypeFilter(e.target.value)}
-                className="px-3 py-1 text-xs border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                className="px-3 py-1 text-xs border border-gray-200 rounded-lg bg-white text-gray-900"
               >
-                <option value="all">All Types</option>
-                <option value="missing_keyword">Missing Keywords</option>
-                <option value="content_gap">Content Gaps</option>
+                <option value="all">All types</option>
+                <option value="missing_keyword">Missing keywords</option>
+                <option value="content_gap">Content gaps</option>
                 <option value="citation_opportunity">Citations</option>
-                <option value="rank_improvement">Rank Improvements</option>
-                <option value="voice_search">Voice Search</option>
+                <option value="rank_improvement">Rank improvements</option>
+                <option value="voice_search">Voice search</option>
               </select>
             </div>
           </div>
 
           <button
             onClick={handleExport}
-            className="flex items-center gap-2 px-3 py-1.5 text-sm border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700"
+            className="flex items-center gap-2 px-3 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50"
           >
             <Download className="w-4 h-4" />
             Export CSV
@@ -268,7 +268,7 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
         {filteredRecommendations.map(rec => (
           <div
             key={rec.id}
-            className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 hover:shadow-md transition-shadow"
+            className="bg-white rounded-xl border border-gray-200 p-6 hover:shadow-md transition-shadow"
           >
             {/* Header */}
             <div className="flex items-start justify-between mb-4">
@@ -283,18 +283,18 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
                     </span>
                     <span className="text-xs text-gray-500">{getTypeLabel(rec.type)}</span>
                   </div>
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-2">
                     {rec.title}
                   </h3>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">{rec.description}</p>
+                  <p className="text-sm text-gray-600">{rec.description}</p>
                   <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
-                    <span className="px-2 py-0.5 bg-gray-100 dark:bg-gray-700 rounded">
+                    <span className="px-2 py-0.5 bg-gray-100 rounded">
                       Access: {rec.accessLevel || 'URLOnly'}
                     </span>
-                    <span className="px-2 py-0.5 bg-gray-100 dark:bg-gray-700 rounded">
+                    <span className="px-2 py-0.5 bg-gray-100 rounded">
                       Owner: {rec.owner || 'seo'}
                     </span>
-                    <span className="px-2 py-0.5 bg-gray-100 dark:bg-gray-700 rounded">
+                    <span className="px-2 py-0.5 bg-gray-100 rounded">
                       Status: {rec.status || 'todo'}
                     </span>
                   </div>
@@ -302,7 +302,7 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
               </div>
               <div className="text-right ml-4">
                 <div className="text-2xl font-bold text-indigo-600">{rec.impact.score}</div>
-                <div className="text-xs text-gray-500">Impact Score</div>
+                <div className="text-xs text-gray-500">Impact score</div>
               </div>
             </div>
 
@@ -314,7 +314,7 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
                   {rec.keywords.map((keyword, idx) => (
                     <span
                       key={idx}
-                      className="px-2 py-1 text-xs bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-400 rounded"
+                      className="px-2 py-1 text-xs bg-indigo-50 text-indigo-700 rounded"
                     >
                       {keyword}
                     </span>
@@ -324,17 +324,17 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
             )}
 
             {rec.targetPageType || rec.targetUrl ? (
-              <div className="mb-4 p-3 bg-gray-50 dark:bg-gray-900/20 border border-gray-200 dark:border-gray-700 rounded-lg text-sm">
+              <div className="mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm">
                 {rec.targetPageType && (
                   <div className="mb-1">
-                    <span className="font-medium text-gray-700 dark:text-gray-200">Target page type:</span>{' '}
-                    <span className="text-gray-600 dark:text-gray-400">{rec.targetPageType}</span>
+                    <span className="font-medium text-gray-700">Target page type:</span>{' '}
+                    <span className="text-gray-600">{rec.targetPageType}</span>
                   </div>
                 )}
                 {rec.targetUrl && (
                   <div>
-                    <span className="font-medium text-gray-700 dark:text-gray-200">Target URL:</span>{' '}
-                    <span className="text-gray-600 dark:text-gray-400 break-all">{rec.targetUrl}</span>
+                    <span className="font-medium text-gray-700">Target URL:</span>{' '}
+                    <span className="text-gray-600 break-all">{rec.targetUrl}</span>
                   </div>
                 )}
               </div>
@@ -342,14 +342,14 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
 
             {/* Surface Breakdown */}
             {rec.surfaceBreakdown && Object.keys(rec.surfaceBreakdown).length > 0 ? (
-              <div className="mb-4 p-3 bg-blue-50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-900 rounded-lg">
-                <div className="text-xs font-medium text-blue-900 dark:text-blue-100 mb-2">
+              <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                <div className="text-xs font-medium text-blue-900 mb-2">
                   Surface Performance:
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                   {Object.entries(rec.surfaceBreakdown).map(([key, surface]) => (
                     <div key={key}>
-                      <div className="font-medium text-blue-800 dark:text-blue-200 mb-1">
+                      <div className="font-medium text-blue-800 mb-1">
                         {surface.label}
                       </div>
                       <div className="text-xs space-y-1">
@@ -363,15 +363,15 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
                 </div>
               </div>
             ) : rec.modelBreakdown && (
-              <div className="mb-4 p-3 bg-blue-50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-900 rounded-lg">
-                <div className="text-xs font-medium text-blue-900 dark:text-blue-100 mb-2">
+              <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                <div className="text-xs font-medium text-blue-900 mb-2">
                   Surface Performance:
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   {Object.entries(rec.modelBreakdown.surfaces || {}).map(([surface, perf]) => (
                     perf ? (
                     <div key={surface}>
-                      <div className="font-medium text-blue-800 dark:text-blue-200 mb-1">
+                      <div className="font-medium text-blue-800 mb-1">
                         {surface}
                       </div>
                       <div className="text-xs space-y-1">
@@ -387,7 +387,7 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
                   ))}
                 </div>
                 {rec.modelBreakdown.affectedModels && rec.modelBreakdown.affectedModels.length > 0 && (
-                  <div className="mt-2 text-xs text-blue-700 dark:text-blue-300">
+                  <div className="mt-2 text-xs text-blue-700">
                     Affects: {rec.modelBreakdown.affectedModels.join(', ')}
                   </div>
                 )}
@@ -396,11 +396,11 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
 
             {/* Competitor Context */}
             {rec.competitorContext && (
-              <div className="mb-4 p-3 bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-900 rounded-lg">
-                <div className="text-xs font-medium text-amber-900 dark:text-amber-100 mb-1">
+              <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                <div className="text-xs font-medium text-amber-900 mb-1">
                   Competitor Benchmark:
                 </div>
-                <div className="text-sm text-amber-800 dark:text-amber-200">
+                <div className="text-sm text-amber-800">
                   <strong>{rec.competitorContext.competitorName}</strong> (
                   {rec.competitorContext.competitorDomain}) ranks at position #
                   {rec.competitorContext.avgRank.toFixed(1)}
@@ -410,20 +410,20 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
 
             {/* Impact Reason */}
             <div className="mb-4">
-              <div className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-400">
+              <div className="flex items-start gap-2 text-sm text-gray-600">
                 <TrendingUp className="w-4 h-4 text-green-500 mt-0.5 flex-shrink-0" />
                 <span>{rec.impact.reason}</span>
               </div>
             </div>
 
             {rec.evidence?.length ? (
-              <div className="mb-4 p-3 bg-slate-50 dark:bg-slate-900/20 border border-slate-200 dark:border-slate-700 rounded-lg">
-                <div className="text-xs font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <div className="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                <div className="text-xs font-medium text-gray-700 mb-2">
                   Evidence:
                 </div>
                 <ul className="space-y-1">
                   {rec.evidence.map((item, idx) => (
-                    <li key={idx} className="text-sm text-gray-600 dark:text-gray-400">
+                    <li key={idx} className="text-sm text-gray-600">
                       {item}
                     </li>
                   ))}
@@ -432,13 +432,13 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
             ) : null}
 
             {rec.sourceQueryEvidence?.length ? (
-              <div className="mb-4 p-3 bg-purple-50 dark:bg-purple-900/10 border border-purple-200 dark:border-purple-900 rounded-lg">
-                <div className="text-xs font-medium text-purple-900 dark:text-purple-100 mb-2">
+              <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg">
+                <div className="text-xs font-medium text-purple-900 mb-2">
                   GEO Query Evidence:
                 </div>
                 <ul className="space-y-1">
                   {rec.sourceQueryEvidence.map((item, idx) => (
-                    <li key={idx} className="text-sm text-purple-800 dark:text-purple-200">
+                    <li key={idx} className="text-sm text-purple-800">
                       {item}
                     </li>
                   ))}
@@ -453,7 +453,7 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
                   {rec.missingSignals.map((signal, idx) => (
                     <span
                       key={idx}
-                      className="px-2 py-1 text-xs bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 rounded"
+                      className="px-2 py-1 text-xs bg-red-50 text-red-700 rounded"
                     >
                       {signal}
                     </span>
@@ -464,17 +464,17 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
 
             {/* Action Items */}
             <div className="mb-4">
-              <div className="text-xs font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <div className="text-xs font-medium text-gray-700 mb-2">
                 Implementation Steps:
               </div>
               <ul className="space-y-2">
                 {(rec.implementationSteps || rec.actionItems).map((action, idx) => (
-                  <li key={idx} className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-400">
+                  <li key={idx} className="flex items-start gap-2 text-sm text-gray-600">
                     <span className="text-indigo-500 mt-0.5">•</span>
                     <span className="flex-1">{action}</span>
                     <button
                       onClick={() => handleCopy(action, `${rec.id}-${idx}`)}
-                      className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                      className="text-gray-400 hover:text-gray-600"
                       title="Copy action item"
                     >
                       {copiedId === `${rec.id}-${idx}` ? (
@@ -490,12 +490,12 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
 
             {rec.acceptanceCriteria?.length ? (
               <div>
-                <div className="text-xs font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <div className="text-xs font-medium text-gray-700 mb-2">
                   Acceptance Criteria:
                 </div>
                 <ul className="space-y-2">
                   {rec.acceptanceCriteria.map((criterion, idx) => (
-                    <li key={idx} className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-400">
+                    <li key={idx} className="flex items-start gap-2 text-sm text-gray-600">
                       <CheckCircle2 className="w-4 h-4 text-green-500 mt-0.5 flex-shrink-0" />
                       <span>{criterion}</span>
                     </li>
@@ -508,7 +508,7 @@ export function ContentRecommendations({ propertyId, runId }: ContentRecommendat
       </div>
 
       {filteredRecommendations.length === 0 && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-8 text-center">
+        <div className="bg-white rounded-xl border border-gray-200 p-8 text-center">
           <p className="text-gray-500">No recommendations match the selected filters.</p>
         </div>
       )}

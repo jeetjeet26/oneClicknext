@@ -64,7 +64,7 @@
     "jspdf": "4.2.1",
     "jspdf-autotable": "5.0.8",
     "lucide-react": "1.49.0",
-    "next": "16.4.1",
+    "next": "16.4.6",
     "openai": "7.25.0",
     "pixelmatch": "7.2.0",
     "playwright-core": "1.63.0",
@@ -92,7 +92,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "dotenv": "18.0.5",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.4.1",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
@@ -112,7 +112,7 @@
     "@workflow/world-vercel": {
       "undici": "7.30.1"
     },
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "zod": "$zod"
   },
   "packageManager": "npm@11.12.1"

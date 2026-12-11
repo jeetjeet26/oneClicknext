@@ -45,7 +45,7 @@ export function ScoreBreakdown({ score, breakdown, compact = false }: ScoreBreak
       <div className="relative inline-block">
         <button
           onClick={() => setIsExpanded(!isExpanded)}
-          className="group inline-flex items-center gap-1 text-sm font-semibold text-gray-900 dark:text-white hover:text-indigo-600"
+          className="group inline-flex items-center gap-1 text-sm font-semibold text-gray-900 hover:text-indigo-600"
           title="View score breakdown"
         >
           <span>{score.toFixed(1)}</span>
@@ -53,15 +53,15 @@ export function ScoreBreakdown({ score, breakdown, compact = false }: ScoreBreak
         </button>
 
         {isExpanded && (
-          <div className="absolute right-0 z-20 mt-2 min-w-[220px] rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3 shadow-lg">
+          <div className="absolute right-0 z-20 mt-2 min-w-[220px] rounded-lg border border-gray-200 bg-white p-3 shadow-lg">
             <div className="space-y-2.5">
               {(Object.keys(LABELS) as Array<keyof typeof LABELS>).map((key) => (
                 <div key={key} className="flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-2 text-gray-600 dark:text-gray-400">
+                  <span className="flex items-center gap-2 text-gray-600">
                     <span className={`h-2 w-2 rounded-full ${COLORS[key]}`} />
                     {LABELS[key]} ({(WEIGHTS[key] * 100).toFixed(0)}%)
                   </span>
-                  <span className="font-semibold text-gray-900 dark:text-white">
+                  <span className="font-semibold text-gray-900">
                     {breakdown[key].toFixed(0)}
                   </span>
                 </div>
@@ -79,7 +79,7 @@ export function ScoreBreakdown({ score, breakdown, compact = false }: ScoreBreak
         onClick={() => setIsExpanded(!isExpanded)}
         className="flex w-full items-center justify-between text-sm"
       >
-        <span className="font-semibold text-gray-900 dark:text-white">
+        <span className="font-semibold text-gray-900">
           {TITLE}: {score.toFixed(1)}
         </span>
         <span className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700">
@@ -89,19 +89,19 @@ export function ScoreBreakdown({ score, breakdown, compact = false }: ScoreBreak
       </button>
 
       {isExpanded && (
-        <div className="space-y-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 p-3">
+        <div className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
           {(Object.keys(LABELS) as Array<keyof typeof LABELS>).map((key) => (
             <div key={key}>
               <div className="mb-1 flex items-center justify-between text-xs">
-                <span className="flex items-center gap-2 text-gray-600 dark:text-gray-400">
+                <span className="flex items-center gap-2 text-gray-600">
                   <span className={`h-2 w-2 rounded-full ${COLORS[key]}`} />
                   {LABELS[key]} ({(WEIGHTS[key] * 100).toFixed(0)}%)
                 </span>
-                <span className="font-semibold text-gray-900 dark:text-white">
+                <span className="font-semibold text-gray-900">
                   {breakdown[key].toFixed(0)}
                 </span>
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+              <div className="h-2 overflow-hidden rounded-full bg-gray-200">
                 <div
                   className={`h-full ${COLORS[key]} transition-all`}
                   style={{ width: `${Math.min(100, breakdown[key])}%` }}
@@ -110,10 +110,10 @@ export function ScoreBreakdown({ score, breakdown, compact = false }: ScoreBreak
             </div>
           ))}
 
-          <div className="pt-2 border-t border-gray-200 dark:border-gray-700">
+          <div className="pt-2 border-t border-gray-200">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-gray-600 dark:text-gray-400">Weighted Total</span>
-              <span className="font-bold text-gray-900 dark:text-white">{score.toFixed(1)}</span>
+              <span className="text-gray-600">Weighted total</span>
+              <span className="font-bold text-gray-900">{score.toFixed(1)}</span>
             </div>
           </div>
         </div>
@@ -157,7 +157,7 @@ export function ScoreRing({
           r={radius}
           fill="none"
           strokeWidth={strokeWidth}
-          className="stroke-gray-200 dark:stroke-gray-700"
+          className="stroke-gray-200"
         />
         {/* Progress circle */}
         <circle
@@ -173,7 +173,7 @@ export function ScoreRing({
         />
       </svg>
       <div className="absolute inset-0 flex items-center justify-center">
-        <span className="text-sm font-bold text-gray-900 dark:text-white">
+        <span className="text-sm font-bold text-gray-900">
           {Math.round(score)}
         </span>
       </div>

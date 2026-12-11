@@ -148,14 +148,14 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
 
-      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 h-full shadow-xl overflow-y-auto">
+      <div className="relative w-full max-w-2xl bg-white h-full shadow-xl overflow-y-auto">
         {/* Header */}
-        <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 p-6 z-10">
+        <div className="sticky top-0 bg-white border-b border-slate-200 p-6 z-10">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-4">
               <PlatformIcon platform={review.platform} size={24} />
               <div>
-                <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
+                <h2 className="text-xl font-semibold text-slate-900">
                   Review from {review.reviewer_name || 'Anonymous'}
                 </h2>
                 <div className="flex items-center gap-2 text-sm text-slate-500 mt-1">
@@ -175,7 +175,7 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
             <button
               onClick={onClose}
               aria-label="Close review details"
-              className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+              className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -186,7 +186,7 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
             <ResponseStatusBadge status={review.response_status} />
             {reputationCase && <CaseBadge status={reputationCase.status} priority={reputationCase.priority} />}
             {reputationCase?.policy_class && reputationCase.policy_class !== 'standard' && (
-              <span className="text-xs px-2.5 py-1 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">
+              <span className="text-xs px-2.5 py-1 rounded-full bg-purple-100 text-purple-700">
                 <ShieldAlert className="w-3 h-3 inline mr-1" />
                 {formatLabel(reputationCase.policy_class)}
               </span>
@@ -196,18 +196,18 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
 
         {/* Content */}
         <div className="p-6 space-y-6">
-          {actionError&&<div role="alert" className="text-sm text-red-600"><p>{actionError}</p><button className="mt-2 rounded-lg border px-3 py-2" onClick={()=>void refreshReview()}>Reload review</button></div>}
+          {actionError&&<div role="alert" className="text-sm text-red-600"><p>{actionError}</p><button className="mt-2 rounded-lg border px-3 py-2" onClick={()=>void refreshReview()} aria-label="Reload review">Refresh</button></div>}
           {/* Case panel */}
           {reputationCase && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-4">
-              <h3 className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-3">
-                Reputation Case
+            <div className="rounded-xl border border-slate-200 p-4">
+              <h3 className="text-sm font-medium text-slate-500 mb-3">
+                Reputation case
               </h3>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
                 <CaseField label="Status" value={formatLabel(reputationCase.status)} />
                 <CaseField label="Priority" value={formatLabel(reputationCase.priority)} />
                 <CaseField label="Risk" value={formatLabel(reputationCase.risk_class)} />
-                <CaseField label="Journey Stage" value={formatLabel(reputationCase.journey_stage)} />
+                <CaseField label="Journey stage" value={formatLabel(reputationCase.journey_stage)} />
                 <CaseField label="Remediation" value={formatLabel(reputationCase.remediation_state)} />
                 <CaseField
                   label="SLA Due"
@@ -230,11 +230,11 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
 
           {/* Review Text (source evidence) */}
           <div>
-            <h3 className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-2">
-              Review Content
+            <h3 className="text-sm font-medium text-slate-500 mb-2">
+              Review content
             </h3>
-            <div className="bg-slate-50 dark:bg-slate-800 rounded-xl p-4">
-              <p className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+            <div className="bg-slate-50 rounded-xl p-4">
+              <p className="text-slate-700 whitespace-pre-wrap">
                 {review.review_text}
               </p>
             </div>
@@ -246,26 +246,26 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
           {/* Classification */}
           {(review.sentiment || caseAnalysis) && (
             <div>
-              <h3 className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-2">
+              <h3 className="text-sm font-medium text-slate-500 mb-2">
                 Classification
               </h3>
-              <div className="bg-slate-50 dark:bg-slate-800 rounded-xl p-4 space-y-3">
+              <div className="bg-slate-50 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-slate-600 dark:text-slate-400">Sentiment Score</span>
+                  <span className="text-sm text-slate-600">Sentiment score</span>
                   <SentimentMeter score={review.sentiment_score} />
                 </div>
                 {caseAnalysis?.summary && (
-                  <p className="text-sm text-slate-700 dark:text-slate-300">{caseAnalysis.summary}</p>
+                  <p className="text-sm text-slate-700">{caseAnalysis.summary}</p>
                 )}
                 {caseAnalysis?.recommended_action && (
-                  <p className="text-sm text-slate-600 dark:text-slate-400">
+                  <p className="text-sm text-slate-600">
                     <span className="font-medium">Recommended:</span> {caseAnalysis.recommended_action}
                   </p>
                 )}
                 {Array.isArray(caseAnalysis?.evidence) && caseAnalysis.evidence.length > 0 && (
                   <div>
-                    <span className="text-sm text-slate-600 dark:text-slate-400 block mb-1">Cited evidence</span>
-                    <ul className="list-disc pl-5 text-sm text-slate-600 dark:text-slate-300 space-y-1">
+                    <span className="text-sm text-slate-600 block mb-1">Cited evidence</span>
+                    <ul className="list-disc pl-5 text-sm text-slate-600 space-y-1">
                       {(caseAnalysis.evidence as Array<string|{quote:string;claim:string}>).slice(0, 5).map((evidence, i) => (
                         <li key={i}>{typeof evidence==='string'?evidence:<><span className="font-medium">{evidence.claim}</span> — &ldquo;{evidence.quote}&rdquo;</>}</li>
                       ))}
@@ -274,12 +274,12 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
                 )}
                 {review.topics && review.topics.length > 0 && (
                   <div>
-                    <span className="text-sm text-slate-600 dark:text-slate-400 block mb-2">Topics Mentioned</span>
+                    <span className="text-sm text-slate-600 block mb-2">Topics mentioned</span>
                     <div className="flex flex-wrap gap-2">
                       {review.topics.map((topic, i) => (
                         <span
                           key={i}
-                          className="text-sm px-3 py-1 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-full"
+                          className="text-sm px-3 py-1 bg-white border border-slate-200 rounded-full"
                         >
                           {topic}
                         </span>
@@ -306,8 +306,8 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
           {/* Immutable case timeline */}
           {caseEvents.length > 0 && (
             <div>
-              <h3 className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-2">
-                Case Timeline
+              <h3 className="text-sm font-medium text-slate-500 mb-2">
+                Case timeline
               </h3>
               <div className="space-y-0">
                 {caseEvents.map((event, index) => (
@@ -315,11 +315,11 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
                     <div className="flex flex-col items-center">
                       <div className="w-2 h-2 rounded-full bg-indigo-400 mt-1.5" />
                       {index < caseEvents.length - 1 && (
-                        <div className="w-px flex-1 bg-slate-200 dark:bg-slate-700" />
+                        <div className="w-px flex-1 bg-slate-200" />
                       )}
                     </div>
                     <div className="pb-4">
-                      <p className="text-sm text-slate-700 dark:text-slate-300">
+                      <p className="text-sm text-slate-700">
                         {formatLabel(event.event_type)}
                       </p>
                       <p className="text-xs text-slate-400">
@@ -355,7 +355,7 @@ function CaseField({ label, value, danger }: { label: string; value: string; dan
   return (
     <div>
       <p className="text-xs text-slate-400">{label}</p>
-      <p className={`font-medium ${danger ? 'text-red-600' : 'text-slate-700 dark:text-slate-300'}`}>
+      <p className={`font-medium ${danger ? 'text-red-600' : 'text-slate-700'}`}>
         {value}
       </p>
     </div>
@@ -368,8 +368,8 @@ function CaseBadge({ status, priority }: { status: string; priority: string | nu
     <span
       className={`text-xs px-2.5 py-1 rounded-full ${
         isUrgent
-          ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
-          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+          ? 'bg-red-100 text-red-700'
+          : 'bg-slate-100 text-slate-600'
       }`}
     >
       {isUrgent && <AlertTriangle className="w-3 h-3 inline mr-1" />}
@@ -390,13 +390,13 @@ function RatingDisplay({ rating }: { rating: number | null }) {
 
 function ResponseStatusBadge({ status }: { status: string }) {
   const config: Record<string, { color: string; label: string }> = {
-    pending: { color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', label: 'Pending' },
-    draft: { color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400', label: 'Draft' },
-    draft_ready: { color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400', label: 'Draft Ready' },
-    approved: { color: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400', label: 'Approved' },
-    posted: { color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', label: 'Posted' },
-    rejected: { color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400', label: 'Rejected' },
-    skipped: { color: 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400', label: 'Skipped' }
+    pending: { color: 'bg-amber-100 text-amber-700', label: 'Pending' },
+    draft: { color: 'bg-blue-100 text-blue-700', label: 'Draft' },
+    draft_ready: { color: 'bg-blue-100 text-blue-700', label: 'Draft ready' },
+    approved: { color: 'bg-indigo-100 text-indigo-700', label: 'Approved' },
+    posted: { color: 'bg-emerald-100 text-emerald-700', label: 'Posted' },
+    rejected: { color: 'bg-red-100 text-red-700', label: 'Rejected' },
+    skipped: { color: 'bg-slate-100 text-slate-500', label: 'Skipped' }
   }
 
   const statusConfig = config[status] || config.pending
@@ -415,7 +415,7 @@ function SentimentMeter({ score }: { score: number | null }) {
 
   return (
     <div className="flex items-center gap-2">
-      <div className="w-24 h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+      <div className="w-24 h-2 bg-slate-200 rounded-full overflow-hidden">
         <div
           className={`h-full transition-all ${
             score > 0.3 ? 'bg-emerald-500' :
@@ -425,7 +425,7 @@ function SentimentMeter({ score }: { score: number | null }) {
           style={{ width: `${percentage}%` }}
         />
       </div>
-      <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+      <span className="text-sm font-medium text-slate-700">
         {score > 0 ? '+' : ''}{score.toFixed(2)}
       </span>
     </div>

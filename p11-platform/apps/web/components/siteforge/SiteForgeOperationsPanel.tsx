@@ -1,4 +1,5 @@
 'use client'
+import { formatWhen, humanize } from '@/utils/format/display'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { healthAlertDescription } from '@/utils/siteforge/health-alert-state'
@@ -409,7 +410,7 @@ function SiteForgeOperationsContent({ websiteId }: { websiteId: string }) {
           </div>
           {latestHealth ? <>
             <p className="text-sm text-muted-foreground">
-              Target: {latestHealth.evidence?.purpose || 'Unknown'} · Last check: {new Date(latestHealth.completed_at || latestHealth.started_at).toLocaleString()}
+              Target: {latestHealth.evidence?.purpose || 'Unknown'} · Last check: {formatWhen(latestHealth.completed_at || latestHealth.started_at)}
             </p>
             <p className="text-sm">{counts.healthy} verified · {counts.failed} failed · {counts.unobservable} unavailable · {counts.not_configured} not applicable</p>
             {latestHealth.evidence?.error ? <p role="alert" className="text-sm">{latestHealth.evidence.error}</p> : null}
@@ -419,7 +420,7 @@ function SiteForgeOperationsContent({ websiteId }: { websiteId: string }) {
               <ul className="mt-3 space-y-3">
                 {Object.entries(latestHealth.checks || {}).map(([name, check]) => (
                   <li key={name} className="break-words">
-                    <span className="font-medium">{name.replaceAll('_', ' ')}</span> · {({ healthy: 'Verified', failed: 'Failed', unobservable: 'Unavailable', not_configured: 'Not applicable' })[healthEvidenceState(check)]}
+                    <span className="font-medium">{humanize(name)}</span> · {({ healthy: 'Verified', failed: 'Failed', unobservable: 'Unavailable', not_configured: 'Not applicable' })[healthEvidenceState(check)]}
                     <p className="text-muted-foreground">{check.summary || 'No check summary recorded.'}</p>
                   </li>
                 ))}
@@ -609,9 +610,9 @@ function SiteForgeOperationsContent({ websiteId }: { websiteId: string }) {
               <p>
                 Staging certified:{' '}
                 {operations.website.staging_certified_at
-                  ? new Date(
+                  ? formatWhen(
                       operations.website.staging_certified_at
-                    ).toLocaleString()
+                    )
                   : 'not yet'}
               </p>
               <p>
@@ -692,7 +693,7 @@ function SiteForgeOperationsContent({ websiteId }: { websiteId: string }) {
                 >
                   {incident.severity}
                 </Badge>
-                <span className="font-medium">{incident.category.replaceAll('_', ' ')}</span>
+                <span className="font-medium">{humanize(incident.category)}</span>
                 <span className="text-muted-foreground">{incident.owner_id ? 'Assigned' : 'Unassigned'} · {incident.status}</span>
                 {incident.evidence?.notification?.state ? <span className="basis-full text-xs text-muted-foreground">{
                   healthAlertDescription(incident.evidence.notification)

@@ -20,7 +20,7 @@ interface FilterPillsProps {
 function FilterPills({ label, options, value, onChange }: FilterPillsProps) {
   return (
     <div className="space-y-1.5">
-      <span className="text-xs font-medium text-gray-600 dark:text-gray-400">{label}</span>
+      <span className="text-xs font-medium text-gray-600">{label}</span>
       <div className="flex flex-wrap gap-1">
         {options.map((option) => (
           <button
@@ -28,8 +28,8 @@ function FilterPills({ label, options, value, onChange }: FilterPillsProps) {
             onClick={() => onChange(option.value)}
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
               value === option.value
-                ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
-                : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700'
+                ? 'bg-indigo-100 text-indigo-700'
+                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
             }`}
           >
             {option.icon && <span>{option.icon}</span>}
@@ -151,16 +151,16 @@ export function QueryFilters({ queries, onFilteredChange }: QueryFiltersProps) {
   ]
 
   return (
-    <div className="space-y-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
+    <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-4">
       <div className="flex items-center justify-between">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-900">
           <Filter className="w-4 h-4" />
           Filters
         </h3>
         {activeFilterCount > 0 && (
           <button
             onClick={clearAll}
-            className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+            className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700"
           >
             <X className="w-3 h-3" />
             Clear all ({activeFilterCount})
@@ -210,9 +210,9 @@ export function QueryFilters({ queries, onFilteredChange }: QueryFiltersProps) {
         />
       </div>
 
-      <div className="border-t border-gray-200 dark:border-gray-700 pt-3 text-xs text-gray-500">
-        Showing <span className="font-semibold text-gray-900 dark:text-white">{filteredAndSorted.length}</span> of{' '}
-        <span className="font-semibold text-gray-900 dark:text-white">{queries.length}</span> queries
+      <div className="border-t border-gray-200 pt-3 text-xs text-gray-500">
+        Showing <span className="font-semibold text-gray-900">{filteredAndSorted.length}</span> of{' '}
+        <span className="font-semibold text-gray-900">{queries.length}</span> queries
       </div>
     </div>
   )

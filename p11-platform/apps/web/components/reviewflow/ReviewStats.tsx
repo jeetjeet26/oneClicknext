@@ -101,8 +101,8 @@ function Statistics({ propertyId, days = 0 }: ReviewStatsProps) {
         <StatCard
           icon={Star}
           iconColor="text-amber-500"
-          iconBg="bg-amber-50 dark:bg-amber-900/20"
-          label="Average Rating"
+          iconBg="bg-amber-50"
+          label="Average rating"
           value={stats.avgRating===null?"—":stats.avgRating.toFixed(1)}
           suffix={stats.avgRating===null?undefined:"/5"}
           sublabel={stats.avgRating===null?"No rated reviews":undefined}
@@ -110,15 +110,15 @@ function Statistics({ propertyId, days = 0 }: ReviewStatsProps) {
         <StatCard
           icon={MessageCircle}
           iconColor="text-indigo-500"
-          iconBg="bg-indigo-50 dark:bg-indigo-900/20"
-          label="Total Reviews"
+          iconBg="bg-indigo-50"
+          label="Total reviews"
           value={stats.totalReviews}
           sublabel={stats.periodDays > 0 ? `Last ${stats.periodDays} days` : 'All time'}
         />
         <StatCard
           icon={Clock}
           iconColor="text-emerald-500"
-          iconBg="bg-emerald-50 dark:bg-emerald-900/20"
+          iconBg="bg-emerald-50"
           label="Recorded response coverage"
           value={stats.responseRate===null?"—":`${stats.responseRate}%`}
           sublabel={stats.responseRate===null?"No eligible reviews":"Excludes skipped responses"}
@@ -126,8 +126,8 @@ function Statistics({ propertyId, days = 0 }: ReviewStatsProps) {
         <StatCard
           icon={AlertTriangle}
           iconColor="text-red-500"
-          iconBg="bg-red-50 dark:bg-red-900/20"
-          label="Open Cases"
+          iconBg="bg-red-50"
+          label="Open cases"
           value={
             stats.caseCounts
               ? stats.caseCounts.open +
@@ -148,10 +148,10 @@ function Statistics({ propertyId, days = 0 }: ReviewStatsProps) {
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Sentiment Breakdown */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6">
-          <h3 className="font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+        <div className="bg-white rounded-xl border border-slate-200 p-6">
+          <h3 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-indigo-500" />
-            Current Analysis Sentiment
+            Current analysis sentiment
           </h3>
           <p className="mb-3 text-sm text-slate-500">{stats.analysisCoverage.current} current analyses; {stats.analysisCoverage.staffReview} need staff review; {stats.analysisCoverage.unclassified} have no current analysis.</p>
           <div className="space-y-4">
@@ -177,10 +177,10 @@ function Statistics({ propertyId, days = 0 }: ReviewStatsProps) {
         </div>
 
         {/* Rating Distribution */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6">
-          <h3 className="font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+        <div className="bg-white rounded-xl border border-slate-200 p-6">
+          <h3 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
             <Star className="w-5 h-5 text-amber-500" />
-            Rating Distribution
+            Rating distribution
           </h3>
           <div className="space-y-3">
             {[5, 4, 3, 2, 1].map(rating => {
@@ -193,12 +193,12 @@ function Statistics({ propertyId, days = 0 }: ReviewStatsProps) {
               return (
                 <div key={rating} className="flex items-center gap-3">
                   <div className="flex items-center gap-1 w-16">
-                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                    <span className="text-sm font-medium text-slate-700">
                       {rating}
                     </span>
                     <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
                   </div>
-                  <div className="flex-1 h-3 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                  <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
                     <div 
                       className="h-full bg-amber-400 rounded-full transition-all"
                       style={{ width: `${percentage}%` }}
@@ -214,16 +214,16 @@ function Statistics({ propertyId, days = 0 }: ReviewStatsProps) {
         </div>
 
         {/* Platform Distribution */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6">
-          <h3 className="font-semibold text-slate-900 dark:text-white mb-4">
-            Reviews by Platform
+        <div className="bg-white rounded-xl border border-slate-200 p-6">
+          <h3 className="font-semibold text-slate-900 mb-4">
+            Reviews by platform
           </h3>
           <div className="space-y-3">
             {Object.entries(stats.platformCounts).map(([platform, count]) => (
               <div key={platform} className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <PlatformIcon platform={platform} size={16} />
-                  <span className="text-sm font-medium text-slate-700 dark:text-slate-300 capitalize">
+                  <span className="text-sm font-medium text-slate-700 capitalize">
                     {platform.replace('_', '.')}
                   </span>
                 </div>
@@ -239,19 +239,19 @@ function Statistics({ propertyId, days = 0 }: ReviewStatsProps) {
         </div>
 
         {/* Top Topics */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6">
-          <h3 className="font-semibold text-slate-900 dark:text-white mb-4">
-            Most Mentioned Topics
+        <div className="bg-white rounded-xl border border-slate-200 p-6">
+          <h3 className="font-semibold text-slate-900 mb-4">
+            Most mentioned topics
           </h3>
           {stats.topTopics.length > 0 ? (
             <div className="flex flex-wrap gap-2">
               {stats.topTopics.map(({ topic, count }) => (
                 <span 
                   key={topic}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-700 rounded-full text-sm"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 rounded-full text-sm"
                 >
-                  <span className="text-slate-700 dark:text-slate-300">{topic}</span>
-                  <span className="text-xs text-slate-500 bg-white dark:bg-slate-600 px-1.5 py-0.5 rounded-full">
+                  <span className="text-slate-700">{topic}</span>
+                  <span className="text-xs text-slate-500 bg-white px-1.5 py-0.5 rounded-full">
                     {count}
                   </span>
                 </span>
@@ -266,20 +266,20 @@ function Statistics({ propertyId, days = 0 }: ReviewStatsProps) {
       </div>
 
       {/* Recent Reviews */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6">
-        <h3 className="font-semibold text-slate-900 dark:text-white mb-4">
-          Recent Reviews
+      <div className="bg-white rounded-xl border border-slate-200 p-6">
+        <h3 className="font-semibold text-slate-900 mb-4">
+          Recent reviews
         </h3>
         {stats.recentReviews.length > 0 ? (
           <div className="space-y-3">
             {stats.recentReviews.map(review => (
               <div 
                 key={review.id}
-                className="flex items-center gap-4 p-3 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+                className="flex items-center gap-4 p-3 rounded-lg hover:bg-slate-50 transition-colors"
               >
                 <PlatformIcon platform={review.platform} size={16} />
                 <div className="flex-1 min-w-0">
-                  <p className="font-medium text-slate-900 dark:text-white truncate">
+                  <p className="font-medium text-slate-900 truncate">
                     {review.reviewer_name || 'Anonymous'}
                   </p>
                   <p className="text-xs text-slate-500">
@@ -332,8 +332,8 @@ function StatCard({
   urgent?: boolean
 }) {
   return (
-    <div className={`bg-white dark:bg-slate-800 rounded-xl border ${
-      urgent ? 'border-red-300 dark:border-red-800' : 'border-slate-200 dark:border-slate-700'
+    <div className={`bg-white rounded-xl border ${
+      urgent ? 'border-red-300' : 'border-slate-200'
     } p-6`}>
       <div className="flex items-center justify-between mb-4">
         <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${iconBg}`}>
@@ -351,7 +351,7 @@ function StatCard({
           </div>
         )}
       </div>
-      <p className="text-2xl font-bold text-slate-900 dark:text-white">
+      <p className="text-2xl font-bold text-slate-900">
         {value}{suffix && <span className="text-lg text-slate-400">{suffix}</span>}
       </p>
       <p className="text-sm text-slate-500">{label}</p>
@@ -376,14 +376,14 @@ function SentimentBar({
   return (
     <div>
       <div className="flex items-center justify-between mb-1">
-        <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+        <span className="text-sm font-medium text-slate-700">
           {label}
         </span>
         <span className="text-sm text-slate-500">
           {count} ({percentage}%)
         </span>
       </div>
-      <div className="h-2 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+      <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
         <div 
           className={`h-full rounded-full transition-all ${color}`}
           style={{ width: `${percentage}%` }}

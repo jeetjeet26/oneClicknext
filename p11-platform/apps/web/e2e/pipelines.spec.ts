@@ -160,7 +160,7 @@ test('complete job and decision history remains paged and legacy jobs stay disti
     await history(page).getByRole('button', { name: 'Next page', exact: true }).click();
     await expect(history(page)).toContainText('41–45 of 45');
     await history(page).getByRole('button').filter({ hasText: 'Completed · Google Ads' }).last().click();
-    await expect(selected(page)).toContainText('Historical import');
+    await expect(selected(page)).toContainText('Older import');
     await expect(selected(page).getByRole('button', { name: 'Request linked retry' })).toHaveCount(0);
     const legacy = (await jobs(f))[0];
     for (let n = 0; n < 22; n++)
@@ -194,7 +194,7 @@ test('disabled browser storage prevents an untracked import', async ({ page, fix
 test('BI opens the recorded import controls without starting a job', async ({ page, fixture: f }) => {
     await login(page, f);
     await page.getByRole('link', { name: 'Open MultiChannel BI' }).click();
-    await page.getByRole('button', { name: 'Import Data' }).click();
+    await page.getByRole('button', { name: 'Import data' }).click();
     await page.getByRole('link', { name: 'Import connected accounts' }).click();
     await expect(page).toHaveURL(/dashboard\/pipelines/);
     expect(await jobs(f)).toHaveLength(0);

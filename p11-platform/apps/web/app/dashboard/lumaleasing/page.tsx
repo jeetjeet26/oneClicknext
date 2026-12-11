@@ -7,6 +7,8 @@ import {integrationFailureMessage} from '@/utils/services/integration-result-mes
 import { usePropertyContext } from '@/components/layout/PropertyContext';
 import { LumaLeasingConfig } from '@/components/lumaleasing/LumaLeasingConfig';
 import {RequestEvidence}from '@/components/lumaleasing/RequestEvidence';
+import { Troubleshooting } from '@/components/ui/list';
+import { formatWhen, humanize } from '@/utils/format/display';
 import { ReliabilityPanel } from '@/components/operations/ReliabilityPanel';
 import {
 ArrowUpRight,
@@ -102,8 +104,8 @@ function LumaLeasingWorkspace() {
             <MessageSquare aria-hidden="true" className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-foreground">LumaLeasing</h1>
-            <p className="text-muted-foreground">Conversations, tours and leasing support for {currentProperty.name}</p>
+            <h1 className="text-2xl font-bold text-foreground">Conversations</h1>
+            <p className="text-muted-foreground">LumaLeasing · Conversations, tours and leasing support for {currentProperty.name}</p>
           </div>
         </div>
         {activeTab !== 'config' && <button type="button" className="console-action" onClick={() => {setPreviewRequested(true);setActiveTab('config')}}><Eye size={16}/>Preview widget</button>}
@@ -115,8 +117,8 @@ function LumaLeasingWorkspace() {
         <button type="button" className="mt-2 underline" onClick={()=>{setConnectionError(null);const url=new URL(window.location.href);url.searchParams.delete('error');window.history.replaceState({},'',url.pathname+url.search)}}>Dismiss connection message</button>
       </div>}
       {/* Tabs */}
-      <div className="border-b border-border">
-        <div className="flex flex-wrap gap-x-6 gap-y-2">
+      <div>
+        <div className="workspace-tabs">
           {[
             { id: 'overview', label: 'Overview', icon: TrendingUp },
             { id: 'conversations', label: 'Conversations', icon: MessageSquare },
@@ -127,11 +129,7 @@ function LumaLeasingWorkspace() {
               key={id}
               aria-pressed={activeTab === id}
               onClick={() => {setPreviewRequested(false);setActiveTab(id as typeof activeTab)}}
-              className={`flex items-center gap-2 pb-4 border-b-2 transition-colors ${
-                activeTab === id
-                  ? 'border-indigo-600 text-primary'
-                  : 'border-transparent text-muted-foreground hover:text-card-foreground'
-              }`}
+
             >
               <Icon className="w-4 h-4" />
               {label}
@@ -142,7 +140,7 @@ function LumaLeasingWorkspace() {
 
       {activeTab === 'overview' && <>
         <ReliabilityPanel key={currentProperty.id} propertyId={currentProperty.id} area="luma" />
-      <RequestEvidence key={`requests-${currentProperty.id}`} propertyId={currentProperty.id}/>
+      <Troubleshooting><RequestEvidence key={`requests-${currentProperty.id}`} propertyId={currentProperty.id}/></Troubleshooting>
       </>}
       {activeTab === 'overview' && loading && <p role="status" className="text-sm text-muted-foreground">Loading conversation records…</p>}
       {activeTab === 'overview' && loadError && <div role="alert" className="rounded-xl border border-amber-200 p-4 text-sm text-amber-800">
@@ -151,26 +149,26 @@ function LumaLeasingWorkspace() {
       {/* Content */}
       {activeTab === 'overview' && !loading && !loadError && stats && (
         <div className="space-y-6">
-          <p className="text-sm text-muted-foreground">All retained widget sessions and conversation records · Updated {new Date(stats.asOf).toLocaleString()}. Bookings include cancellations; counts do not prove tours were attended.</p>
+          <p className="text-sm text-muted-foreground">All time · Updated {formatWhen(stats.asOf)}</p>
           {/* Stats Grid */}
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
             <StatCard
-              label="Total Sessions"
+              label="Chat sessions"
               value={stats.totalSessions}
               icon={Eye}
             />
             <StatCard
-              label="Unique Leads"
+              label="Leads captured"
               value={stats.uniqueLeads}
               icon={Users}
             />
             <StatCard
-              label="Bookings Recorded"
+              label="Tours booked (including cancelled)"
               value={stats.toursBooked}
               icon={Calendar}
             />
             <StatCard
-              label="Sessions Linked to Leads"
+              label="Sessions that became leads"
               value={stats.conversionRate===null?'No sessions':`${stats.conversionRate}%`}
               icon={TrendingUp}
             />
@@ -181,7 +179,7 @@ function LumaLeasingWorkspace() {
             {/* Recent Conversations */}
             <div className="bg-card rounded-xl shadow-sm border border-border p-6">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold text-foreground">Newest Widget Conversations</h3>
+                <h3 className="font-semibold text-foreground">Newest widget conversations</h3>
                 <button
                   onClick={() => {setSelectedConversation(null);setActiveTab('conversations')}}
                   className="text-sm text-primary hover:text-accent-foreground flex items-center gap-1"
@@ -236,7 +234,7 @@ function LumaLeasingWorkspace() {
                   <div className="flex items-center gap-3">
                     <Clock className="w-5 h-5 text-slate-400" />
                     <div>
-                      <p className="text-sm font-medium text-foreground">Response Timing</p>
+                      <p className="text-sm font-medium text-foreground">Response timing</p>
                       <p className="text-xs text-muted-foreground">Separate assistant timing is not measured</p>
                     </div>
                   </div>
@@ -249,7 +247,7 @@ function LumaLeasingWorkspace() {
                   <div className="flex items-center gap-3">
                     <CheckCircle className="w-5 h-5 text-muted-foreground" />
                     <div>
-                      <p className="text-sm font-medium text-foreground">Session Lead Link Rate</p>
+                      <p className="text-sm font-medium text-foreground">Session lead link rate</p>
                       <p className="text-xs text-muted-foreground">Sessions linked to a lead; repeat sessions count</p>
                     </div>
                   </div>
@@ -262,7 +260,7 @@ function LumaLeasingWorkspace() {
                   <div className="flex items-center gap-3">
                     <Calendar className="w-5 h-5 text-muted-foreground" />
                     <div>
-                      <p className="text-sm font-medium text-foreground">Tour Booking Rate</p>
+                      <p className="text-sm font-medium text-foreground">Tour booking rate</p>
                       <p className="text-xs text-muted-foreground">Distinct linked leads with a non-cancelled Luma booking</p>
                     </div>
                   </div>
@@ -365,7 +363,7 @@ function IntegrationsPanel({ propertyId }: { propertyId: string }) {
     },
     {
       key: 'google-email',
-      title: 'Gmail Inbox',
+      title: 'Gmail inbox',
       description: 'Connect Gmail for outbound email and inbound lead reply sync.',
       provider: 'google' as const,
       capability: 'email' as const,
@@ -373,7 +371,7 @@ function IntegrationsPanel({ propertyId }: { propertyId: string }) {
     },
     {
       key: 'microsoft-email',
-      title: 'Outlook Mail',
+      title: 'Outlook mail',
       description: 'Connect Microsoft Outlook Mail for outbound email and inbox reply sync.',
       provider: 'microsoft' as const,
       capability: 'email' as const,
@@ -384,7 +382,7 @@ function IntegrationsPanel({ propertyId }: { propertyId: string }) {
   return (
     <div className="space-y-6">
       <div className="bg-card rounded-xl shadow-sm border border-border p-6">
-        <h3 className="text-lg font-semibold text-foreground">Calendar And Email Integrations</h3>
+        <h3 className="text-lg font-semibold text-foreground">Calendar and email integrations</h3>
         <p className="text-sm text-muted-foreground mt-1">
           Connect directly if you have access, or copy an external auth link for a client to authorize one property without a P11 login.
         </p>
@@ -427,7 +425,7 @@ function IntegrationsPanel({ propertyId }: { propertyId: string }) {
                         <p className="mt-1 text-xs">{accountEmail}</p>
                       )}
                       {status?.token_status && (
-                        <p className="mt-1 text-xs">{status.token_status === 'refresh_unconfirmed' ? 'Renewal could not be confirmed. Reconnect this account.' : status.token_status === 'healthy' && !isHealthy ? 'Access needs attention' : `Access: ${status.token_status.replaceAll('_', ' ')}`}</p>
+                        <p className="mt-1 text-xs">{status.token_status === 'refresh_unconfirmed' ? 'Renewal could not be confirmed. Reconnect this account.' : status.token_status === 'healthy' && !isHealthy ? 'Access needs attention' : `Access: ${humanize(status.token_status)}`}</p>
                       )}
                     </div>
                   )}

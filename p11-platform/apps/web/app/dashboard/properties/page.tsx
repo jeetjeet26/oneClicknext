@@ -1,5 +1,6 @@
 'use client'
 
+import { notify } from '@/components/ui/AppDialogs'
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { usePropertyContext } from '@/components/layout/PropertyContext'
@@ -94,7 +95,7 @@ export default function PropertiesPage() {
       setDeleteConfirm(null)
       await Promise.all([fetchProperties(), refreshProperties()])
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Delete failed')
+      notify(err instanceof Error ? err.message : 'Delete failed')
     }
   }
 
@@ -120,7 +121,7 @@ export default function PropertiesPage() {
           className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium shadow-sm"
         >
           <Plus size={18} />
-          Add Property
+          Add property
         </button>
       </div>
 
@@ -163,7 +164,7 @@ export default function PropertiesPage() {
             className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium"
           >
             <Plus size={18} />
-            Add Your First Property
+            Add your first property
           </button>
         </div>
       ) : (

@@ -623,9 +623,9 @@ values
   ('de000000-0000-4000-8000-000000000005','de000000-0000-4000-8000-000000000003','assistant','Yes. The leasing team can show you our two-bedroom layout and pet amenities.', now() - interval '9 minutes')
 on conflict (id) do nothing;
 
-insert into public.forgestudio_config (property_id, is_active, brand_voice, auto_approve, auto_schedule)
-values ('33333333-3333-3333-3333-333333333333',true,'Warm, concise, and specific to the community.',false,false)
-on conflict (property_id) do update set is_active = true;
+insert into public.forgestudio_config (property_id, brand_voice, auto_approve)
+values ('33333333-3333-3333-3333-333333333333','Warm, concise, and specific to the community.',false)
+on conflict (property_id) do nothing;
 
 insert into public.content_drafts (id, property_id, content_type, title, platform, caption, status)
 values ('de000000-0000-4000-8000-000000000006','33333333-3333-3333-3333-333333333333','social_post','Rooftop lounge tour (sample)','instagram','Take a look around the rooftop lounge on your next community tour.','draft')

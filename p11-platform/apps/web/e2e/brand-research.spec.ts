@@ -51,6 +51,6 @@ test('shows sample-scoped hypotheses and sends the saved research identity into 
  const run=await fixture.db.from('brand_research_runs').select('id').eq('property_id',fixture.property).single();if(run.error)throw run.error
  let selected:string|null=null
  await page.route('**/api/brandforge/conversation',async route=>{const body=route.request().postDataJSON();selected=body.researchId;expect(body.competitiveContext).toBeUndefined();await route.fulfill({status:503,json:{state:'failed',error:'Provider fixture unavailable.'}})})
- await page.getByRole('button',{name:'Continue to Brand Strategy'}).click();await expect(page.getByText('Provider fixture unavailable.')).toBeVisible();expect(selected).toBe(run.data.id)
+ await page.getByRole('button',{name:'Continue to brand strategy'}).click();await expect(page.getByText('Provider fixture unavailable.')).toBeVisible();expect(selected).toBe(run.data.id)
  const wrong=await page.request.post('/api/brandforge/conversation',{data:{propertyId:'33333333-3333-3333-3333-333333333333',requestId:randomUUID(),revision:0,action:'start',researchId:run.data.id}});expect(wrong.status()).toBe(409)
 })

@@ -36,8 +36,8 @@ export function ReviewCard({ review, onClick, onGenerateResponse, compact = fals
   const latestResponse = hasResponse ? review.review_responses![0] : null
 
   const statusConfig: Record<string, { label: string; color: string }> = {
-    pending: { label: 'Needs Response', color: 'bg-amber-100 text-amber-700' },
-    draft_ready: { label: 'Draft Ready', color: 'bg-blue-100 text-blue-700' },
+    pending: { label: 'Needs response', color: 'bg-amber-100 text-amber-700' },
+    draft_ready: { label: 'Draft ready', color: 'bg-blue-100 text-blue-700' },
     approved: { label: 'Approved', color: 'bg-indigo-100 text-indigo-700' },
     posted: { label: 'Responded', color: 'bg-emerald-100 text-emerald-700' },
     skipped: { label: 'Skipped', color: 'bg-slate-100 text-slate-500' }
@@ -48,13 +48,13 @@ export function ReviewCard({ review, onClick, onGenerateResponse, compact = fals
   if (compact) {
     return (
       <div 
-        className="flex items-center gap-4 p-4 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors rounded-lg"
+        className="flex items-center gap-4 p-4 hover:bg-slate-50 cursor-pointer transition-colors rounded-lg"
         onClick={onClick}
       >
         <PlatformIcon platform={review.platform} />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <span className="font-medium text-slate-900 dark:text-white">
+            <span className="font-medium text-slate-900">
               {review.reviewer_name || 'Anonymous'}
             </span>
             <RatingStars rating={review.rating} size="sm" />
@@ -69,7 +69,7 @@ export function ReviewCard({ review, onClick, onGenerateResponse, compact = fals
 
   return (
     <div 
-      className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-5 hover:shadow-md transition-shadow cursor-pointer"
+      className="bg-white rounded-xl border border-slate-200 p-5 hover:shadow-md transition-shadow cursor-pointer"
       onClick={onClick}
     >
       {/* Header */}
@@ -77,7 +77,7 @@ export function ReviewCard({ review, onClick, onGenerateResponse, compact = fals
         <div className="flex items-center gap-3">
           <PlatformIcon platform={review.platform} />
           <div>
-            <p className="font-semibold text-slate-900 dark:text-white">
+            <p className="font-semibold text-slate-900">
               {review.reviewer_name || 'Anonymous'}
             </p>
             <div className="flex items-center gap-2 text-sm text-slate-500">
@@ -101,7 +101,7 @@ export function ReviewCard({ review, onClick, onGenerateResponse, compact = fals
       </div>
 
       {/* Review Text */}
-      <p className="text-slate-700 dark:text-slate-300 mb-4 line-clamp-3">
+      <p className="text-slate-700 mb-4 line-clamp-3">
         {review.review_text}
       </p>
 
@@ -111,7 +111,7 @@ export function ReviewCard({ review, onClick, onGenerateResponse, compact = fals
           {review.topics.map((topic, i) => (
             <span 
               key={i}
-              className="text-xs px-2 py-1 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-full"
+              className="text-xs px-2 py-1 bg-slate-100 text-slate-600 rounded-full"
             >
               {topic}
             </span>
@@ -121,15 +121,15 @@ export function ReviewCard({ review, onClick, onGenerateResponse, compact = fals
 
       {/* Response Preview or Generate Button */}
       {latestResponse ? (
-        <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3 mt-4">
+        <div className="bg-slate-50 rounded-lg p-3 mt-4">
           <div className="flex items-center gap-2 text-sm text-slate-500 mb-2">
             <MessageCircle className="w-4 h-4" />
-            <span>Your Response</span>
+            <span>Your response</span>
             {latestResponse.status === 'draft' && (
               <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Draft</span>
             )}
           </div>
-          <p className="text-sm text-slate-600 dark:text-slate-300 line-clamp-2">
+          <p className="text-sm text-slate-600 line-clamp-2">
             {latestResponse.response_text}
           </p>
         </div>
@@ -167,7 +167,7 @@ function RatingStars({ rating, size = 'md' }: { rating: number | null; size?: 's
           className={`${sizeClasses[size]} ${
             star <= rating
               ? 'fill-amber-400 text-amber-400'
-              : 'text-slate-300 dark:text-slate-600'
+              : 'text-slate-300'
           }`}
         />
       ))}

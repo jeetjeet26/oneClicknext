@@ -1471,7 +1471,7 @@ export function SiteForgeEditorWorkspace({
                               backgroundImage: `url("${attachment.signedUrl}")`,
                             }}
                           />
-                          <p className="mt-1 truncate text-[10px] opacity-70">
+                          <p className="mt-1 truncate text-xs opacity-70">
                             /{attachment.page_slug} · {attachment.viewport}
                           </p>
                         </div>
@@ -1661,7 +1661,7 @@ export function SiteForgeEditorWorkspace({
                     >
                       ×
                     </button>
-                    <p className="mt-1 truncate text-[10px] text-muted-foreground">
+                    <p className="mt-1 truncate text-xs text-muted-foreground">
                       /{attachment.page_slug} · {attachment.viewport}
                     </p>
                   </div>
@@ -1750,7 +1750,7 @@ export function SiteForgeEditorWorkspace({
                 {submitting ? 'Working…' : 'Send'}
               </Button>
             </div>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Paste, drop, or upload up to 6 screenshots. Each is privately
               bound to this exact revision, /{currentPreviewPage?.slug || '—'},
               and the {viewport} viewport.

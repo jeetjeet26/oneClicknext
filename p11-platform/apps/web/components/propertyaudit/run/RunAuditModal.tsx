@@ -1,5 +1,6 @@
 'use client'
 
+import { notify } from '@/components/ui/AppDialogs'
 import { useState } from 'react'
 import { useEffect } from 'react'
 import { X, Play, Sparkles, Globe, Repeat } from 'lucide-react'
@@ -82,7 +83,7 @@ export function RunAuditModal({
       onClose()
     } catch (error) {
       console.error('Error starting audit:', error)
-      alert('Failed to start audit. Please try again.')
+      notify('Failed to start audit. Please try again.')
     } finally {
       setIsSubmitting(false)
     }
@@ -96,16 +97,16 @@ export function RunAuditModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-lg rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-xl">
+      <div className="w-full max-w-lg rounded-xl border border-gray-200 bg-white shadow-xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-700 p-4">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+        <div className="flex items-center justify-between border-b border-gray-200 p-4">
+          <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
             <Play className="w-5 h-5 text-indigo-500" />
-            Configure Audit Run
+            Configure audit run
           </h2>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
+            className="p-1 rounded-lg hover:bg-gray-100"
           >
             <X className="w-5 h-5 text-gray-500" />
           </button>
@@ -115,7 +116,7 @@ export function RunAuditModal({
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
           {/* Surface Selection */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
               Select GEO Surfaces
             </label>
             <div className="space-y-2">
@@ -130,19 +131,19 @@ export function RunAuditModal({
                     onClick={() => toggleSurface(option.id)}
                     className={`w-full flex items-center gap-3 p-3 rounded-lg border-2 transition-all ${
                       selected
-                        ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20'
-                        : 'border-gray-200 dark:border-gray-700 hover:border-gray-300'
+                        ? 'border-indigo-500 bg-indigo-50'
+                        : 'border-gray-200 hover:border-gray-300'
                     }`}
                   >
                     <Icon className="w-5 h-5 text-indigo-500" />
                     <div className="flex-1 text-left">
-                      <div className="flex items-center gap-2 font-medium text-gray-900 dark:text-white">
+                      <div className="flex items-center gap-2 font-medium text-gray-900">
                         {getSurfaceLabel(option.id)}
                         {readiness && (
-                          <span className={`rounded-full px-2 py-0.5 text-[10px] ${
+                          <span className={`rounded-full px-2 py-0.5 text-xs ${
                             readiness.ready
-                              ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
-                              : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
+                              ? 'bg-green-100 text-green-700'
+                              : 'bg-red-100 text-red-700'
                           }`}>
                             {readiness.ready ? 'Ready' : 'Missing config'}
                           </span>
@@ -150,7 +151,7 @@ export function RunAuditModal({
                       </div>
                       <div className="text-xs text-gray-500">{option.description}</div>
                       {readiness?.missingKeys?.length > 0 && (
-                        <div className="mt-1 text-xs text-red-600 dark:text-red-400">
+                        <div className="mt-1 text-xs text-red-600">
                           Missing: {readiness.missingKeys.join(', ')}
                         </div>
                       )}
@@ -166,9 +167,9 @@ export function RunAuditModal({
 
           {/* Execution Count Slider */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
               <div className="flex items-center justify-between">
-                <span>Run Each Query</span>
+                <span>Run each query</span>
                 <span className="font-semibold text-indigo-600 flex items-center gap-1">
                   <Repeat className="w-4 h-4" />
                   {executionCount}× {executionCount === 1 ? 'time' : 'times'}
@@ -194,29 +195,29 @@ export function RunAuditModal({
           </div>
 
           {/* Summary */}
-          <div className="rounded-lg bg-gray-50 dark:bg-gray-800/50 p-3 border border-gray-200 dark:border-gray-700">
+          <div className="rounded-lg bg-gray-50 p-3 border border-gray-200">
             <div className="text-sm space-y-1">
               <div className="flex justify-between">
-                <span className="text-gray-600 dark:text-gray-400">Queries:</span>
-                <span className="font-medium text-gray-900 dark:text-white">{queryCount}</span>
+                <span className="text-gray-600">Queries:</span>
+                <span className="font-medium text-gray-900">{queryCount}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-600 dark:text-gray-400">Models:</span>
-                <span className="font-medium text-gray-900 dark:text-white">{surfaces.length}</span>
+                <span className="text-gray-600">Models:</span>
+                <span className="font-medium text-gray-900">{surfaces.length}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-600 dark:text-gray-400">Executions per query:</span>
-                <span className="font-medium text-gray-900 dark:text-white">{executionCount}×</span>
+                <span className="text-gray-600">Executions per query:</span>
+                <span className="font-medium text-gray-900">{executionCount}×</span>
               </div>
-              <div className="border-t border-gray-300 dark:border-gray-600 pt-1 mt-1 flex justify-between">
-                <span className="font-semibold text-gray-900 dark:text-white">Total LLM calls:</span>
+              <div className="border-t border-gray-300 pt-1 mt-1 flex justify-between">
+                <span className="font-semibold text-gray-900">Total LLM calls:</span>
                 <span className="font-bold text-indigo-600">{totalExecutions}</span>
               </div>
               {preflight?.runtime && (
-                <div className="border-t border-gray-300 dark:border-gray-600 pt-1 mt-1 text-xs text-gray-500">
+                <div className="border-t border-gray-300 pt-1 mt-1 text-xs text-gray-500">
                   Runtime: Data engine · {preflight.runtime.ready ? 'ready' : 'not ready'}
                   {!preflight.runtime.ready && preflight.runtime.dataEngine?.message ? (
-                    <div className="mt-1 text-red-600 dark:text-red-400">
+                    <div className="mt-1 text-red-600">
                       {preflight.runtime.dataEngine.message}
                     </div>
                   ) : null}
@@ -240,14 +241,14 @@ export function RunAuditModal({
               ) : (
                 <>
                   <Play className="w-4 h-4" />
-                  Start Audit
+                  Start audit
                 </>
               )}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
+              className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg"
             >
               Cancel
             </button>

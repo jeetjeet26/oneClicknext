@@ -125,7 +125,7 @@ export function SiteForgeMigration({
           return (
             <section
               key={manifest.id}
-              className="rounded-lg border border-gray-200 p-4 dark:border-gray-700"
+              className="rounded-lg border border-gray-200 p-4"
               aria-label={`Migration manifest version ${manifest.version}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">

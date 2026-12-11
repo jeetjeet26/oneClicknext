@@ -1,4 +1,5 @@
 'use client'
+import { formatWhen } from '@/utils/format/display'
 import { DecisionNote } from '@/components/ui/decision-note'
 
 /**
@@ -89,8 +90,8 @@ export function MonitoringPanel({ propertyId,openRequestId }: MonitoringPanelPro
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <div className="lg:col-span-2"><ScheduledRefreshHistory key={`${propertyId}:${historyVersion}`} propertyId={propertyId}/></div>
       {/* Settings */}
-      <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 space-y-4">
-        <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+      <section className="bg-white rounded-xl border border-gray-200 p-6 space-y-4">
+        <h3 className="font-semibold text-gray-900 flex items-center gap-2">
           <Settings className="w-5 h-5 text-gray-500" /> Monitoring settings
         </h3>
 
@@ -100,21 +101,21 @@ export function MonitoringPanel({ propertyId,openRequestId }: MonitoringPanelPro
             type="checkbox"
             checked={form.isEnabled}
             onChange={(e) => setForm((f) => ({ ...f, isEnabled: e.target.checked }))}
-            className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+            className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
           />
-          <span className="text-sm text-gray-700 dark:text-gray-300">
+          <span className="text-sm text-gray-700">
             Enable scheduled price refreshes
           </span>
         </label>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+          <label className="block text-sm font-medium text-gray-700 mb-1">
             Refresh cadence
           </label>
           <select
             aria-label="Refresh cadence" value={form.scrapeFrequency}
             onChange={(e) => setForm((f) => ({ ...f, scrapeFrequency: e.target.value }))}
-            className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm"
+            className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm"
           >
             <option value="daily">Daily</option>
             <option value="weekly">Weekly</option>
@@ -123,7 +124,7 @@ export function MonitoringPanel({ propertyId,openRequestId }: MonitoringPanelPro
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+          <label className="block text-sm font-medium text-gray-700 mb-1">
             Discovery radius: {form.radiusMiles} miles
           </label>
           <input
@@ -137,13 +138,13 @@ export function MonitoringPanel({ propertyId,openRequestId }: MonitoringPanelPro
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+          <label className="block text-sm font-medium text-gray-700 mb-1">
             Maximum competitors tracked
           </label>
           <select
             aria-label="Maximum competitors tracked" value={form.maxCompetitors}
             onChange={(e) => setForm((f) => ({ ...f, maxCompetitors: parseInt(e.target.value) }))}
-            className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm"
+            className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm"
           >
             {![10,20,30,50].includes(form.maxCompetitors)&&<option value={form.maxCompetitors}>{form.maxCompetitors}</option>}
             <option value={10}>10</option>
@@ -158,9 +159,9 @@ export function MonitoringPanel({ propertyId,openRequestId }: MonitoringPanelPro
             type="checkbox"
             checked={form.autoAdd}
             onChange={(e) => setForm((f) => ({ ...f, autoAdd: e.target.checked }))}
-            className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+            className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
           />
-          <span className="text-sm text-gray-700 dark:text-gray-300">
+          <span className="text-sm text-gray-700">
             Prefer adding reviewed discoveries when activated
           </span>
         </label>
@@ -168,8 +169,8 @@ export function MonitoringPanel({ propertyId,openRequestId }: MonitoringPanelPro
         <DecisionNote><label className="block text-sm">Note (optional)<textarea maxLength={2000} value={reason} onChange={e=>setReason(e.target.value)} className="block w-full border rounded p-2 mt-1" /></label></DecisionNote>
         </fieldset>
         {!canManage&&ready&&<p className="text-sm text-gray-500">A property manager can change these settings.</p>}
-        <p className="text-sm text-gray-500">Saving changes controls eligibility for the scheduled pricing worker. It does not start an immediate refresh. Automatic competitor discovery is separate.</p>
-        <button disabled={isSaving} onClick={()=>{setReason('');setMessage(null);void load()}} className="text-sm underline">Reload monitoring</button>
+        <p className="text-sm text-gray-500">Saving changes which competitors are included in scheduled price updates. It doesn’t start an update now. Automatic competitor discovery is separate.</p>
+        <button disabled={isSaving} onClick={()=>{setReason('');setMessage(null);void load()}} className="text-sm underline" aria-label="Reload monitoring">Refresh</button>
         {message && (
           <p
             className={`text-sm ${message.type === 'success' ? 'text-emerald-600' : 'text-red-600'}`}
@@ -181,7 +182,7 @@ export function MonitoringPanel({ propertyId,openRequestId }: MonitoringPanelPro
         <button
           onClick={save}
           disabled={isSaving||!ready||!canManage}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50 text-sm"
+          className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:brightness-95 transition-colors disabled:opacity-50 text-sm"
         >
           {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           Save settings
@@ -189,7 +190,7 @@ export function MonitoringPanel({ propertyId,openRequestId }: MonitoringPanelPro
 
         {config?.last_run_at && (
           <p className="text-xs text-gray-500">
-            Last confirmed complete refresh: {new Date(config.last_run_at).toLocaleString()}
+            Last confirmed complete refresh: {formatWhen(config.last_run_at)}
             {typeof config.error_count === 'number' && config.error_count > 0 && (
               <span className="text-amber-600"> · {config.error_count} source errors</span>
             )}

@@ -82,11 +82,11 @@ export function MetricCard({
               <span className="text-xs font-medium text-muted-foreground">0%</span>
             </>
           )}
-          <span className="text-[11px] text-muted-foreground">{changeLabel}</span>
+          <span className="text-xs text-muted-foreground">{changeLabel}</span>
         </div>
       )}
       {change === undefined && subtitle && (
-        <p className="text-[11px] text-muted-foreground">{subtitle}</p>
+        <p className="text-xs text-muted-foreground">{subtitle}</p>
       )}
     </div>
   )

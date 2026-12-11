@@ -53,10 +53,10 @@ export function CompetitorInsights({ propertyId, surface = 'both' }: CompetitorI
 
   if (loading) {
     return (
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
         <div className="animate-pulse space-y-3">
-          <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/3" />
-          <div className="h-20 bg-gray-200 dark:bg-gray-700 rounded" />
+          <div className="h-4 bg-gray-200 rounded w-1/3" />
+          <div className="h-20 bg-gray-200 rounded" />
         </div>
       </div>
     )
@@ -71,22 +71,22 @@ export function CompetitorInsights({ propertyId, surface = 'both' }: CompetitorI
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {/* Brand vs Competitors */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-        <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <h3 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
           <Award className="w-4 h-4 text-indigo-500" />
-          Brand Performance
+          Brand performance
         </h3>
 
         <div className="space-y-4">
           {/* Brand SOV */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-gray-500">Your Share of Voice</span>
+              <span className="text-xs text-gray-500">Your share of voice</span>
               <span className="text-lg font-bold text-indigo-600">
                 {brandSOV.toFixed(1)}%
               </span>
             </div>
-            <div className="h-3 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+            <div className="h-3 overflow-hidden rounded-full bg-gray-200">
               <div
                 className="h-full bg-indigo-500 transition-all"
                 style={{ width: `${Math.min(100, brandSOV)}%` }}
@@ -100,21 +100,21 @@ export function CompetitorInsights({ propertyId, surface = 'both' }: CompetitorI
           {/* Top Competitors */}
           {competitors.length > 0 && (
             <div>
-              <h4 className="text-xs font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Top Competitors Mentioned
+              <h4 className="text-xs font-medium text-gray-700 mb-2">
+                Top competitors mentioned
               </h4>
               <div className="space-y-2">
                 {competitors.slice(0, 3).map((comp, idx) => (
                   <div
                     key={comp.domain}
-                    className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-800 last:border-0"
+                    className="flex items-center justify-between py-2 border-b border-gray-100 last:border-0"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800 text-xs font-bold text-gray-600">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-600">
                         {idx + 1}
                       </span>
                       <div>
-                        <p className="text-sm font-medium text-gray-900 dark:text-white">
+                        <p className="text-sm font-medium text-gray-900">
                           {comp.name}
                         </p>
                         <p className="text-xs text-gray-500">{comp.domain}</p>
@@ -131,12 +131,12 @@ export function CompetitorInsights({ propertyId, surface = 'both' }: CompetitorI
           )}
 
           {/* Recommendations */}
-          <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900 rounded-lg p-3">
-            <h4 className="text-xs font-medium text-amber-900 dark:text-amber-100 mb-2 flex items-center gap-1">
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+            <h4 className="text-xs font-medium text-amber-900 mb-2 flex items-center gap-1">
               <AlertTriangle className="w-3.5 h-3.5" />
               Recommendations
             </h4>
-            <ul className="text-xs text-amber-800 dark:text-amber-200 space-y-1">
+            <ul className="text-xs text-amber-800 space-y-1">
               {brandSOV < 30 && (
                 <li>• Low SOV - Consider adding more branded content and backlinks</li>
               )}
@@ -152,10 +152,10 @@ export function CompetitorInsights({ propertyId, surface = 'both' }: CompetitorI
       </div>
 
       {/* Citation Domains */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-        <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <h3 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
           <TrendingUp className="w-4 h-4 text-indigo-500" />
-          Top Cited Domains
+          Top cited domains
         </h3>
 
         <div className="space-y-2">
@@ -163,15 +163,15 @@ export function CompetitorInsights({ propertyId, surface = 'both' }: CompetitorI
           {brandDomains.map((domain) => (
             <div
               key={domain.domain}
-              className="flex items-center justify-between rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-900 p-3"
+              className="flex items-center justify-between rounded-lg bg-green-50 border border-green-200 p-3"
             >
               <div className="flex items-center gap-2">
                 <Award className="w-4 h-4 text-green-600" />
                 <div>
-                  <p className="text-sm font-medium text-gray-900 dark:text-white">
+                  <p className="text-sm font-medium text-gray-900">
                     {domain.domain}
                   </p>
-                  <p className="text-xs text-green-600 dark:text-green-400">Your brand</p>
+                  <p className="text-xs text-green-600">Your brand</p>
                 </div>
               </div>
               <span className="text-sm font-bold text-green-600">{domain.count}</span>
@@ -182,13 +182,13 @@ export function CompetitorInsights({ propertyId, surface = 'both' }: CompetitorI
           {competitorDomains.map((domain, idx) => (
             <div
               key={domain.domain}
-              className="flex items-center justify-between rounded-lg border border-gray-200 dark:border-gray-700 p-3 hover:bg-gray-50 dark:hover:bg-gray-800/50"
+              className="flex items-center justify-between rounded-lg border border-gray-200 p-3 hover:bg-gray-50"
             >
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800 text-xs font-medium text-gray-600">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-xs font-medium text-gray-600">
                   {brandDomains.length + idx + 1}
                 </span>
-                <p className="text-sm font-medium text-gray-900 dark:text-white">
+                <p className="text-sm font-medium text-gray-900">
                   {domain.domain}
                 </p>
               </div>

@@ -17,11 +17,11 @@ function Setup({propertyId,platform,onClose,onConfigured}:Props){
   const body=pending.current??{propertyId,platform,requestId:crypto.randomUUID(),expectedVersion:saved.version,action,...action==='save'?{appId:appId.trim(),appSecret:secret}:{}};pending.current=body;setBusy(true);setError('');setMessage('')
   try{await socialJson('/api/forgestudio/social/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(mounted.current){pending.current=null;setSecret('');setMessage(body.action==='disable'?'App setup disabled. Existing accounts can still be disconnected below.':'App setup saved. Authorization is a separate step.');onConfigured();await reload()}}catch(e){if(mounted.current)setError(e instanceof Error?e.message:'The save could not be confirmed. Retry the same decision.')}finally{if(mounted.current)setBusy(false)}
  }
- return <Dialog open onOpenChange={changeOpen}><DialogContent aria-label={`${names[platform]} app setup`} className="max-h-[90vh] max-w-xl space-y-4 overflow-auto p-6 text-slate-900 dark:text-white">
+ return <Dialog open onOpenChange={changeOpen}><DialogContent aria-label={`${names[platform]} app setup`} className="max-h-[90vh] max-w-xl space-y-4 overflow-auto p-6 text-slate-900">
   <div className="flex items-center justify-between gap-4"><h3 className="text-lg font-semibold">{names[platform]} app setup</h3><button type="button" onClick={onClose} disabled={busy} className="rounded-lg border px-3 py-2">Close</button></div>
   <p className="text-sm text-slate-500">Save the provider app credentials for this property. Changing or disabling them closes unfinished authorization requests. Existing provider consent is not revoked.</p>
   {error&&<p role="alert" className="text-sm text-red-600">{error}</p>}{message&&<p role="status" className="text-sm text-emerald-700">{message}</p>}
-  <button type="button" disabled={busy||loading} onClick={()=>void reload()} className="text-sm underline">Reload saved app setup</button>
+  <button type="button" disabled={busy||loading} onClick={()=>void reload()} className="text-sm underline" aria-label="Reload saved app setup">Refresh</button>
   {loading?<p role="status">Loading saved app setup…</p>:saved&&<form onSubmit={e=>{e.preventDefault();void decide('save')}} className="space-y-4">
    {!saved.credentialStorageAvailable&&<p role="status" className="text-sm text-amber-700">Secure credential storage is not configured on this server. Saving new app credentials is unavailable.</p>}
    <p className="text-sm">{saved.disabled?'Disabled for this property':saved.hasConfig?`Configured from ${saved.configSource==='environment'?'server settings':'saved property settings'}`:'No app credentials saved'}</p>

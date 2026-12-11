@@ -61,7 +61,7 @@ export function RepeatableSection({
       {items.length ? (
         <div className="space-y-3">
           {items.map((_, index) => (
-            <div key={index} className="relative rounded-md border bg-gray-50/50 p-3 pr-11 dark:bg-gray-900/50">
+            <div key={index} className="relative rounded-md border bg-gray-50/50 p-3 pr-11">
               {renderItem(index)}
               <Button
                 type="button"
@@ -154,7 +154,7 @@ export function TagInput({
               {value}
               <button
                 type="button"
-                className="rounded-full p-0.5 hover:bg-gray-200 dark:hover:bg-gray-700"
+                className="rounded-full p-0.5 hover:bg-gray-200"
                 aria-label={`Remove ${value} from ${label.toLowerCase()}`}
                 onClick={() => onChange(values.filter(item => item !== value))}
               >

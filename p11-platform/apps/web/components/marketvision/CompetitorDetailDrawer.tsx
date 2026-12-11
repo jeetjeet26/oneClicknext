@@ -1,4 +1,5 @@
 'use client'
+import { humanize } from '@/utils/format/display'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {Dialog} from '@/components/ui/dialog'
@@ -86,15 +87,15 @@ export function CompetitorDetailDrawer({
   const totalAvailable = units.length && units.every(u=>u.availableCount!==null) ? units.reduce((sum,u)=>sum+(u.availableCount??0),0) : null
 
   return (
-    <Dialog open={Boolean(competitor)} onOpenChange={handleOpenChange}><div role="dialog" aria-modal="true" aria-label="Competitor details" className="fixed inset-y-0 right-0 w-full max-w-[760px] bg-white dark:bg-gray-800 shadow-2xl border-l border-gray-200 dark:border-gray-700 z-50 flex flex-col">
+    <Dialog open={Boolean(competitor)} onOpenChange={handleOpenChange}><div role="dialog" aria-modal="true" aria-label="Competitor details" className="fixed inset-y-0 right-0 w-full max-w-[760px] bg-white shadow-2xl border-l border-gray-200 z-50 flex flex-col">
       {/* Header */}
-      <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-start justify-between">
+      <div className="p-4 border-b border-gray-200 flex items-start justify-between">
         <div className="flex items-start gap-3">
-          <div className="p-2 bg-indigo-100 dark:bg-indigo-900/30 rounded-lg">
-            <Building2 className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
+          <div className="p-2 bg-indigo-100 rounded-lg">
+            <Building2 className="w-6 h-6 text-indigo-600" />
           </div>
           <div>
-            <h2 className="font-semibold text-gray-900 dark:text-white text-lg">
+            <h2 className="font-semibold text-gray-900 text-lg">
               {competitor.name}
             </h2>
             {competitor.address && (
@@ -109,14 +110,14 @@ export function CompetitorDetailDrawer({
           <button
             aria-label="Edit competitor details"
             onClick={() => onEdit(competitor)}
-            className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+            className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-gray-100 rounded-lg transition-colors"
           >
             <Edit2 className="w-5 h-5" />
           </button>
           <button
             aria-label="Close competitor details"
             onClick={onClose}
-            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -126,21 +127,21 @@ export function CompetitorDetailDrawer({
       {/* Content */}
       <div className="flex-1 overflow-y-auto">
         {/* Quick Stats */}
-        <div className="grid grid-cols-3 gap-4 p-4 bg-gray-50 dark:bg-gray-700/30">
+        <div className="grid grid-cols-3 gap-4 p-4 bg-gray-50">
           {profile?.salePrice ? <div className="text-center"><p className="text-xs text-gray-500">Advertised starting sale price</p><SalePriceEvidence price={profile.salePrice}/></div> : <div className="text-center">
-            <p className="text-2xl font-bold text-gray-900 dark:text-white">
+            <p className="text-2xl font-bold text-gray-900">
               {profile?.scopeNotes.length?'Needs review':avgRent!==null ? `$${avgRent.toLocaleString()}` : 'Unknown'}
             </p>
             <p className="text-xs text-gray-500">Mean saved starting rent</p>
           </div>}
           <div className="text-center">
-            <p className="text-2xl font-bold text-gray-900 dark:text-white">
+            <p className="text-2xl font-bold text-gray-900">
               {profile?.research ? profile.research.offerings.filter(o=>o.kind==='plan' || o.kind==='rental_unit').length : units.length}
             </p>
             <p className="text-xs text-gray-500">Saved floor plans</p>
           </div>
           <div className="text-center">
-            <p className="text-2xl font-bold text-gray-900 dark:text-white">
+            <p className="text-2xl font-bold text-gray-900">
               {totalAvailable??'Unknown'}
             </p>
             <p className="text-xs text-gray-500">Available</p>
@@ -148,37 +149,37 @@ export function CompetitorDetailDrawer({
         </div>
 
         {/* Property Info */}
-        <div className="p-4 border-b border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">
-            Property Details
+        <div className="p-4 border-b border-gray-100">
+          <h3 className="text-sm font-semibold text-gray-700 mb-3">
+            Property details
           </h3>
           <div className="grid grid-cols-2 gap-4 text-sm">
             {competitor.unitsCount && (
               <div>
-                <p className="text-gray-500">Total Units</p>
-                <p className="font-medium text-gray-900 dark:text-white">
+                <p className="text-gray-500">Total units</p>
+                <p className="font-medium text-gray-900">
                   {competitor.unitsCount}
                 </p>
               </div>
             )}
             {competitor.yearBuilt && (
               <div>
-                <p className="text-gray-500">Year Built</p>
-                <p className="font-medium text-gray-900 dark:text-white">
+                <p className="text-gray-500">Year built</p>
+                <p className="font-medium text-gray-900">
                   {competitor.yearBuilt}
                 </p>
               </div>
             )}
             <div>
-              <p className="text-gray-500">Property Type</p>
-              <p className="font-medium text-gray-900 dark:text-white capitalize">
+              <p className="text-gray-500">Property type</p>
+              <p className="font-medium text-gray-900 capitalize">
                 {competitor.propertyType}
               </p>
             </div>
             {competitor.lastScrapedAt && (
               <div>
-                <p className="text-gray-500">Last Updated</p>
-                <p className="font-medium text-gray-900 dark:text-white">
+                <p className="text-gray-500">Last updated</p>
+                <p className="font-medium text-gray-900">
                   {new Date(competitor.lastScrapedAt).toLocaleDateString()}
                 </p>
               </div>
@@ -192,7 +193,7 @@ export function CompetitorDetailDrawer({
                 href={website}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/30 transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-100 transition-colors"
               >
                 <ExternalLink className="w-4 h-4" />
                 Website
@@ -201,7 +202,7 @@ export function CompetitorDetailDrawer({
             {competitor.phone && (
               <a
                 href={`tel:${competitor.phone}`}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 rounded-lg hover:bg-green-100 dark:hover:bg-green-900/30 transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-50 text-green-600 rounded-lg hover:bg-green-100 transition-colors"
               >
                 <Phone className="w-4 h-4" />
                 Call
@@ -217,12 +218,12 @@ export function CompetitorDetailDrawer({
         {/* Unit Pricing */}
         <div className="p-4">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+            <h3 className="text-sm font-semibold text-gray-700">
               Saved floor plans and pricing
             </h3>
             <button
               aria-label="Reload floor plan prices" onClick={()=>{setLoading(true);void fetchUnits()}}
-              className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors"
+              className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded transition-colors"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -233,7 +234,7 @@ export function CompetitorDetailDrawer({
               <RefreshCw className="w-6 h-6 animate-spin text-indigo-500 mx-auto" />
             </div>
           ) : profile?.research?.offerings.length ? (
-            <div className="space-y-3">{profile.research.offerings.map((offering,index)=><div key={index} className="rounded-lg border p-3 text-sm"><div className="flex justify-between gap-3"><strong>{offering.name}</strong><span>{offering.salePrice!==null?`$${offering.salePrice.toLocaleString()}`:offering.monthlyRent!==null?`$${offering.monthlyRent.toLocaleString()}/mo`:'Price unknown'}</span></div><p className="mt-1 text-xs text-gray-500">{offering.kind.replaceAll('_',' ')} · {offering.bedroomsMin??'?'} beds · {offering.bathroomsMin??'?'} baths · {offering.sqftMin?.toLocaleString()??'?'} sq. ft.</p><p className="mt-1 text-xs text-gray-500">{offering.status || 'Availability unconfirmed'}{offering.terms?` · ${offering.terms}`:''}</p></div>)}<a href="/dashboard/marketvision?tab=insights" className="text-sm text-indigo-700 underline">Review dated sources and compare configurations</a></div>
+            <div className="space-y-3">{profile.research.offerings.map((offering,index)=><div key={index} className="rounded-lg border p-3 text-sm"><div className="flex justify-between gap-3"><strong>{offering.name}</strong><span>{offering.salePrice!==null?`$${offering.salePrice.toLocaleString()}`:offering.monthlyRent!==null?`$${offering.monthlyRent.toLocaleString()}/mo`:'Price unknown'}</span></div><p className="mt-1 text-xs text-gray-500">{humanize(offering.kind)} · {offering.bedroomsMin??'?'} beds · {offering.bathroomsMin??'?'} baths · {offering.sqftMin?.toLocaleString()??'?'} sq. ft.</p><p className="mt-1 text-xs text-gray-500">{offering.status || 'Availability unconfirmed'}{offering.terms?` · ${offering.terms}`:''}</p></div>)}<a href="/dashboard/marketvision?tab=insights" className="text-sm text-indigo-700 underline">Review dated sources and compare configurations</a></div>
           ) : units.length === 0 ? (
             <div className="py-8 text-center">
               <Home className="w-8 h-8 text-gray-300 mx-auto mb-2" />
@@ -246,22 +247,22 @@ export function CompetitorDetailDrawer({
                 .map((unit) => (
                   <div
                     key={unit.id}
-                    className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3"
+                    className="bg-gray-50 rounded-lg p-3"
                   >
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
-                        <span className="font-medium text-gray-900 dark:text-white">
+                        <span className="font-medium text-gray-900">
                           {unit.unitType}
                         </span>
                         {unit.availableCount !== null && unit.availableCount > 0 && (
-                          <span className="px-2 py-0.5 text-xs bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 rounded-full">
+                          <span className="px-2 py-0.5 text-xs bg-green-100 text-green-700 rounded-full">
                             {unit.availableCount} available
                           </span>
                         )}
                       </div>
                       <div className="text-right">
                         {unit.rentMin !== null ? (
-                          <p className="font-semibold text-gray-900 dark:text-white">
+                          <p className="font-semibold text-gray-900">
                             ${unit.rentMin.toLocaleString()}
                             {unit.rentMax !== null && unit.rentMax !== unit.rentMin && (
                               <span className="text-gray-500 font-normal">
@@ -288,7 +289,7 @@ export function CompetitorDetailDrawer({
                         </span>
                       )}
                       {unit.rentMin && unit.sqftMin && (
-                        <span className="text-indigo-600 dark:text-indigo-400">
+                        <span className="text-indigo-600">
                           ${(unit.rentMin / unit.sqftMin).toFixed(2)}/sq ft
                         </span>
                       )}
@@ -297,7 +298,7 @@ export function CompetitorDetailDrawer({
                     <p className="mt-2 text-xs text-slate-500">Saved {profileDate(unit.lastUpdatedAt)}</p>
                     {profile?.withheldUnitIds?.includes(unit.id)&&<p className="mt-2 text-xs text-amber-800">This saved price is excluded from comparisons because its history is conflicting or unavailable. Review the source before using it.</p>}
                     {unit.moveInSpecials && (
-                      <div className="mt-2 px-2 py-1 bg-amber-50 dark:bg-amber-900/20 rounded text-xs text-amber-700 dark:text-amber-300">
+                      <div className="mt-2 px-2 py-1 bg-amber-50 rounded text-xs text-amber-700">
                         Previously observed offer (verify availability): {unit.moveInSpecials}
                       </div>
                     )}
@@ -316,11 +317,11 @@ export function CompetitorDetailDrawer({
         </>}</details>
         {/* Notes */}
         {competitor.notes && (
-          <div className="p-4 border-t border-gray-100 dark:border-gray-700">
-            <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
+          <div className="p-4 border-t border-gray-100">
+            <h3 className="text-sm font-semibold text-gray-700 mb-2">
               Notes
             </h3>
-            <p className="text-sm text-gray-600 dark:text-gray-400 whitespace-pre-wrap">
+            <p className="text-sm text-gray-600 whitespace-pre-wrap">
               {competitor.notes}
             </p>
           </div>

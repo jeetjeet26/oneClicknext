@@ -321,7 +321,7 @@ export function SiteForgeConnectors({
         {connectors.map(connector => (
           <section
             key={connector.id}
-            className="rounded-lg border border-gray-200 p-4 dark:border-gray-700"
+            className="rounded-lg border border-gray-200 p-4"
             aria-label={`${connector.provider} ${connector.capability} connector`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -381,7 +381,7 @@ export function SiteForgeConnectors({
               </div>
             </dl>
             {connector.health.diagnostics.length ? (
-              <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-gray-600 dark:text-gray-300">
+              <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-gray-600">
                 {connector.health.diagnostics.map(message => (
                   <li key={message}>{message}</li>
                 ))}

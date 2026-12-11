@@ -183,11 +183,6 @@ function PropertyDashboardPage() {
             key={tab.id}
             aria-pressed={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-2 px-2 sm:px-4 py-2.5 rounded-lg whitespace-nowrap text-sm font-medium transition-colors flex-1 justify-center ${
-              activeTab === tab.id
-                ? 'is-active'
-                : 'text-muted-foreground hover:bg-secondary'
-            }`}
           >
             <tab.icon size={18} aria-hidden="true" className="hidden sm:block shrink-0" />
             {tab.label}
@@ -287,7 +282,7 @@ function PropertyDashboardPage() {
                 onRefresh={() => fetchData()}
               />
 
-              <details open={query.has('assistantFactVersion')} className="rounded-xl border border-border bg-card p-5"><summary className="cursor-pointer font-medium">Chatbot publication and retained facts history</summary><p className="my-3 text-sm text-muted-foreground">Review the chatbot’s published snapshot and its source versions. Maintain current property information in Approved facts and property setup.</p><ChatbotContextStatusCard propertyId={currentProperty?.id || ''} /></details>
+              <details open={query.has('assistantFactVersion')} className="rounded-xl border border-border bg-card p-5"><summary className="cursor-pointer font-medium">Chatbot publication and retained facts history</summary><p className="my-3 text-sm text-muted-foreground">See what the chatbot is currently using and where each fact came from. Update property information in Approved facts and property setup.</p><ChatbotContextStatusCard propertyId={currentProperty?.id || ''} /></details>
 
 
 

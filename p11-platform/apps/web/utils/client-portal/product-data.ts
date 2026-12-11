@@ -1,4 +1,5 @@
 import { createServiceClient } from "@/utils/supabase/admin";
+import { label } from "@/utils/format/display";
 import { clientScope, PortalError } from "./server";
 import { visibleProducts } from "./products";
 
@@ -23,7 +24,7 @@ export async function readClientProduct(actor: string, product: "marketvision" |
       id: row.id,
       propertyId: row.property_id,
       property: scope.properties.find(p => p.id === row.property_id)?.name ?? "Property",
-      title: "name" in row ? row.name : `${row.platform} · ${row.rating == null ? "Unrated" : `${row.rating}/5`}`,
+      title: "name" in row ? row.name : `${label(row.platform)} · ${row.rating == null ? "No rating" : `${row.rating} out of 5`}`,
       detail: "address" in row ? row.address : row.review_text,
       date: "last_scraped_at" in row ? row.last_scraped_at : row.review_date,
     })),

@@ -48,7 +48,7 @@ export function QueryTypeRings({ queries }: QueryTypeRingsProps) {
             <CheckCircle2 className="w-4 h-4 text-green-500" />
           )}
         </div>
-        <div className="text-gray-700 dark:text-gray-300">
+        <div className="text-gray-700">
           {generateTypeInsight(performanceByType)}
         </div>
       </div>
@@ -96,7 +96,7 @@ function QueryTypeRing({ performance }: { performance: QueryTypePerformance }) {
             r={radius}
             fill="none"
             strokeWidth={strokeWidth}
-            className="stroke-gray-200 dark:stroke-gray-700"
+            className="stroke-gray-200"
           />
           {/* Progress circle */}
           <circle
@@ -114,10 +114,10 @@ function QueryTypeRing({ performance }: { performance: QueryTypePerformance }) {
         
         {/* Center text */}
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-xl font-bold text-gray-900 dark:text-white">
+          <span className="text-xl font-bold text-gray-900">
             {Math.round(visibilityPct)}%
           </span>
-          <span className="text-[10px] text-gray-500">
+          <span className="text-xs text-gray-500">
             {withPresence}/{total}
           </span>
         </div>
@@ -125,7 +125,7 @@ function QueryTypeRing({ performance }: { performance: QueryTypePerformance }) {
 
       {/* Label */}
       <div className="mt-2 space-y-1">
-        <div className="font-medium text-sm text-gray-900 dark:text-white">
+        <div className="font-medium text-sm text-gray-900">
           {label}
         </div>
         <div className="flex items-center justify-center gap-2">

@@ -39,7 +39,7 @@ export const STEP_CONFIG: Record<AddPropertyStep, {
   order: number
 }> = {
   community: {
-    title: 'Community Details',
+    title: 'Community details',
     subtitle: 'Property information',
     order: 1
   },
@@ -54,7 +54,7 @@ export const STEP_CONFIG: Record<AddPropertyStep, {
     order: 3
   },
   knowledge: {
-    title: 'Knowledge Base',
+    title: 'Knowledge base',
     subtitle: 'Upload documents',
     order: 4
   },

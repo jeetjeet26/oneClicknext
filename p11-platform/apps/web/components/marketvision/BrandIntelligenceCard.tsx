@@ -101,7 +101,7 @@ export function BrandIntelligenceCard({
       {intelligence.targetAudience && (
         <div className="mb-4">
           <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
-            Target Audience
+            Target audience
           </h4>
           <p className="text-sm text-gray-700">{intelligence.targetAudience}</p>
         </div>
@@ -113,7 +113,7 @@ export function BrandIntelligenceCard({
           {intelligence.uniqueSellingPoints.length > 0 && (
             <div className="mb-4">
               <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
-                Key Differentiators
+                Key differentiators
               </h4>
               <ul className="space-y-1">
                 {intelligence.uniqueSellingPoints.slice(0, 5).map((usp, idx) => (
@@ -130,7 +130,7 @@ export function BrandIntelligenceCard({
           {intelligence.lifestyleFocus.length > 0 && (
             <div className="mb-4">
               <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
-                Lifestyle Focus
+                Lifestyle focus
               </h4>
               <div className="flex flex-wrap gap-2">
                 {intelligence.lifestyleFocus.map((focus, idx) => (
@@ -150,7 +150,7 @@ export function BrandIntelligenceCard({
           {intelligence.activeSpecials.length > 0 && (
             <div className="mb-4">
               <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
-                Active Specials & Promotions
+                Active specials & promotions
               </h4>
               <div className="space-y-2">
                 {intelligence.activeSpecials.slice(0, 3).map((special, idx) => (
@@ -169,7 +169,7 @@ export function BrandIntelligenceCard({
           {intelligence.urgencyTactics.length > 0 && (
             <div className="mb-4">
               <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
-                Urgency Messaging
+                Urgency messaging
               </h4>
               <div className="flex flex-wrap gap-2">
                 {intelligence.urgencyTactics.map((tactic, idx) => (
@@ -188,7 +188,7 @@ export function BrandIntelligenceCard({
           {intelligence.keyMessagingThemes.length > 0 && (
             <div className="mb-4">
               <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
-                Marketing Themes
+                Marketing themes
               </h4>
               <div className="flex flex-wrap gap-2">
                 {intelligence.keyMessagingThemes.map((theme, idx) => (

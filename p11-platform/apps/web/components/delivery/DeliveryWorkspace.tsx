@@ -23,7 +23,7 @@ export function DeliveryWorkspace() {
           Client reporting
         </p>
         <h1 className="mt-2 text-3xl font-medium tracking-tight text-slate-950">
-          Client reporting & outcomes.
+          Client reports
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
           Review results and publish client reports for {currentProperty.name}.
@@ -197,7 +197,7 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
     <>
       <nav
         aria-label="Reporting sections"
-        className="mb-6 flex gap-2 overflow-x-auto border-b border-slate-200"
+        className="workspace-tabs mb-6"
       >
         {Object.entries(tabs).map(([id, label]) => (
           <button
@@ -207,7 +207,7 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
               setTab(id as keyof typeof tabs);
               setOffset(0);
             }}
-            className={`whitespace-nowrap border-b-2 px-3 py-3 text-sm ${tab === id ? "border-[#a53212] font-medium text-[#a53212]" : "border-transparent text-slate-600"}`}
+
           >
             {label}
           </button>

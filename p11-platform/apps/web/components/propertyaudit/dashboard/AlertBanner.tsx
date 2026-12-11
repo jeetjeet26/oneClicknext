@@ -67,7 +67,7 @@ export function AlertBanner({ alerts, onDismiss }: AlertBannerProps) {
               {onDismiss && (
                 <button
                   onClick={() => handleDismiss(alert.id)}
-                  className={`p-1 rounded hover:bg-white/50 dark:hover:bg-black/20 transition-colors ${styles.closeButton}`}
+                  className={`p-1 rounded hover:bg-white/50 transition-colors ${styles.closeButton}`}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -84,39 +84,39 @@ function getAlertStyles(type: AlertType) {
   switch (type) {
     case 'critical':
       return {
-        container: 'bg-red-50 border-red-200 dark:bg-red-900/30 dark:border-red-800',
-        icon: 'text-red-600 dark:text-red-400',
-        title: 'text-red-900 dark:text-red-100',
-        message: 'text-red-800 dark:text-red-200',
+        container: 'bg-red-50 border-red-200',
+        icon: 'text-red-600',
+        title: 'text-red-900',
+        message: 'text-red-800',
         button: 'bg-red-600 text-white hover:bg-red-700',
-        closeButton: 'text-red-600 dark:text-red-400',
+        closeButton: 'text-red-600',
       }
     case 'warning':
       return {
-        container: 'bg-amber-50 border-amber-200 dark:bg-amber-900/30 dark:border-amber-800',
-        icon: 'text-amber-600 dark:text-amber-400',
-        title: 'text-amber-900 dark:text-amber-100',
-        message: 'text-amber-800 dark:text-amber-200',
+        container: 'bg-amber-50 border-amber-200',
+        icon: 'text-amber-600',
+        title: 'text-amber-900',
+        message: 'text-amber-800',
         button: 'bg-amber-600 text-white hover:bg-amber-700',
-        closeButton: 'text-amber-600 dark:text-amber-400',
+        closeButton: 'text-amber-600',
       }
     case 'success':
       return {
-        container: 'bg-green-50 border-green-200 dark:bg-green-900/30 dark:border-green-800',
-        icon: 'text-green-600 dark:text-green-400',
-        title: 'text-green-900 dark:text-green-100',
-        message: 'text-green-800 dark:text-green-200',
+        container: 'bg-green-50 border-green-200',
+        icon: 'text-green-600',
+        title: 'text-green-900',
+        message: 'text-green-800',
         button: 'bg-green-600 text-white hover:bg-green-700',
-        closeButton: 'text-green-600 dark:text-green-400',
+        closeButton: 'text-green-600',
       }
     case 'competitive':
       return {
-        container: 'bg-purple-50 border-purple-200 dark:bg-purple-900/30 dark:border-purple-800',
-        icon: 'text-purple-600 dark:text-purple-400',
-        title: 'text-purple-900 dark:text-purple-100',
-        message: 'text-purple-800 dark:text-purple-200',
+        container: 'bg-purple-50 border-purple-200',
+        icon: 'text-purple-600',
+        title: 'text-purple-900',
+        message: 'text-purple-800',
         button: 'bg-purple-600 text-white hover:bg-purple-700',
-        closeButton: 'text-purple-600 dark:text-purple-400',
+        closeButton: 'text-purple-600',
       }
   }
 }
@@ -144,7 +144,7 @@ export function useGeoAlerts(score: any, runs: any[], competitors: any[]): Alert
     alerts.push({
       id: 'score-decline',
       type: 'critical',
-      title: 'Significant Score Decline',
+      title: 'Significant score decline',
       message: `Your GEO score dropped ${Math.abs(score.trend.changePercent).toFixed(1)}% this period. Immediate action recommended.`,
       actionLabel: 'View Recommendations',
     })
@@ -155,7 +155,7 @@ export function useGeoAlerts(score: any, runs: any[], competitors: any[]): Alert
     alerts.push({
       id: 'low-visibility',
       type: 'warning',
-      title: 'Low Visibility Detected',
+      title: 'Low visibility detected',
       message: `Only ${Math.round(score.visibilityPct)}% of queries show your property. Target is 70%+.`,
       actionLabel: 'View Missing Queries',
     })
@@ -178,7 +178,7 @@ export function useGeoAlerts(score: any, runs: any[], competitors: any[]): Alert
       alerts.push({
         id: 'model-imbalance',
         type: 'warning',
-        title: 'Surface Performance Imbalance',
+        title: 'Surface performance imbalance',
         message: `${getSurfaceLabel(better.surface)} is outperforming ${getSurfaceLabel(worse.surface)} by ${diff.toFixed(0)} points. Balance your optimization efforts.`,
         actionLabel: 'View Surface Comparison',
       })
@@ -203,7 +203,7 @@ export function useGeoAlerts(score: any, runs: any[], competitors: any[]): Alert
       alerts.push({
         id: 'competitor-active',
         type: 'competitive',
-        title: 'High Competitor Activity',
+        title: 'High competitor activity',
         message: `${topCompetitor.name} is mentioned in ${topCompetitor.mentionCount} queries. Monitor their strategy closely.`,
         actionLabel: 'View Competitive Analysis',
       })

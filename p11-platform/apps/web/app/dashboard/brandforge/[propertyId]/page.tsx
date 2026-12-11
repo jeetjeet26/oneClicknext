@@ -1,5 +1,6 @@
 'use client'
 
+import { notify } from '@/components/ui/AppDialogs'
 import { brandRequest, brandResponse } from '@/utils/brandforge/client-requests'
 
 import { use, useEffect, useRef, useState } from 'react'
@@ -26,7 +27,7 @@ function SectionContent({ sectionKey, data }: { sectionKey: string; data: any })
           {data.story && <p className="text-slate-700 leading-relaxed">{data.story}</p>}
           {data.brandEssence && (
             <div className="bg-indigo-50 rounded-lg p-4">
-              <p className="text-sm text-indigo-600 font-medium">Brand Essence</p>
+              <p className="text-sm text-indigo-600 font-medium">Brand essence</p>
               <p className="text-indigo-900">{data.brandEssence}</p>
             </div>
           )}
@@ -63,7 +64,7 @@ function SectionContent({ sectionKey, data }: { sectionKey: string; data: any })
             <div className="grid grid-cols-3 gap-4">
               {data.demographics.age && (
                 <div className="bg-slate-50 rounded-lg p-3 text-center">
-                  <p className="text-sm text-slate-500">Age Range</p>
+                  <p className="text-sm text-slate-500">Age range</p>
                   <p className="font-semibold text-slate-900">{data.demographics.age}</p>
                 </div>
               )}
@@ -175,14 +176,14 @@ function SectionContent({ sectionKey, data }: { sectionKey: string; data: any })
         <div className="space-y-4">
           {data.primaryFont && (
             <div className="bg-slate-50 rounded-lg p-4">
-              <p className="text-sm text-slate-500 mb-1">Primary Font</p>
+              <p className="text-sm text-slate-500 mb-1">Primary font</p>
               <p className="text-2xl font-bold text-slate-900" style={{ fontFamily: data.primaryFont.name }}>{data.primaryFont.name}</p>
               <p className="text-slate-600 text-sm mt-1">{data.primaryFont.usage}</p>
             </div>
           )}
           {data.secondaryFont && (
             <div className="bg-slate-50 rounded-lg p-4">
-              <p className="text-sm text-slate-500 mb-1">Secondary Font</p>
+              <p className="text-sm text-slate-500 mb-1">Secondary font</p>
               <p className="text-xl text-slate-900">{data.secondaryFont.name}</p>
               <p className="text-slate-600 text-sm mt-1">{data.secondaryFont.usage}</p>
             </div>
@@ -490,10 +491,10 @@ export default function BrandBookViewerPage({
 
       const result = await brandResponse(res, imageRequestMemory, 'publish')
       setEmbeddedToKB(true)
-      alert(`Brand knowledge published (${result.embeddedChunks} sections). Refresh the leasing assistant’s knowledge to use this version.`)
+      notify(`Brand knowledge published (${result.embeddedChunks} sections). Refresh the leasing assistant’s knowledge to use this version.`)
     } catch (err) {
       console.error('KB embedding failed:', err)
-      alert(err instanceof Error ? err.message : 'Embedding failed')
+      notify(err instanceof Error ? err.message : 'Embedding failed')
     } finally {
       setEmbeddingToKB(false)
     }
@@ -518,7 +519,7 @@ export default function BrandBookViewerPage({
       router.push(`/dashboard/brandforge/${propertyId}/create`)
     } catch (err) {
       console.error('Image generation failed:', err)
-      alert(err instanceof Error ? err.message : 'Image generation failed')
+      notify(err instanceof Error ? err.message : 'Image generation failed')
     } finally {
       setGeneratingImages(null)
     }
@@ -535,13 +536,13 @@ export default function BrandBookViewerPage({
   const sections = brandAsset ? [
     { key: 'section_1_introduction', title: 'Introduction', icon: Sparkles },
     { key: 'section_2_positioning', title: 'Positioning', icon: Target },
-    { key: 'section_3_target_audience', title: 'Target Audience', icon: Users },
+    { key: 'section_3_target_audience', title: 'Target audience', icon: Users },
     { key: 'section_4_personas', title: 'Personas', icon: Users },
-    { key: 'section_5_name_story', title: 'Brand Name & Story', icon: Lightbulb },
+    { key: 'section_5_name_story', title: 'Brand name & story', icon: Lightbulb },
     { key: 'section_6_logo', title: 'Logo', icon: PenTool },
     { key: 'section_7_typography', title: 'Typography', icon: Type },
-    { key: 'section_8_colors', title: 'Color Palette', icon: Palette },
-    { key: 'section_9_design_elements', title: 'Design Elements', icon: PenTool },
+    { key: 'section_8_colors', title: 'Color palette', icon: Palette },
+    { key: 'section_9_design_elements', title: 'Design elements', icon: PenTool },
     { key: 'section_10_photo_yep', title: 'Photo Guidelines (Yep)', icon: Camera },
     { key: 'section_11_photo_nope', title: 'Photo Guidelines (Nope)', icon: Camera },
     { key: 'section_12_implementation', title: 'Implementation', icon: FileText },
@@ -598,7 +599,7 @@ export default function BrandBookViewerPage({
                 ) : (
                   <>
                     <FileText className="w-4 h-4" />
-                    Add to Knowledge Base
+                    Add to knowledge base
                   </>
                 )}
               </button>
@@ -610,7 +611,7 @@ export default function BrandBookViewerPage({
                 className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 flex items-center gap-2"
               >
                 <Download className="w-4 h-4" />
-                Download Brand Export
+                Download brand export
               </a>
             )}
           </div>
@@ -622,7 +623,7 @@ export default function BrandBookViewerPage({
         <div className="bg-slate-50 rounded-xl border border-slate-200 p-12 text-center">
           <Sparkles className="w-16 h-16 text-slate-400 mx-auto mb-4" />
           <h3 className="text-xl font-semibold text-slate-900 mb-2">
-            No Brand Book Yet
+            No brand book yet
           </h3>
           <p className="text-slate-600 mb-6">
             Generate a comprehensive brand book using BrandForge AI
@@ -631,7 +632,7 @@ export default function BrandBookViewerPage({
             onClick={() => router.push(`/dashboard/brandforge/${propertyId}/create`)}
             className="px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700"
           >
-            Generate Brand Book
+            Generate brand book
           </button>
           <Link href={`/dashboard/brandforge/${propertyId}/import`} className="ml-3 inline-flex rounded-lg border border-indigo-300 px-5 py-3 text-indigo-700">Import existing brand</Link>
         </div>
@@ -710,11 +711,11 @@ export default function BrandBookViewerPage({
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-6">
               <h3 className="font-semibold text-amber-900 mb-3 flex items-center gap-2">
                 <Lightbulb className="w-5 h-5" />
-                Brand Strategy Summary
+                Brand strategy summary
               </h3>
               <div className="grid md:grid-cols-3 gap-4 text-sm">
                 <div>
-                  <p className="text-amber-600 font-medium">Brand Name</p>
+                  <p className="text-amber-600 font-medium">Brand name</p>
                   <p className="text-amber-900">{brandAsset.conversation_summary.brandName}</p>
                 </div>
                 <div>
@@ -722,7 +723,7 @@ export default function BrandBookViewerPage({
                   <p className="text-amber-900">{brandAsset.conversation_summary.tagline}</p>
                 </div>
                 <div>
-                  <p className="text-amber-600 font-medium">Target Audience</p>
+                  <p className="text-amber-600 font-medium">Target audience</p>
                   <p className="text-amber-900">{brandAsset.conversation_summary.targetAudience}</p>
                 </div>
               </div>
@@ -741,7 +742,7 @@ export default function BrandBookViewerPage({
                 </div>
                   <div className="flex-1 text-left">
                     <div className="flex items-center gap-2">
-                      <h3 className="font-semibold text-slate-900">Competitive Research & Market Positioning</h3>
+                      <h3 className="font-semibold text-slate-900">Competitive research & market positioning</h3>
                       <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">
                         {allCompetitors.length || brandAsset.competitive_analysis.competitorCount || 0} competitors analyzed
                       </span>
@@ -764,19 +765,19 @@ export default function BrandBookViewerPage({
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                       <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg p-4 text-center">
                         <p className="text-3xl font-bold text-indigo-600">{allCompetitors.length || brandAsset.competitive_analysis.competitorCount || 0}</p>
-                        <p className="text-xs text-slate-600 mt-1">Competitors Analyzed</p>
+                        <p className="text-xs text-slate-600 mt-1">Competitors analyzed</p>
                       </div>
                       <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-lg p-4 text-center">
                         <p className="text-3xl font-bold text-green-600">{brandAsset.competitive_analysis.marketGaps?.length || 0}</p>
-                        <p className="text-xs text-slate-600 mt-1">Market Gaps Found</p>
+                        <p className="text-xs text-slate-600 mt-1">Market gaps found</p>
                       </div>
                       <div className="bg-gradient-to-br from-amber-50 to-orange-50 rounded-lg p-4 text-center">
                         <p className="text-3xl font-bold text-amber-600">{brandAsset.competitive_analysis.recommendations?.length || 0}</p>
-                        <p className="text-xs text-slate-600 mt-1">Strategic Recommendations</p>
+                        <p className="text-xs text-slate-600 mt-1">Strategic recommendations</p>
                       </div>
                       <div className="bg-gradient-to-br from-purple-50 to-pink-50 rounded-lg p-4 text-center">
                         <p className="text-3xl font-bold text-purple-600">High</p>
-                        <p className="text-xs text-slate-600 mt-1">Differentiation Potential</p>
+                        <p className="text-xs text-slate-600 mt-1">Differentiation potential</p>
                       </div>
                     </div>
 
@@ -785,7 +786,7 @@ export default function BrandBookViewerPage({
                       <div>
                         <h4 className="font-medium text-slate-900 mb-3 flex items-center gap-2">
                           <Palette className="w-4 h-4 text-purple-600" />
-                          Competitive Brand Voice Landscape
+                          Competitive brand voice landscape
                         </h4>
                         <div className="bg-slate-50 rounded-lg p-4">
                           <div className="flex flex-wrap gap-2 mb-4">
@@ -817,7 +818,7 @@ export default function BrandBookViewerPage({
                       <div>
                         <h4 className="font-medium text-slate-900 mb-3 flex items-center gap-2">
                           <Lightbulb className="w-4 h-4 text-green-600" />
-                          Market Opportunities Identified
+                          Market opportunities identified
                         </h4>
                         <div className="space-y-3">
                           {brandAsset.competitive_analysis.marketGaps.map((gap: string, i: number) => (
@@ -835,7 +836,7 @@ export default function BrandBookViewerPage({
                                   </p>
                                 </div>
                                 <div className="bg-green-600 text-white text-xs px-2 py-1 rounded-full">
-                                  High Impact
+                                  High impact
                                 </div>
                               </div>
                             </div>
@@ -849,7 +850,7 @@ export default function BrandBookViewerPage({
                       <div>
                         <h4 className="font-medium text-slate-900 mb-3 flex items-center gap-2">
                           <Sparkles className="w-4 h-4 text-amber-600" />
-                          Strategic Recommendations Applied to Brand
+                          Strategic recommendations applied to brand
                         </h4>
                         <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
                           <div className="space-y-3">
@@ -883,7 +884,7 @@ export default function BrandBookViewerPage({
                           <div className="flex items-center justify-between mb-4">
                             <h4 className="font-semibold text-slate-900 flex items-center gap-2">
                               <Building2 className="w-5 h-5 text-indigo-600" />
-                              Competitor Deep Dive
+                              Competitor deep dive
                               <span className="ml-2 px-2 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-700 rounded-full">
                                 {competitorsToDisplay.length} {competitorsToDisplay.length === 1 ? 'Competitor' : 'Competitors'}
                               </span>
@@ -931,7 +932,7 @@ export default function BrandBookViewerPage({
                     <div>
                       <h4 className="font-medium text-slate-900 mb-3 flex items-center gap-2">
                         <Target className="w-4 h-4 text-blue-600" />
-                        Market Positioning Map
+                        Market positioning map
                       </h4>
                       <div className="bg-slate-50 rounded-lg p-6 relative" style={{ height: '300px' }}>
                         {/* Axes */}
@@ -999,7 +1000,7 @@ export default function BrandBookViewerPage({
                 </div>
                 <div className="flex-1 text-left">
                   <div className="flex items-center gap-2">
-                    <h3 className="font-semibold text-slate-900">Brand Strategy Conversation</h3>
+                    <h3 className="font-semibold text-slate-900">Brand strategy conversation</h3>
                     <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">
                       {brandAsset.gemini_conversation_history.length} messages
                     </span>

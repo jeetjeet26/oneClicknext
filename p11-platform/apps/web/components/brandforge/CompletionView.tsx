@@ -187,7 +187,7 @@ export function CompletionView({
           className="px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 flex items-center gap-2"
         >
           <Eye className="w-4 h-4" />
-          View Brand Book
+          View brand book
         </a>
         {isExportReady ? (
           <a
@@ -196,7 +196,7 @@ export function CompletionView({
             className="px-6 py-2 border border-slate-300 rounded-lg hover:bg-slate-50 flex items-center gap-2"
           >
             <Download className="w-4 h-4" />
-            Download Brand Export
+            Download brand export
           </a>
         ) : (
           <button

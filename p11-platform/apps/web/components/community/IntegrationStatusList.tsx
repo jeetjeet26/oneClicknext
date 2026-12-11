@@ -89,8 +89,8 @@ const PLATFORM_INFO: Record<string, { icon: string; setupUrl?: string; setupGuid
 }
 
 const STATUS_CONFIG = {
-  pending: { label: 'Not Started', color: 'text-slate-400', bgColor: 'bg-slate-100', icon: Clock },
-  requested: { label: 'Awaiting Access', color: 'text-amber-500', bgColor: 'bg-amber-50', icon: Clock },
+  pending: { label: 'Not started', color: 'text-slate-400', bgColor: 'bg-slate-100', icon: Clock },
+  requested: { label: 'Awaiting access', color: 'text-amber-500', bgColor: 'bg-amber-50', icon: Clock },
   connected: { label: 'Connected', color: 'text-blue-500', bgColor: 'bg-blue-50', icon: Link2 },
   verified: { label: 'Verified', color: 'text-emerald-500', bgColor: 'bg-emerald-50', icon: Check },
   expired: { label: 'Expired', color: 'text-amber-500', bgColor: 'bg-amber-50', icon: AlertCircle },
@@ -132,7 +132,7 @@ export function IntegrationStatusList({ integrations, propertyId, onUpdate }: Pr
       <div className="px-6 py-4 border-b border-slate-200">
         <h3 className="font-semibold text-slate-900 flex items-center gap-2">
           <Link2 className="h-5 w-5 text-slate-400" />
-          Integrations Status
+          Integrations status
         </h3>
       </div>
 
@@ -310,7 +310,7 @@ function IntegrationItem({
               <button
                 onClick={() => onStatusUpdate(integration.id, 'connected')}
                 disabled={isUpdating}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-primary-foreground bg-primary hover:brightness-95 rounded-lg disabled:opacity-50"
               >
                 {isUpdating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
                 Mark as Connected

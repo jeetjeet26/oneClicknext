@@ -120,7 +120,7 @@ export function BrandIntelligenceJobProgress({
             </span>
           </div>
           <div>
-            <h4 className="font-medium text-gray-900">Brand Intelligence Extraction</h4>
+            <h4 className="font-medium text-gray-900">Brand intelligence extraction</h4>
             <p className="text-sm text-gray-500 capitalize">
               {job.status}
               {job.result === 'partial' ? ' (partial)' : ''}

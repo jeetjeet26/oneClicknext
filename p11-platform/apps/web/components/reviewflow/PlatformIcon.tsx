@@ -21,7 +21,7 @@ export function PlatformIcon({ platform, size = 18, className = '' }: PlatformIc
         </svg>
       ),
       color: 'text-blue-600',
-      bgColor: 'bg-blue-50 dark:bg-blue-900/20'
+      bgColor: 'bg-blue-50'
     },
     yelp: {
       icon: () => (
@@ -30,12 +30,12 @@ export function PlatformIcon({ platform, size = 18, className = '' }: PlatformIc
         </svg>
       ),
       color: 'text-red-600',
-      bgColor: 'bg-red-50 dark:bg-red-900/20'
+      bgColor: 'bg-red-50'
     },
     apartments_com: {
       icon: Building,
       color: 'text-teal-600',
-      bgColor: 'bg-teal-50 dark:bg-teal-900/20'
+      bgColor: 'bg-teal-50'
     },
     facebook: {
       icon: () => (
@@ -44,12 +44,12 @@ export function PlatformIcon({ platform, size = 18, className = '' }: PlatformIc
         </svg>
       ),
       color: 'text-blue-600',
-      bgColor: 'bg-blue-50 dark:bg-blue-900/20'
+      bgColor: 'bg-blue-50'
     },
     other: {
       icon: Globe,
       color: 'text-slate-600',
-      bgColor: 'bg-slate-100 dark:bg-slate-700'
+      bgColor: 'bg-slate-100'
     }
   }
 

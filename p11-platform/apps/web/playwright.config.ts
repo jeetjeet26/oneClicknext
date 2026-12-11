@@ -5,6 +5,8 @@ const externalReadOnlyOnly =
   process.env.ACACIA_READONLY_EXTERNAL_ONLY === '1'
 
 export default defineConfig({
+  // Specs import server modules; outside Next the `server-only` marker needs the same stub the unit tests use.
+  tsconfig: './tsconfig.e2e.json',
   testDir: './e2e',
   fullyParallel: false,
   timeout: 60_000,

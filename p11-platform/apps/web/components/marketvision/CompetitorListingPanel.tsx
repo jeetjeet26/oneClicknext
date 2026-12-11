@@ -52,7 +52,7 @@ export function CompetitorListingPanel({ propertyId, competitorId, onChanged }: 
         propertyId, competitorId, expectedVersion: saved.version, reason,
         action: removing ? 'remove' : 'save', ...(removing ? {} : { url: url.trim() }),
       })
-      setMessage(removing ? 'Listing removed. Previous source evidence is retained.' : 'Listing saved. Fetching prices is a separate decision.')
+      setMessage(removing ? 'Listing removed. Previous source evidence is kept.' : 'Listing saved. Fetching prices is a separate decision.')
       await load()
       onChanged()
     } catch (e) { setError(e instanceof Error ? e.message : 'The listing save could not be confirmed. Retry this same decision.') }
@@ -62,17 +62,17 @@ export function CompetitorListingPanel({ propertyId, competitorId, onChanged }: 
   return <section aria-label="Competitor listing" className="space-y-3 rounded-xl border p-4 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">Apartments.com listing</h3>
-      <button disabled={loading || saving} onClick={() => { setMessage(''); void load() }} className="underline">Reload saved listing</button>
+      <button disabled={loading || saving} onClick={() => { setMessage(''); void load() }} className="underline" aria-label="Reload saved listing">Refresh</button>
     </div>
     {loading && <p>Loading saved listing…</p>}
     {error && <p role="alert" className="text-red-700">{error}</p>}
-    {message && <p role="status" className="text-emerald-700">{message}</p>}
+    {message && <p role="status" className="text-indigo-700">{message}</p>}
     {saved?.url && <div className="break-all"><span className="text-gray-500">Saved source: </span>{isMarketListing(saved.url) ? <a href={saved.url} target="_blank" rel="noopener noreferrer" className="underline">{saved.url}</a> : <span>{saved.url} — this older URL needs review.</span>}</div>}
     {saved && !saved.url && <p>No Apartments.com listing is saved.</p>}
     {saved && !saved.isActive && <p>Restore this competitor before changing its source.</p>}
     <form aria-label="Listing decision" onSubmit={save}>
       <fieldset disabled={!saved || loading || saving || !saved.isActive} className="min-w-0 space-y-3">
-        {removing ? <p>Remove the saved listing above from future source requests. Its historical evidence stays available.</p> : <label className="block">Listing URL<input type="url" required maxLength={2000} value={url} onChange={e => setUrl(e.target.value)} className="mt-1 block w-full min-w-0 rounded-lg border p-2" placeholder="https://www.apartments.com/community/city/" /></label>}
+        {removing ? <p>Stop using the saved listing above for future updates. Its history stays available.</p> : <label className="block">Listing URL<input type="url" required maxLength={2000} value={url} onChange={e => setUrl(e.target.value)} className="mt-1 block w-full min-w-0 rounded-lg border p-2" placeholder="https://www.apartments.com/community/city/" /></label>}
         <DecisionNote><label className="block">Note (optional)<textarea maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} className="mt-1 block w-full rounded-lg border p-2" /></label></DecisionNote>
         <div className="flex flex-wrap gap-3">
           <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-2 text-white disabled:opacity-50">{saving ? 'Saving…' : removing ? 'Confirm listing removal' : 'Save listing'}</button>

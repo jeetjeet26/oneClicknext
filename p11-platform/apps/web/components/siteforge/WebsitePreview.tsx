@@ -1113,10 +1113,10 @@ export function WebsitePreview({ websiteId, readOnly = false }: WebsitePreviewPr
         <CardHeader>
           <div className="flex items-start justify-between">
             <div className="space-y-2">
-              <h2 className="text-3xl font-bold text-gray-900 dark:text-white">
+              <h2 className="text-3xl font-bold text-gray-900">
                 {website.property?.name || 'Property Website'}
               </h2>
-              <p className="text-base text-gray-600 dark:text-gray-400">
+              <p className="text-base text-gray-600">
                 Generated {website.createdAt ? new Date(website.createdAt).toLocaleDateString() : ''}
               </p>
             </div>
@@ -1343,16 +1343,16 @@ export function WebsitePreview({ websiteId, readOnly = false }: WebsitePreviewPr
       </Card>
 
       {(brandReadiness?.degraded || deploymentReadiness?.ready === false) && (
-        <Card className="border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20">
+        <Card className="border-amber-200 bg-amber-50">
           <CardHeader>
-            <CardTitle className="text-amber-900 dark:text-amber-100">
+            <CardTitle className="text-amber-900">
               Degraded Context Warnings
             </CardTitle>
-            <CardDescription className="text-amber-800 dark:text-amber-200">
+            <CardDescription className="text-amber-800">
               Site generation or deploy confidence is reduced; review before publishing.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3 text-sm text-amber-900 dark:text-amber-100">
+          <CardContent className="space-y-3 text-sm text-amber-900">
             {brandReadiness?.degraded && (
               <div>
                 <p className="font-medium">Brand context is weak</p>
@@ -1489,9 +1489,9 @@ export function WebsitePreview({ websiteId, readOnly = false }: WebsitePreviewPr
                 value={page.slug}
                 className="space-y-4"
               >
-                <div className="bg-gray-100 dark:bg-gray-800 rounded-lg p-4 space-y-2">
-                  <h3 className="font-semibold text-gray-900 dark:text-white">{page.title}</h3>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">{page.purpose}</p>
+                <div className="bg-gray-100 rounded-lg p-4 space-y-2">
+                  <h3 className="font-semibold text-gray-900">{page.title}</h3>
+                  <p className="text-sm text-gray-600">{page.purpose}</p>
                 </div>
 
                 {page.sections && page.sections.length > 0 && (
@@ -1499,15 +1499,15 @@ export function WebsitePreview({ websiteId, readOnly = false }: WebsitePreviewPr
                     {page.sections.map((section, idx) => (
                       <div
                         key={section.id || idx}
-                        className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden"
+                        className="border border-gray-200 rounded-lg overflow-hidden"
                       >
                         {/* Section Header */}
-                        <div className="bg-gray-50 dark:bg-gray-800 px-4 py-2 flex items-center justify-between border-b border-gray-200 dark:border-gray-700">
+                        <div className="bg-gray-50 px-4 py-2 flex items-center justify-between border-b border-gray-200">
                           <div className="flex items-center gap-3">
                             <Badge variant="outline" className="text-xs">
                               #{section.order}
                             </Badge>
-                            <span className="font-medium text-sm text-gray-900 dark:text-white">
+                            <span className="font-medium text-sm text-gray-900">
                               {section.type}
                             </span>
                             <span className="text-xs text-gray-500">
@@ -1543,27 +1543,27 @@ export function WebsitePreview({ websiteId, readOnly = false }: WebsitePreviewPr
           </CardHeader>
           <CardContent className="space-y-3">
             <div>
-              <h4 className="text-sm font-medium mb-1 text-gray-900 dark:text-white">Color Strategy</h4>
-              <p className="text-sm text-gray-600 dark:text-gray-400">
+              <h4 className="text-sm font-medium mb-1 text-gray-900">Color Strategy</h4>
+              <p className="text-sm text-gray-600">
                 {website.siteArchitecture.designDecisions.colorStrategy}
               </p>
             </div>
             <div>
-              <h4 className="text-sm font-medium mb-1 text-gray-900 dark:text-white">Image Strategy</h4>
-              <p className="text-sm text-gray-600 dark:text-gray-400">
+              <h4 className="text-sm font-medium mb-1 text-gray-900">Image Strategy</h4>
+              <p className="text-sm text-gray-600">
                 {website.siteArchitecture.designDecisions.imageStrategy}
               </p>
             </div>
             <div>
-              <h4 className="text-sm font-medium mb-1 text-gray-900 dark:text-white">Content Density</h4>
-              <p className="text-sm text-gray-600 dark:text-gray-400">
+              <h4 className="text-sm font-medium mb-1 text-gray-900">Content Density</h4>
+              <p className="text-sm text-gray-600">
                 {website.siteArchitecture.designDecisions.contentDensity}
               </p>
             </div>
             {(website.siteArchitecture.designDecisions.conversionOptimization?.length ?? 0) > 0 && (
               <div>
-                <h4 className="text-sm font-medium mb-1 text-gray-900 dark:text-white">Conversion Optimizations</h4>
-                <ul className="list-disc list-inside text-sm text-gray-600 dark:text-gray-400 space-y-1">
+                <h4 className="text-sm font-medium mb-1 text-gray-900">Conversion Optimizations</h4>
+                <ul className="list-disc list-inside text-sm text-gray-600 space-y-1">
                   {(website.siteArchitecture.designDecisions.conversionOptimization ?? []).map((item: string, idx: number) => (
                     <li key={idx}>{item}</li>
                   ))}
@@ -1576,9 +1576,9 @@ export function WebsitePreview({ websiteId, readOnly = false }: WebsitePreviewPr
 
       {/* Deploy Error */}
       {deployError && (
-        <Card className="border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20">
+        <Card className="border-red-200 bg-red-50">
           <CardContent className="py-4">
-            <p className="text-sm text-red-700 dark:text-red-300">{deployError}</p>
+            <p className="text-sm text-red-700">{deployError}</p>
           </CardContent>
         </Card>
       )}
@@ -1586,8 +1586,8 @@ export function WebsitePreview({ websiteId, readOnly = false }: WebsitePreviewPr
       {/* Deployment Diagnostics */}
       {diagnostics && (
         <Card className={diagnostics.status === 'failed'
-          ? 'border-red-200 dark:border-red-800'
-          : 'border-green-200 dark:border-green-800'
+          ? 'border-red-200'
+          : 'border-green-200'
         }>
           <CardHeader>
             <div className="flex items-center justify-between gap-3">
@@ -1610,19 +1610,19 @@ export function WebsitePreview({ websiteId, readOnly = false }: WebsitePreviewPr
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
               <div>
-                <p className="text-gray-500 dark:text-gray-400">Provider</p>
+                <p className="text-gray-500">Provider</p>
                 <p className="font-medium">{diagnostics.provider}</p>
               </div>
               <div>
-                <p className="text-gray-500 dark:text-gray-400">Pages Verified</p>
+                <p className="text-gray-500">Pages Verified</p>
                 <p className="font-medium">{diagnostics.pagesAttempted}</p>
               </div>
               <div>
-                <p className="text-gray-500 dark:text-gray-400">Assets Verified</p>
+                <p className="text-gray-500">Assets Verified</p>
                 <p className="font-medium">{diagnostics.assetsAttempted}</p>
               </div>
               <div>
-                <p className="text-gray-500 dark:text-gray-400">Completed</p>
+                <p className="text-gray-500">Completed</p>
                 <p className="font-medium">
                   {new Date(diagnostics.completedAt).toLocaleString()}
                 </p>
@@ -1630,22 +1630,22 @@ export function WebsitePreview({ websiteId, readOnly = false }: WebsitePreviewPr
             </div>
 
             {diagnostics.error && (
-              <div className="rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-3 py-2">
-                <p className="text-xs uppercase tracking-wide text-red-700 dark:text-red-300">
+              <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2">
+                <p className="text-xs uppercase tracking-wide text-red-700">
                   {diagnostics.error.category}
                 </p>
-                <p className="text-sm text-red-700 dark:text-red-300">
+                <p className="text-sm text-red-700">
                   {diagnostics.error.message}
                 </p>
               </div>
             )}
 
             {remediationTips.length > 0 && (
-              <div className="rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2">
-                <p className="text-xs uppercase tracking-wide text-gray-600 dark:text-gray-300">
+              <div className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2">
+                <p className="text-xs uppercase tracking-wide text-gray-600">
                   Retry Guidance
                 </p>
-                <ul className="mt-2 list-disc pl-5 text-sm text-gray-700 dark:text-gray-300 space-y-1">
+                <ul className="mt-2 list-disc pl-5 text-sm text-gray-700 space-y-1">
                   {remediationTips.map((tip, idx) => (
                     <li key={`${idx}-${tip}`}>{tip}</li>
                   ))}
@@ -1712,7 +1712,7 @@ export function WebsitePreview({ websiteId, readOnly = false }: WebsitePreviewPr
             </DialogDescription>
           </DialogHeader>
 
-          <div className="px-6 py-4 text-sm text-gray-700 dark:text-gray-300 space-y-3">
+          <div className="px-6 py-4 text-sm text-gray-700 space-y-3">
             {rollbackPreviewLoading ? (
               <p>Loading rollback target...</p>
             ) : rollbackPreview?.canRollback ? (
@@ -1724,7 +1724,7 @@ export function WebsitePreview({ websiteId, readOnly = false }: WebsitePreviewPr
                   <strong>{rollbackPreview.rollbackToVersion}</strong>.
                 </p>
                 {rollbackPreview.rollbackToArtifactId && (
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                  <p className="text-xs text-gray-500">
                     Source immutable artifact:{' '}
                     {rollbackPreview.rollbackToArtifactId}
                   </p>
@@ -1736,7 +1736,7 @@ export function WebsitePreview({ websiteId, readOnly = false }: WebsitePreviewPr
                   <textarea
                     value={rollbackReason}
                     onChange={(event) => setRollbackReason(event.target.value)}
-                    className="min-h-24 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                    className="min-h-24 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900"
                     placeholder="Explain why this rollback is required."
                   />
                 </label>
@@ -1810,7 +1810,7 @@ export function WebsitePreview({ websiteId, readOnly = false }: WebsitePreviewPr
       {actionNotice ? (
         <div
           role="status"
-          className="rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+          className="rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700"
         >
           {actionNotice}
         </div>

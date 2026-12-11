@@ -1,12 +1,13 @@
 'use client'
+import { humanize } from '@/utils/format/display'
 
 import { useId } from 'react'
 import { changeIntakeTransaction, TRANSACTION_OFFERINGS, TRANSACTION_INTENTS, emptyIntake, newSourcePlan, SETUP_PRODUCTS, SOURCE_KINDS, type SetupIntake } from '@/utils/property-setup/intake'
 
-export const setupInput = 'mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100'
-export const setupButton = 'rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium disabled:opacity-50 dark:border-slate-600'
+export const setupInput = 'mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-900'
+export const setupButton = 'rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium disabled:opacity-50'
 export const setupPrimary = `${setupButton} bg-indigo-600 text-white border-indigo-600`
-export const setupPanel = 'space-y-6 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 sm:p-8 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
+export const setupPanel = 'space-y-6 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 sm:p-8'
 
 export function TextField({ label, value, onChange, type = 'text', area = false, placeholder, required = false }: { label: string; value: string; onChange: (value: string) => void; type?: string; area?: boolean; placeholder?: string; required?: boolean }) {
   const id = useId()
@@ -16,7 +17,7 @@ export function TextField({ label, value, onChange, type = 'text', area = false,
 }
 function Choice({ label, value, options, onChange }: { label: string; value: string; options: readonly string[] | Record<string, string>; onChange: (value: string) => void }) {
   const id = useId()
-  const entries = Array.isArray(options) ? options.map(value => [value, value.replaceAll('_', ' ')]) : Object.entries(options)
+  const entries = Array.isArray(options) ? options.map(value => [value, humanize(value)]) : Object.entries(options)
   return <label className="block text-sm font-medium" htmlFor={id}>{label}<select id={id} className={setupInput} value={value} onChange={e => onChange(e.target.value)}><option value="">Not known yet</option>{entries.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
 }
 export function IntakeFields({ value, onChange, section = 'all' }: { value?: SetupIntake; onChange: (value: SetupIntake) => void; section?: 'identity' | 'contacts' | 'products' | 'sources' | 'all' }) {

@@ -1,5 +1,6 @@
 'use client'
 
+import { confirmAction, notify } from '@/components/ui/AppDialogs'
 import { useState, useEffect } from 'react'
 import { usePropertyContext } from '@/components/layout/PropertyContext'
 import {
@@ -96,14 +97,14 @@ export default function WorkflowsSettingsPage() {
       ))
     } catch (err) {
       console.error('Error toggling workflow:', err)
-      alert('Failed to update workflow. Please try again.')
+      notify('Failed to update workflow. Please try again.')
     }
   }
 
   const handleSeedDefaults = async () => {
     if (!currentProperty?.id) return
     
-    if (!confirm('This will create default workflow templates and message templates for your property. Continue?')) {
+    if (!(await confirmAction('This will create default workflow templates and message templates for your property. Continue?'))) {
       return
     }
 
@@ -124,11 +125,11 @@ export default function WorkflowsSettingsPage() {
       }
 
       const data = await response.json()
-      alert(`✅ Created ${data.workflows?.length || 0} workflows and ${data.templatesCount || 0} message templates!`)
+      notify(`✅ Created ${data.workflows?.length || 0} workflows and ${data.templatesCount || 0} message templates!`)
       fetchWorkflows()
     } catch (err) {
       console.error('Error seeding workflows:', err)
-      alert('Failed to create default workflows. Please try again.')
+      notify('Failed to create default workflows. Please try again.')
     } finally {
       setSeeding(false)
     }
@@ -141,7 +142,7 @@ export default function WorkflowsSettingsPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
             <Zap className="text-amber-500" size={24} />
-            Workflow Automation
+            Workflow automation
           </h1>
           <p className="text-slate-500 mt-1">
             Manage automated follow-up sequences for {currentProperty?.name || 'your property'}
@@ -171,7 +172,7 @@ export default function WorkflowsSettingsPage() {
               ) : (
                 <>
                   <Plus size={16} />
-                  Create Default Workflows
+                  Create default workflows
                 </>
               )}
             </button>
@@ -187,7 +188,7 @@ export default function WorkflowsSettingsPage() {
           </div>
           <div>
             <h3 className="text-sm font-semibold text-amber-900 mb-1">
-              Automated Lead Nurturing
+              Automated lead nurturing
             </h3>
             <p className="text-sm text-amber-700">
               Workflows automatically send SMS and email follow-ups to your leads based on their actions. 
@@ -233,7 +234,7 @@ export default function WorkflowsSettingsPage() {
             ) : (
               <>
                 <Plus size={16} />
-                Create Default Workflows
+                Create default workflows
               </>
             )}
           </button>
@@ -323,7 +324,7 @@ function WorkflowCard({
         {/* Expanded View */}
         {expanded && (
           <div className="mt-4 pt-4 border-t border-slate-200">
-            <h4 className="text-sm font-medium text-slate-700 mb-3">Workflow Steps</h4>
+            <h4 className="text-sm font-medium text-slate-700 mb-3">Workflow steps</h4>
             <div className="space-y-2">
               {workflow.steps.map((step, index) => {
                 const Icon = step.action === 'sms' ? Phone : step.action === 'email' ? Mail : Clock

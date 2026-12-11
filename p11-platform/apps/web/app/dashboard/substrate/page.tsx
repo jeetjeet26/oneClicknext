@@ -1,5 +1,6 @@
 'use client'
 
+import { notify } from '@/components/ui/AppDialogs'
 import { useEffect, useState } from 'react'
 import { usePropertyContext } from '@/components/layout/PropertyContext'
 
@@ -141,7 +142,7 @@ export default function SubstrateDashboardPage() {
 
     const payload = await response.json().catch(() => ({}))
     if (!response.ok) {
-      window.alert(payload.error || 'Approval update failed')
+      notify(payload.error || 'Approval update failed')
       return
     }
 
@@ -154,7 +155,7 @@ export default function SubstrateDashboardPage() {
     })
     const payload = await response.json().catch(() => ({}))
     if (!response.ok) {
-      window.alert(payload.error || 'Replay failed')
+      notify(payload.error || 'Replay failed')
       return
     }
 
@@ -169,7 +170,7 @@ export default function SubstrateDashboardPage() {
     if (!observedRaw) return
     const observedValue = Number(observedRaw)
     if (!Number.isFinite(observedValue)) {
-      window.alert('Observed value must be numeric')
+      notify('Observed value must be numeric')
       return
     }
 
@@ -186,7 +187,7 @@ export default function SubstrateDashboardPage() {
     })
     const payload = await response.json().catch(() => ({}))
     if (!response.ok) {
-      window.alert(payload.error || 'Outcome recording failed')
+      notify(payload.error || 'Outcome recording failed')
       return
     }
 
@@ -197,7 +198,7 @@ export default function SubstrateDashboardPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Shared Substrate</h1>
+          <h1 className="text-2xl font-semibold text-slate-900">Shared substrate</h1>
           <p className="text-sm text-slate-600">
             Jobs, approvals, replay, context snapshots, and delayed outcomes for the current property.
           </p>
@@ -223,7 +224,7 @@ export default function SubstrateDashboardPage() {
 
       {contextBridge ? (
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">Context Bridge Health</h2>
+          <h2 className="text-lg font-semibold text-slate-900">Context bridge health</h2>
           <div className="mt-3 grid gap-3 md:grid-cols-3">
             <div className="rounded-lg bg-slate-50 p-3 text-sm">
               <div className="text-slate-500">Last snapshot basis</div>
@@ -250,7 +251,7 @@ export default function SubstrateDashboardPage() {
       ) : null}
 
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">Pending Approvals</h2>
+        <h2 className="text-lg font-semibold text-slate-900">Pending approvals</h2>
         <div className="mt-3 space-y-3">
           {approvals.length === 0 ? (
             <div className="text-sm text-slate-500">No pending approvals for this property.</div>
@@ -271,7 +272,7 @@ export default function SubstrateDashboardPage() {
                   <button
                     type="button"
                     onClick={() => void handleDecision(approval, 'approved')}
-                    className="rounded-md bg-emerald-600 px-3 py-2 text-sm font-medium text-white"
+                    className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
                   >
                     Approve
                   </button>
@@ -297,7 +298,7 @@ export default function SubstrateDashboardPage() {
       </section>
 
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">Shared Jobs</h2>
+        <h2 className="text-lg font-semibold text-slate-900">Shared jobs</h2>
         <div className="mt-3 space-y-4">
           {jobs.length === 0 ? (
             <div className="text-sm text-slate-500">No shared jobs recorded for this property yet.</div>
@@ -356,7 +357,7 @@ export default function SubstrateDashboardPage() {
                           onClick={() => void handleRecordOutcome(action.id)}
                           className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700"
                         >
-                          Record Outcome
+                          Record outcome
                         </button>
                       </div>
                     </div>

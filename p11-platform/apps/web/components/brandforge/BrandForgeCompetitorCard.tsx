@@ -94,7 +94,7 @@ export function BrandForgeCompetitorCard({ competitor }: BrandForgeCompetitorCar
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              Visit Website
+              Visit website
             </a>
           )}
           {competitor.phone && (
@@ -147,7 +147,7 @@ export function BrandForgeCompetitorCard({ competitor }: BrandForgeCompetitorCar
           <div className="bg-slate-50 rounded-lg p-3">
             <div className="flex items-center gap-2 mb-1.5">
               <Users className="w-4 h-4 text-slate-500" />
-              <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">Target Audience</span>
+              <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">Target audience</span>
             </div>
             <p className="text-sm text-slate-700">{competitor.targetAudience}</p>
           </div>
@@ -167,7 +167,7 @@ export function BrandForgeCompetitorCard({ competitor }: BrandForgeCompetitorCar
           <div>
             <div className="flex items-center gap-1.5 mb-2">
               <Tag className="w-4 h-4 text-amber-600" />
-              <h5 className="text-xs font-medium text-slate-700 uppercase tracking-wide">Active Specials</h5>
+              <h5 className="text-xs font-medium text-slate-700 uppercase tracking-wide">Active specials</h5>
             </div>
             <div className="space-y-1.5">
               {competitor.activeSpecials.slice(0, 2).map((special, idx) => (
@@ -183,7 +183,7 @@ export function BrandForgeCompetitorCard({ competitor }: BrandForgeCompetitorCar
         {(competitor.highlightedAmenities.length > 0 || competitor.amenities.length > 0) && (
           <div>
             <h5 className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-2">
-              Key Amenities
+              Key amenities
             </h5>
             <div className="flex flex-wrap gap-1.5">
               {(competitor.highlightedAmenities.length > 0 
@@ -207,7 +207,7 @@ export function BrandForgeCompetitorCard({ competitor }: BrandForgeCompetitorCar
         {competitor.lifestyleFocus && competitor.lifestyleFocus.length > 0 && (
           <div>
             <h5 className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-2">
-              Lifestyle Focus
+              Lifestyle focus
             </h5>
             <div className="flex flex-wrap gap-1.5">
               {competitor.lifestyleFocus.map((focus, idx) => (

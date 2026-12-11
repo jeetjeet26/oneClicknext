@@ -163,10 +163,10 @@ export function ConversationInterface({
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col h-[600px]">
-      {errorMessage && <div role="alert" className="p-4 text-sm text-red-700">{errorMessage}<button type="button" className="ml-3 underline" disabled={isLoading} onClick={() => void reloadSavedConversation()}>Reload saved conversation</button></div>}
+      {errorMessage && <div role="alert" className="p-4 text-sm text-red-700">{errorMessage}<button type="button" className="ml-3 underline" disabled={isLoading} onClick={() => void reloadSavedConversation()} aria-label="Reload saved conversation">Refresh</button></div>}
       {activeOperation && <div className="border-b border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
         A {activeOperation.kind} request is still open. Reload to check its saved result, or stop it before starting another request.
-        <div className="mt-2 flex gap-4"><button type="button" className="underline" disabled={isLoading} onClick={() => void reloadSavedConversation()}>Check saved response</button><button type="button" className="underline" disabled={isLoading} onClick={() => void stopRequest()}>Stop open request</button></div>
+        <div className="mt-2 flex gap-4"><button type="button" className="underline" disabled={isLoading} onClick={() => void reloadSavedConversation()} aria-label="Check saved response">Check</button><button type="button" className="underline" disabled={isLoading} onClick={() => void stopRequest()}>Stop open request</button></div>
       </div>}
       {/* Header */}
       <div className="p-4 border-b border-slate-200 bg-gradient-to-r from-indigo-50 to-purple-50">

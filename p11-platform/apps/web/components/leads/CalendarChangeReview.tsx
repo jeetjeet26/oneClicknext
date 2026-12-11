@@ -1,4 +1,5 @@
 "use client"
+import { formatWhen } from '@/utils/format/display'
 import {useRef,useState} from 'react'
 export type CalendarObservation={id:string;sync_status:string|null;remote_snapshot:{id:string;status:string|null;startDateTime:string|null;endDateTime:string|null}|null;observed_schedule_version:number|null;last_synced_at:string|null}
 function localTime(value:string|null|undefined,timezone:string|null){
@@ -31,14 +32,14 @@ export function CalendarChangeReview({propertyId,bookingId,version,timezone,dura
     <h5 className="text-sm font-semibold text-amber-950">{removed?'Calendar event removed':'Calendar time changed'}</h5>
     <p className="mt-1 text-sm text-amber-950">{removed?'The provider reports this event as cancelled or missing. Review before cancelling the console booking.':`Calendar: ${localTime(observation.remote_snapshot?.startDateTime,timezone)} – ${localTime(observation.remote_snapshot?.endDateTime,timezone)} (${timezone||'UTC; booking timezone not set'}).`}</p>
     {!removed && durationChanged && <p className="mt-1 text-sm font-medium text-amber-950">Duration: {durationMinutes} minutes in the console → {observedMinutes} minutes in the calendar.</p>}
-    <p className="mt-1 text-xs text-amber-900">{observation.last_synced_at?`Last checked ${new Date(observation.last_synced_at).toLocaleString()}.`:'No saved calendar check yet.'} The provider is checked again before a decision is saved.</p>
+    <p className="mt-1 text-xs text-amber-900">{observation.last_synced_at?`Last checked ${formatWhen(observation.last_synced_at)}.`:'No saved calendar check yet.'} The provider is checked again before a decision is saved.</p>
     {error&&<p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}
     <fieldset disabled={busy} className="mt-3 space-y-2">
       <label className="block text-sm text-slate-800">Reason for calendar decision<input aria-label="Reason for calendar decision" value={reason} onChange={e=>setReason(e.target.value)} maxLength={2000} className="mt-1 block w-full rounded border border-slate-300 bg-white px-3 py-2"/></label>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={()=>void submit('adopt')} disabled={!reason.trim()||!current||stale} className="rounded bg-indigo-600 px-3 py-2 text-sm text-white disabled:opacity-50">{busy?'Checking…':removed?'Cancel booking to match calendar':durationChanged?'Use calendar time and duration':'Use calendar time'}</button>
         <button type="button" onClick={()=>void submit('restore')} disabled={!reason.trim()||!current||stale} className="rounded border border-indigo-300 bg-white px-3 py-2 text-sm text-indigo-800 disabled:opacity-50">Restore console schedule to calendar</button>
-        <button type="button" onClick={()=>void submit('refresh')} className="rounded border border-slate-300 bg-white px-3 py-2 text-sm">Check calendar again</button>
+        <button type="button" onClick={()=>void submit('refresh')} className="rounded border border-slate-300 bg-white px-3 py-2 text-sm" aria-label="Check calendar again">Check</button>
       </div>
     </fieldset>
     <p className="mt-2 text-xs text-slate-600">Restoration keeps the console booking and queues a calendar update. It stays pending until the provider confirms the event. No separate prospect message is requested; calendar invitations follow provider behavior.</p>

@@ -97,7 +97,6 @@ function AgencyAdvertisingPanel() {
   const message = callback ? callbackMessages[callback] : undefined
   return (
     <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
-      <Link className="text-sm underline" href="/dashboard/settings">Settings</Link>
       <h1 className="text-2xl font-semibold">Agency advertising</h1>
       <section aria-labelledby="agency-google-ads" className="space-y-4 rounded-xl border border-border bg-card p-5">
         <h2 id="agency-google-ads" className="text-xl font-semibold">Google Ads</h2>
@@ -144,7 +143,7 @@ function AgencyAdvertisingPanel() {
               {setup.authorized ? 'Reauthorize Google Ads' : 'Authorize Google Ads'}
             </button>
             {!setup.authorized && <button type="button" className="text-sm underline" onClick={() => setEditing(true)} disabled={busy}>Edit Google app</button>}
-            {setup.authorized && <Link className="text-sm underline" href="/dashboard/community?section=overview">Open Community Knowledge</Link>}
+            {setup.authorized && <Link className="text-sm underline" href="/dashboard/community?section=overview">Open community knowledge</Link>}
           </div>}
         </>}
       </section>

@@ -427,7 +427,7 @@ export default function DashboardPage() {
                 <ArrowRight size={16} className="text-slate-400" />
               </Link>
               <Link
-                href="/dashboard/luma"
+                href="/dashboard/lumaleasing?tab=conversations"
                 className="flex items-center gap-3 p-3 rounded-lg hover:bg-muted transition-colors group"
               >
                 <div className="h-9 w-9 bg-muted rounded-lg flex items-center justify-center group-hover:bg-accent transition-colors">

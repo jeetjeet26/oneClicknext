@@ -46,12 +46,12 @@ export default function BrandForgeCreatePage({
   if (!property) {
     return (
       <div className="max-w-2xl mx-auto p-8 text-center">
-        <h1 className="text-2xl font-bold text-slate-900 mb-4">Property Not Found</h1>
+        <h1 className="text-2xl font-bold text-slate-900 mb-4">Property not found</h1>
         <button
           onClick={() => router.back()}
           className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700"
         >
-          Go Back
+          Go back
         </button>
       </div>
     )
@@ -67,11 +67,11 @@ export default function BrandForgeCreatePage({
             className="flex items-center gap-2 text-slate-600 hover:text-slate-900 mb-4"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Property
+            Back to property
           </button>
           
           <h1 className="text-3xl font-bold text-slate-900 mb-2">
-            Generate Brand Book
+            Generate brand book
           </h1>
           <p className="text-slate-600">
             For {property.name}

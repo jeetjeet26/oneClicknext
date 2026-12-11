@@ -111,12 +111,12 @@ export default function MarketVisionPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
-            <TrendingUp className="w-7 h-7 text-emerald-500" />
-            <span className="text-gray-900 dark:text-gray-100">MarketVision 360</span>
+          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+            <TrendingUp className="w-7 h-7 text-indigo-500" />
+            <span className="text-gray-900">Competitors and pricing</span>
           </h1>
-          <p className="text-gray-700 dark:text-gray-300 mt-1">
-            Competitive intelligence and market analysis
+          <p className="text-gray-700 mt-1">
+            MarketVision 360 · Competitive intelligence and market analysis
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -126,8 +126,8 @@ export default function MarketVisionPage() {
       </div>
 
       {/* Tabs */}
-      <div className="border-b border-gray-200 dark:border-gray-700">
-        <nav aria-label="MarketVision sections" className="flex gap-6 overflow-x-auto">
+      <div>
+        <nav aria-label="MarketVision sections" className="workspace-tabs">
           {tabs.map((tab) => {
             const Icon = tab.icon
             return (
@@ -135,11 +135,7 @@ export default function MarketVisionPage() {
                 key={tab.id}
                 aria-current={activeTab===tab.id?'page':undefined}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 pb-3 text-sm font-medium border-b-2 transition-colors ${
-                  activeTab === tab.id
-                    ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400'
-                    : 'border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-                }`}
+
               >
                 <Icon className="w-4 h-4" />
                 {tab.label}
@@ -149,7 +145,7 @@ export default function MarketVisionPage() {
         </nav>
       </div>
 
-      {tools.some(t=>t.id===activeTab)&&<div className="flex flex-wrap items-center gap-3 text-sm"><button onClick={()=>setActiveTab('competitors')} className="text-emerald-700 underline">Back to competitors</button><span className="text-slate-500">Tools / {tools.find(t=>t.id===activeTab)?.label}</span></div>}
+      {tools.some(t=>t.id===activeTab)&&<div className="flex flex-wrap items-center gap-3 text-sm"><button onClick={()=>setActiveTab('competitors')} className="text-indigo-700 underline">Back to competitors</button><span className="text-slate-500">Tools / {tools.find(t=>t.id===activeTab)?.label}</span></div>}
       {/* Tab Content */}
       {activeTab === 'insights' && currentProperty?.id && <MarketResearchWorkspace key={currentProperty.id} propertyId={currentProperty.id} />}
       {activeTab === 'brief' && currentProperty?.id && (
@@ -162,7 +158,7 @@ export default function MarketVisionPage() {
       {activeTab === 'overview' && (
         <div className="space-y-6">
           {overviewProfiles.loading ? <p role="status">Loading market pricing…</p> : overviewProfiles.error ?
-            <div role="alert"><p>{overviewProfiles.error}</p><button onClick={overviewProfiles.refresh} className="underline">Reload pricing</button></div> : overviewProfiles.data?.subject.forSale ?
+            <div role="alert"><p>{overviewProfiles.error}</p><button onClick={overviewProfiles.refresh} className="underline" aria-label="Reload pricing">Refresh</button></div> : overviewProfiles.data?.subject.forSale ?
             <MarketSalePricing competitors={overviewProfiles.data.competitors}/> : <>
           {/* Market Summary */}
           <MarketSummary 
@@ -186,11 +182,11 @@ export default function MarketVisionPage() {
           </>}
 
           {/* Recent Alerts */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+          <div className="bg-white rounded-xl border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+              <h3 className="font-semibold text-gray-900 flex items-center gap-2">
                 <Bell className="w-5 h-5 text-amber-500" />
-                Recent Alerts
+                Recent alerts
               </h3>
               <button
                 onClick={() => setActiveTab('alerts')}
@@ -232,8 +228,8 @@ export default function MarketVisionPage() {
 
       {activeTab === 'ask' && currentProperty?.id && (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2 mb-1">
+          <div className="bg-white rounded-xl border border-gray-200 p-6">
+            <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2 mb-1">
               <MessageSquare className="w-5 h-5 text-indigo-500" />
               Evidence search
             </h2>

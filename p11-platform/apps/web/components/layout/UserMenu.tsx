@@ -5,6 +5,7 @@ import { signOut } from '@/app/auth/actions'
 import { useState, useRef, useEffect } from 'react'
 import { User as UserIcon, LogOut, Settings, ChevronDown } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { useEngineerView } from './EngineerView'
 
 type UserMenuProps = {
   user: User
@@ -17,6 +18,7 @@ export function UserMenu({ user,displayName=user.email?.split('@')[0]||'User' }:
   const [signOutError,setSignOutError]=useState('')
   const menuRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
+  const engineerView = useEngineerView()
 
   // Close menu when clicking outside
   useEffect(() => {
@@ -59,6 +61,7 @@ export function UserMenu({ user,displayName=user.email?.split('@')[0]||'User' }:
           <div className="px-4 py-3 border-b border-border">
             <p className="text-sm font-medium text-card-foreground truncate">{displayName}</p>
             <p className="text-xs text-slate-500 truncate">{user.email}</p>
+            {engineerView && <p className="mt-1 text-xs font-medium text-primary">Engineer view is on</p>}
           </div>
           
           <div className="py-1">

@@ -63,7 +63,7 @@ test('field discovery survives a lost reply and keeps fallback evidence visibly 
   await route.fulfill({status:503,json:{error:'Check reply lost. Reload saved checks.'}})
  })
  await page.getByRole('button',{name:'Discover fields and suggest mappings'}).click();await expect(page.getByText('Check reply lost. Reload saved checks.')).toBeVisible();await page.reload()
- await expect(page.getByRole('heading',{name:'CRM field discovery · Complete'})).toBeVisible();await expect(page.getByText('Credential format only — no provider response',{exact:true})).toBeVisible();await expect(page.getByText('This check has limited evidence. It does not verify delivery or all provider fields.')).toBeVisible();expect(providerCalls).toBe(1)
+ await expect(page.getByRole('heading',{name:'CRM field discovery · Complete'})).toBeVisible();await expect(page.getByText('Credential format only — no provider response',{exact:true})).toBeVisible();await expect(page.getByText('This is a basic check. It doesn’t confirm delivery or every CRM field.')).toBeVisible();expect(providerCalls).toBe(1)
  await page.getByText('Review 1 fields · Documented defaults — provider schema not confirmed',{exact:true}).click();await expect(page.getByRole('cell',{name:'Required · email'})).toBeVisible()
  const credentials=await fixture.db.from('integration_credentials').select('mapping_validated,crm_validation_receipt_id').eq('property_id',fixture.property).single();expect(credentials.data).toEqual({mapping_validated:false,crm_validation_receipt_id:null})
  await page.screenshot({path:info.outputPath('crm-provider-evidence.png'),fullPage:true})
@@ -106,7 +106,7 @@ test('preserved Lasso setup shows continuity and retains discovery without askin
  expect(await response.text()).not.toContain('synthetic-browser-key')
  const before=(await fixture.db.from('integration_credentials').select('crm_revision,credentials,field_mapping,status,mapping_validated').eq('id',integration).single()).data
  await page.getByRole('button',{name:'Create saved preview'}).click()
- await expect(page.getByRole('button',{name:'Existing mapping retained'})).toBeDisabled()
+ await expect(page.getByRole('button',{name:'Existing mapping kept'})).toBeDisabled()
  expect((await fixture.db.from('integration_credentials').select('crm_revision,credentials,field_mapping,status,mapping_validated').eq('id',integration).single()).data).toEqual(before)
  await page.screenshot({path:info.outputPath('preserved-lasso-desktop.png'),fullPage:true})
  await page.setViewportSize({width:390,height:844})

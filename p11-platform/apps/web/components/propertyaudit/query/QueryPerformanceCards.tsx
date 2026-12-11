@@ -63,7 +63,7 @@ export function QueryPerformanceCards({
       {/* Filters */}
       <div className="flex items-center gap-4">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Show:</span>
+          <span className="text-sm font-medium text-gray-700">Show:</span>
           {(['all', 'present', 'absent'] as const).map(f => (
             <button
               key={f}
@@ -71,7 +71,7 @@ export function QueryPerformanceCards({
               className={`px-3 py-1 text-xs font-medium rounded-lg transition-colors ${
                 filter === f
                   ? 'bg-indigo-600 text-white'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
               }`}
             >
               {f.charAt(0).toUpperCase() + f.slice(1)}
@@ -80,11 +80,11 @@ export function QueryPerformanceCards({
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Sort by:</span>
+          <span className="text-sm font-medium text-gray-700">Sort by:</span>
           <select
             value={sortBy}
             onChange={e => setSortBy(e.target.value as typeof sortBy)}
-            className="px-3 py-1 text-xs border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800"
+            className="px-3 py-1 text-xs border border-gray-200 rounded-lg bg-white"
           >
             <option value="impact">Impact</option>
             <option value="score">Score</option>
@@ -138,10 +138,10 @@ function QueryPerformanceCard({
   })
 
   return (
-    <div className={`bg-white dark:bg-gray-800 rounded-xl border p-4 transition-all hover:shadow-md ${
+    <div className={`bg-white rounded-xl border p-4 transition-all hover:shadow-md ${
       hasIssue 
-        ? 'border-amber-200 dark:border-amber-900'
-        : 'border-gray-200 dark:border-gray-700'
+        ? 'border-amber-200'
+        : 'border-gray-200'
     }`}>
       <div className="flex items-start gap-4">
         {/* Score Ring */}
@@ -153,11 +153,11 @@ function QueryPerformanceCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-4 mb-2">
             <div className="flex-1">
-              <h4 className="font-medium text-gray-900 dark:text-white mb-1">
+              <h4 className="font-medium text-gray-900 mb-1">
                 {query.text}
               </h4>
               <div className="flex items-center gap-2 text-xs">
-                <span className="px-2 py-0.5 bg-gray-100 dark:bg-gray-700 rounded text-gray-700 dark:text-gray-300">
+                <span className="px-2 py-0.5 bg-gray-100 rounded text-gray-700">
                   {query.type}
                 </span>
               </div>
@@ -204,11 +204,11 @@ function QueryPerformanceCard({
 
           {/* Model Breakdown */}
           {showModelBreakdown && (
-            <div className="mb-3 p-2 bg-blue-50 dark:bg-blue-900/10 rounded-lg border border-blue-200 dark:border-blue-900">
+            <div className="mb-3 p-2 bg-blue-50 rounded-lg border border-blue-200">
               <div className="grid grid-cols-2 gap-4 text-xs">
                 {surfaceEntries.map(([surface, perf]) => (
                   <div key={surface}>
-                    <span className="font-medium text-blue-800 dark:text-blue-200">{surface}:</span>{' '}
+                    <span className="font-medium text-blue-800">{surface}:</span>{' '}
                     {perf?.presence ? (
                       <span className="text-green-600">
                         ✓ Rank #{perf.rank}
@@ -224,7 +224,7 @@ function QueryPerformanceCard({
 
           {/* Issue Alert */}
           {hasIssue && (
-            <div className="mb-3 flex items-start gap-2 text-sm text-amber-700 dark:text-amber-300">
+            <div className="mb-3 flex items-start gap-2 text-sm text-amber-700">
               <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
               <span>
                 {!query.presence 
@@ -240,10 +240,10 @@ function QueryPerformanceCard({
             {onViewAnswer && (
               <button
                 onClick={() => onViewAnswer(query.id)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-gray-200 rounded-lg hover:bg-gray-50"
               >
                 <Eye className="w-3 h-3" />
-                View Answer
+                View answer
               </button>
             )}
             
@@ -253,23 +253,23 @@ function QueryPerformanceCard({
                 className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700"
               >
                 <ExternalLink className="w-3 h-3" />
-                Optimize Query
+                Optimize query
               </button>
             )}
 
             {onAddSimilar && (
               <button
                 onClick={() => onAddSimilar(query.text)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-gray-200 rounded-lg hover:bg-gray-50"
               >
                 <Plus className="w-3 h-3" />
-                Add Similar
+                Add similar
               </button>
             )}
 
             <button
               onClick={() => navigator.clipboard.writeText(query.text)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 ml-auto"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-gray-200 rounded-lg hover:bg-gray-50 ml-auto"
               title="Copy query text"
             >
               <Copy className="w-3 h-3" />

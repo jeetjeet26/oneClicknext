@@ -3,13 +3,14 @@ import {appearanceValues} from '@/utils/account-settings/contracts';
 import { PropertyBoundary } from '@/components/layout/PropertyBoundary';
 import {ActivityRecorder} from '@/components/layout/ActivityRecorder';
 import { Sidebar } from '@/components/layout/Sidebar';
-import { PropertySwitcher } from '@/components/layout/PropertySwitcher';
+import { CommunitySelectFallback } from '@/components/layout/CommunitySwitcher';
 import { PropertyProvider } from '@/components/layout/PropertyContext';
 import { PropertySwitchOverlay } from '@/components/layout/PropertySwitchOverlay';
 import { UserMenu } from '@/components/layout/UserMenu';
 import { GlobalSearch } from '@/components/layout/GlobalSearch';
-import { Notifications } from '@/components/layout/Notifications';
-import {WorkspaceHeading} from '@/components/layout/WorkspaceHeading';
+import {SectionTabs,WorkspaceHeading} from '@/components/layout/WorkspaceHeading';
+import { AppDialogHost } from '@/components/ui/AppDialogs';
+import { EngineerViewProvider } from '@/components/layout/EngineerView';
 import { createClient } from '@/utils/supabase/server';
 import { redirect } from 'next/navigation';
 
@@ -39,6 +40,7 @@ export default async function DashboardLayout({
   const appearance=profileError||!profile?null:appearanceValues({theme:preferences.theme,accentColor:preferences.accent_color});
   return (
     <AccountPreferences actorId={user.id} appearance={appearance} timeZone={historyTimeZone}>
+    <EngineerViewProvider enabled={user.app_metadata?.engineer_view === true}>
     <PropertyProvider>
       <div className="console-shell flex h-dvh flex-col lg:flex-row">
         <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:p-3">Skip to content</a>
@@ -47,22 +49,23 @@ export default async function DashboardLayout({
           <header className="console-header">
             <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
               <WorkspaceHeading />
-              <div className="ml-auto flex min-w-0 items-center gap-3"><GlobalSearch /><PropertySwitcher /></div>
+              <div className="ml-auto flex min-w-0 items-center gap-3"><GlobalSearch /><CommunitySelectFallback /></div>
             </div>
             <div className="flex shrink-0 items-center space-x-1 sm:space-x-3">
-              <Notifications />
-              <div className="hidden sm:block h-6 w-px bg-border"></div>
               <UserMenu user={user} displayName={profile?.full_name||user.email?.split('@')[0]||'User'} />
             </div>
           </header>
           <ActivityRecorder actorId={user.id}/>
           <main id="main-content" className="console-main relative min-h-0 min-w-0 flex-1 overflow-auto">
+            <SectionTabs />
             <PropertyBoundary>{children}</PropertyBoundary>
             <PropertySwitchOverlay />
           </main>
+          <AppDialogHost />
         </div>
       </div>
     </PropertyProvider>
+    </EngineerViewProvider>
     </AccountPreferences>
   );
 }

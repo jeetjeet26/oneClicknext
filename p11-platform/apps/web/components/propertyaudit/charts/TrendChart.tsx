@@ -104,8 +104,8 @@ export function TrendChart({ points, height = 180 }: TrendChartProps) {
 
   if (safePoints.length === 0) {
     return (
-      <div className="flex h-[180px] items-center justify-center rounded-xl border border-dashed border-gray-200 dark:border-gray-700">
-        <p className="text-sm text-gray-500 dark:text-gray-400">
+      <div className="flex h-[180px] items-center justify-center rounded-xl border border-dashed border-gray-200">
+        <p className="text-sm text-gray-500">
           Trend data will appear after at least two completed audit batches.
         </p>
       </div>
@@ -182,7 +182,7 @@ export function TrendChart({ points, height = 180 }: TrendChartProps) {
             x={label.x}
             y={height - 4}
             textAnchor="middle"
-            className="text-[10px] fill-gray-500 dark:fill-gray-400"
+            className="text-xs fill-gray-500"
           >
             {label.text}
           </text>
@@ -192,10 +192,10 @@ export function TrendChart({ points, height = 180 }: TrendChartProps) {
       {/* Hover tooltip */}
       {hoverIndex !== null && safePoints[hoverIndex] && (
         <div
-          className="pointer-events-none absolute -translate-x-1/2 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1 text-xs shadow-md"
+          className="pointer-events-none absolute -translate-x-1/2 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs shadow-md"
           style={{ left: guidelineX ?? 0, top: 8 }}
         >
-          <div className="font-medium text-gray-900 dark:text-white">
+          <div className="font-medium text-gray-900">
             {formatDateLabel(safePoints[hoverIndex].date)}
           </div>
           <div className="mt-0.5 flex items-center gap-3">
@@ -212,7 +212,7 @@ export function TrendChart({ points, height = 180 }: TrendChartProps) {
       )}
 
       {/* Legend */}
-      <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-gray-500 dark:text-gray-400">
+      <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-gray-500">
         <span className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-indigo-500" />
           Score ({chart.minScore.toFixed(0)} – {chart.maxScore.toFixed(0)})

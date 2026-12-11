@@ -1,5 +1,6 @@
 'use client'
 
+import { confirmAction } from '@/components/ui/AppDialogs'
 import { useState, useEffect, useCallback } from 'react'
 import { usePropertyContext } from '../layout/PropertyContext'
 import { 
@@ -66,7 +67,7 @@ export function ConversationList({
   const handleDelete = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation()
     
-    if (!confirm('Delete this conversation?')) return
+    if (!(await confirmAction('Delete this conversation?'))) return
     
     setDeletingId(id)
     try {
@@ -86,7 +87,7 @@ export function ConversationList({
     return (
       <div className="bg-white rounded-xl border border-slate-200 p-4">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="font-semibold text-slate-900">Recent Chats</h3>
+          <h3 className="font-semibold text-slate-900">Recent chats</h3>
         </div>
         <div className="space-y-3">
           {[1, 2, 3].map(i => (
@@ -108,7 +109,7 @@ export function ConversationList({
       <div className="flex items-center justify-between mb-4">
         <h3 className="font-semibold text-slate-900 flex items-center gap-2">
           <Clock size={16} className="text-slate-400" />
-          Recent Chats
+          Recent chats
         </h3>
         <button
           onClick={fetchConversations}

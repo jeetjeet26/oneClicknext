@@ -12,17 +12,17 @@ export default function SiteForgePage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <header>
-        <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900 dark:text-gray-100">
-          <Globe className="h-7 w-7 text-indigo-500" aria-hidden="true" />SiteForge
+        <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900">
+          <Globe className="h-7 w-7 text-indigo-500" aria-hidden="true" />Website
         </h1>
-        <p className="mt-1 text-gray-700 dark:text-gray-300">Property websites, generated with Astra</p>
+        <p className="mt-1 text-gray-700">SiteForge · Property websites, generated with Astra</p>
       </header>
       {loading ? (
-        <p role="status" className="flex items-center gap-2 py-8 text-gray-600 dark:text-gray-300"><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />Loading your property…</p>
+        <p role="status" className="flex items-center gap-2 py-8 text-gray-600"><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />Loading your property…</p>
       ) : !hasLoadedProperties ? (
-        <div role="alert" className="rounded-xl border border-gray-200 bg-white p-6 text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+        <div role="alert" className="rounded-xl border border-gray-200 bg-white p-6 text-gray-700">
           <p>Your property records are unavailable. Reload the page, or check property setup before preparing a brief.</p>
-          <button type="button" onClick={() => window.location.reload()} className="mt-3 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium dark:border-gray-600">Reload properties</button>
+          <button type="button" onClick={() => window.location.reload()} className="mt-3 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium" aria-label="Reload properties">Refresh</button>
         </div>
       ) : currentProperty ? (
         <>
@@ -33,7 +33,7 @@ export default function SiteForgePage() {
           </div></details>
         </>
       ) : (
-        <p className="rounded-xl border border-gray-200 bg-white p-6 text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">Select a property to generate its website and review saved packages.</p>
+        <p className="rounded-xl border border-gray-200 bg-white p-6 text-gray-700">Select a property to generate its website and review saved packages.</p>
       )}
     </div>
   )

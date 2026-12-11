@@ -88,7 +88,7 @@ export function DumbbellChart({
 
   if (sortedData.length === 0) {
     return (
-      <div className="flex h-[200px] items-center justify-center rounded-xl border border-dashed border-gray-200 dark:border-gray-700">
+      <div className="flex h-[200px] items-center justify-center rounded-xl border border-dashed border-gray-200">
         <p className="text-sm text-gray-500">No comparison data available</p>
       </div>
     )
@@ -110,7 +110,7 @@ export function DumbbellChart({
         <select
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-          className="rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1 text-xs"
+          className="rounded-md border border-gray-200 bg-white px-2 py-1 text-xs"
         >
           <option value="delta">Sort by difference</option>
           <option value="primary">Sort by {primaryLabel}</option>
@@ -137,7 +137,7 @@ export function DumbbellChart({
                 x2={x}
                 y2={calculatedHeight - paddingBottom}
                 stroke="currentColor"
-                className="text-gray-100 dark:text-gray-800"
+                className="text-gray-100"
                 strokeWidth="1"
               />
             )
@@ -190,7 +190,7 @@ export function DumbbellChart({
                 <text
                   x={10}
                   y={point.y + 4}
-                  className={`text-[11px] fill-gray-700 dark:fill-gray-300 ${isHovered ? 'font-semibold' : ''}`}
+                  className={`text-xs fill-gray-700 ${isHovered ? 'font-semibold' : ''}`}
                 >
                   {truncateLabel(point.label)}
                 </text>
@@ -202,7 +202,7 @@ export function DumbbellChart({
                       x={point.primaryX}
                       y={point.y - 12}
                       textAnchor="middle"
-                      className="text-[10px] fill-gray-600 dark:fill-gray-400"
+                      className="text-xs fill-gray-600"
                     >
                       {point.primary.toFixed(1)}
                     </text>
@@ -210,7 +210,7 @@ export function DumbbellChart({
                       x={point.secondaryX}
                       y={point.y - 12}
                       textAnchor="middle"
-                      className="text-[10px] fill-gray-600 dark:fill-gray-400 font-medium"
+                      className="text-xs fill-gray-600 font-medium"
                     >
                       {point.secondary.toFixed(1)}
                     </text>
@@ -223,7 +223,7 @@ export function DumbbellChart({
                     x={(point.primaryX + point.secondaryX) / 2}
                     y={point.y + 18}
                     textAnchor="middle"
-                    className="text-[9px] fill-gray-500 font-medium"
+                    className="text-xs fill-gray-500 font-medium"
                   >
                     Δ {point.delta > 0 ? '+' : ''}{point.delta.toFixed(1)}
                   </text>
@@ -237,7 +237,7 @@ export function DumbbellChart({
             x={chartAreaStart}
             y={calculatedHeight - 15}
             textAnchor="middle"
-            className="text-[10px] fill-gray-500"
+            className="text-xs fill-gray-500"
           >
             {chart.min.toFixed(0)}
           </text>
@@ -245,7 +245,7 @@ export function DumbbellChart({
             x={chartAreaStart + chartAreaWidth}
             y={calculatedHeight - 15}
             textAnchor="middle"
-            className="text-[10px] fill-gray-500"
+            className="text-xs fill-gray-500"
           >
             {chart.max.toFixed(0)}
           </text>

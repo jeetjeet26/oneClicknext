@@ -134,7 +134,7 @@ function Trend({ data }: { data: PortalData }) {
       {points.length ? (
         <div className="p-6">
           <div className="flex gap-4">
-            <div className="flex w-8 flex-col justify-between pb-1 text-[10px] text-slate-400">
+            <div className="flex w-8 flex-col justify-between pb-1 text-xs text-slate-400">
               <span>{count(maximum)}</span>
               <span>{count(maximum / 2)}</span>
               <span>0</span>
@@ -192,7 +192,7 @@ function Trend({ data }: { data: PortalData }) {
               )}
             </svg>
           </div>
-          <div className="ml-12 mt-4 flex justify-between text-[10px] text-slate-400">
+          <div className="ml-12 mt-4 flex justify-between text-xs text-slate-400">
             <span>{date(data.period.start)}</span>
             <span>{date(data.period.end)}</span>
           </div>
@@ -427,13 +427,13 @@ export function ClientPortal({ view }: { view: string }) {
                           label: "New inquiries",
                           value: count(data.inquiries),
                           icon: Users,
-                          note: "Inquiry records received in this period",
+                          note: "New inquiries in this period",
                         },
                         {
                           label: "Tours",
                           value: count(data.tours),
                           icon: CalendarDays,
-                          note: "Inquiry records with a tour in this period",
+                          note: "Inquiries that booked a tour",
                         },
                         {
                           label: "Marketing spend",
@@ -442,7 +442,7 @@ export function ClientPortal({ view }: { view: string }) {
                             : "—",
                           icon: BarChart3,
                           note: data.hasMarketingData
-                            ? "Recorded spend · USD where confirmed"
+                            ? "Ad spend in US dollars"
                             : "Awaiting marketing data",
                         },
                         {
@@ -522,7 +522,7 @@ export function ClientPortal({ view }: { view: string }) {
                                 </div>
                               </div>
                             ))}
-                            <p className="pt-3 text-[10px] leading-relaxed text-slate-400">
+                            <p className="pt-3 text-xs leading-relaxed text-slate-400">
                               Includes available records for{" "}
                               {date(data.period.start)}–{date(data.period.end)}.
                               Missing data is not filled in.
@@ -628,7 +628,7 @@ export function ClientPortal({ view }: { view: string }) {
                               : "Saved reports"}
                           </h2>
                           <p>
-                            Snapshots of your recorded marketing performance
+                            Your saved marketing reports
                           </p>
                         </div>
                         {view === "overview" && (
@@ -672,7 +672,7 @@ export function ClientPortal({ view }: { view: string }) {
                                             <p className="font-medium">
                                               {report.name}
                                             </p>
-                                            <p className="mt-1 text-[11px] text-slate-400">
+                                            <p className="mt-1 text-xs text-slate-400">
                                               {report.propertyName}
                                             </p>
                                           </div>
@@ -752,7 +752,7 @@ export function ClientPortal({ view }: { view: string }) {
               <footer className="portal-footer">
                 <span>P11 · Real estate marketing. Amplified.</span>
                 <span>
-                  View refreshed{" "}
+                  Updated{" "}
                   {new Date(data.updatedAt).toLocaleTimeString("en-US", {
                     hour: "numeric",
                     minute: "2-digit",

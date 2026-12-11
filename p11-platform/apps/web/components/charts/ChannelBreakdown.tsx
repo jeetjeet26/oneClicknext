@@ -38,7 +38,7 @@ const CHANNEL_COLORS: Record<string, string> = {
 
 export function ChannelBreakdown({ 
   data, 
-  title = 'Channel Performance',
+  title = 'Channel performance',
   loading = false,
   metric = 'spend'
 }: ChannelBreakdownProps) {

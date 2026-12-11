@@ -71,7 +71,7 @@ export function CompetitorProfileComparison({ subject, competitors }: { subject:
     </p>}
     <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" role="region" aria-label="Property comparison table" tabIndex={0}>
       <table className="w-full border-separate border-spacing-0 text-left text-sm">
-        <caption className="sr-only">Saved property details, pricing, and brand evidence for your property and selected competitors</caption>
+        <caption className="sr-only">Saved property details, pricing and brand information for your property and selected competitors</caption>
         <thead className="bg-slate-50">
           <tr>
             <th scope="col" className={`${propertyColumn} bg-slate-50`}>Property</th>
@@ -87,10 +87,10 @@ export function CompetitorProfileComparison({ subject, competitors }: { subject:
           </tr>
         </thead>
         <tbody className="[&_tr>*]:border-t [&_tr>*]:border-slate-200">
-          <tr className="bg-emerald-50/50">
-            <th scope="row" className={`${propertyColumn} bg-emerald-50 font-semibold`}>
+          <tr className="bg-indigo-50/50">
+            <th scope="row" className={`${propertyColumn} bg-indigo-50 font-semibold`}>
               {subject.name}
-              <span className="mt-1 block text-xs font-normal text-emerald-800">Your property</span>
+              <span className="mt-1 block text-xs font-normal text-indigo-800">Your property</span>
             </th>
             {showSalePrice && <td className={`${cell} text-slate-500`}>
               {subject.forSale ? 'No approved sale price in MarketVision' : 'Not applicable'}

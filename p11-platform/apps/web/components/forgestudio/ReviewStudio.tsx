@@ -1,4 +1,5 @@
 'use client'
+import { formatWhen } from '@/utils/format/display'
 
 import {loadSocialConnections} from '@/utils/forgestudio/connections-client'
 
@@ -358,11 +359,11 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
 
   return (
     <div role="dialog" aria-label="Review Studio" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center overflow-y-auto p-4 md:p-8">
-      <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-5xl shadow-2xl">
+      <div className="bg-white rounded-2xl w-full max-w-5xl shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-700">
+        <div className="flex items-center justify-between p-5 border-b border-slate-200">
           <div>
-            <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Review Studio</h3>
+            <h3 className="text-lg font-semibold text-slate-900">Review Studio</h3>
             {detail && (
               <p className="text-sm text-slate-500">
                 Revision {revision?.revision_number ?? '—'} ·{' '}
@@ -386,9 +387,9 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
         </div>
 
         <div className="p-5 space-y-5">
-          <button className="rounded-lg border px-3 py-2 text-sm" disabled={loading||saving||reviewing!==null||scheduling} onClick={()=>{setEditedCaptions({});setEditingVariantId(null);void load()}}>Reload saved revision</button>
+          <button className="rounded-lg border px-3 py-2 text-sm" disabled={loading||saving||reviewing!==null||scheduling} onClick={()=>{setEditedCaptions({});setEditingVariantId(null);void load()}} aria-label="Reload saved revision">Refresh</button>
           {error && (
-            <div role="alert" className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-lg p-3 text-sm text-red-700 dark:text-red-300">
+            <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
               {error}
             </div>
           )}
@@ -400,8 +401,8 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
           ) : detail && revision ? (
             <>
               {/* Concept + trust signals */}
-              <div className="bg-slate-50 dark:bg-slate-900 rounded-xl p-4">
-                <p className="text-sm text-slate-700 dark:text-slate-300">
+              <div className="bg-slate-50 rounded-xl p-4">
+                <p className="text-sm text-slate-700">
                   {detail.concept_summary}
                 </p>
                 <div className="flex flex-wrap gap-3 mt-3 text-xs">
@@ -428,14 +429,14 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
               {/* Claims with citations */}
               {revision.claims.length > 0 && (
                 <div>
-                  <h4 className="text-sm font-semibold text-slate-900 dark:text-white mb-2">
+                  <h4 className="text-sm font-semibold text-slate-900 mb-2">
                     Factual claims
                   </h4>
                   <ul className="space-y-1.5">
                     {revision.claims.map((claim, index) => (
                       <li
                         key={index}
-                        className="flex items-start gap-2 text-sm bg-slate-50 dark:bg-slate-900 rounded-lg px-3 py-2"
+                        className="flex items-start gap-2 text-sm bg-slate-50 rounded-lg px-3 py-2"
                       >
                         {claim.citations.length > 0 ? (
                           <CheckCircle className="w-4 h-4 text-green-500 mt-0.5 flex-shrink-0" />
@@ -443,7 +444,7 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
                           <AlertTriangle className="w-4 h-4 text-red-500 mt-0.5 flex-shrink-0" />
                         )}
                         <div>
-                          <span className="text-slate-700 dark:text-slate-300">{claim.text}</span>
+                          <span className="text-slate-700">{claim.text}</span>
                           <div className="text-xs text-slate-500 mt-0.5">
                             {CLAIM_LABELS[claim.type] || claim.type}
                             {claim.citations.length > 0 && (
@@ -459,8 +460,8 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
 
               {/* Validation warnings */}
               {validationIssues.length > 0 && (
-                <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg p-3">
-                  <ul className="text-sm text-amber-800 dark:text-amber-200 space-y-1">
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                  <ul className="text-sm text-amber-800 space-y-1">
                     {validationIssues.map((issue, index) => (
                       <li key={index}>
                         <span className="font-medium">{issue.platform}:</span> {issue.message}
@@ -478,10 +479,10 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
                   return (
                     <div
                       key={variant.id}
-                      className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-2"
+                      className="border border-slate-200 rounded-xl p-4 space-y-2"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-white capitalize">
+                        <span className="text-sm font-semibold text-slate-900 capitalize">
                           {variant.platform}
                           <span className="ml-2 text-xs font-normal text-slate-500">
                             {variant.content_format} · {variant.variant_key}
@@ -517,10 +518,10 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
                             }))
                           }
                           rows={5}
-                          className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm"
                         />
                       ) : (
-                        <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                        <p className="text-sm text-slate-700 whitespace-pre-wrap">
                           {caption}
                         </p>
                       )}
@@ -558,8 +559,8 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
               {/* Save edits → new revision */}
               {hasEdits && <label className="block text-sm">Revision note (optional)<input value={reviewNote} onChange={event=>setReviewNote(event.target.value)} maxLength={2000} className="mt-1 block w-full rounded-lg border bg-transparent px-3 py-2"/></label>}
               {hasEdits && (
-                <div className="flex flex-wrap gap-3 items-center justify-between bg-violet-50 dark:bg-violet-500/10 border border-violet-200 dark:border-violet-500/30 rounded-lg p-3">
-                  <p className="text-sm text-violet-800 dark:text-violet-200">
+                <div className="flex flex-wrap gap-3 items-center justify-between bg-violet-50 border border-violet-200 rounded-lg p-3">
+                  <p className="text-sm text-violet-800">
                     Saving edits creates a new revision — prior approvals and schedules for the old
                     text are superseded automatically.
                   </p>
@@ -580,15 +581,15 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
 
               {/* Approval */}
               {isPending && !hasEdits && (
-                <div className="border-t border-slate-200 dark:border-slate-700 pt-4 space-y-3">
-                  <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                <div className="border-t border-slate-200 pt-4 space-y-3">
+                  <h4 className="text-sm font-semibold text-slate-900">
                     Approval decision
                   </h4>
                   <input
                     value={reviewNote}
                     onChange={(event) => setReviewNote(event.target.value)}
                     placeholder="Optional for approval; explain what must change when rejecting"
-                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm"
                   />
                   <div className="flex gap-2">
                     <button
@@ -600,8 +601,8 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
                       }
                       className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium ${
                         unsupportedClaims.length > 0 || validationIssues.length > 0
-                          ? 'bg-slate-100 dark:bg-slate-700 text-slate-400 cursor-not-allowed'
-                          : 'bg-green-600 text-white hover:bg-green-700'
+                          ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                          : 'bg-primary text-primary-foreground hover:brightness-95'
                       }`}
                     >
                       {reviewing === 'approved' ? (
@@ -614,7 +615,7 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
                     <button
                       onClick={() => submitReview('denied')}
                       disabled={reviewing !== null || !reviewNote.trim()}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-red-600 border border-red-200 dark:border-red-500/30 hover:bg-red-50 dark:hover:bg-red-500/10"
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-red-600 border border-red-200 hover:bg-red-50"
                     >
                       {reviewing === 'denied' ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -629,8 +630,8 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
 
               {/* Scheduling — only for the approved current revision */}
               {isApproved && (
-                <div className="border-t border-slate-200 dark:border-slate-700 pt-4 space-y-3">
-                  <h4 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <div className="border-t border-slate-200 pt-4 space-y-3">
+                  <h4 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
                     <Calendar className="w-4 h-4" /> Schedule publications
                   </h4>
                   <div className="space-y-3">
@@ -642,7 +643,7 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
                       return (
                         <div
                           key={connection.id}
-                          className="rounded-lg border border-slate-200 dark:border-slate-700 p-3"
+                          className="rounded-lg border border-slate-200 p-3"
                         >
                           <p className="text-sm font-medium capitalize mb-2">
                             {platform} · {connection.account_username || connection.account_name}
@@ -670,10 +671,10 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
                                   disabled={alreadyScheduled}
                                   className={`px-3 py-1.5 rounded-full text-xs border ${
                                     alreadyScheduled
-                                      ? 'bg-slate-100 dark:bg-slate-700 text-slate-400 cursor-not-allowed'
+                                      ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                                       : selected
                                         ? 'bg-violet-600 text-white border-violet-600'
-                                        : 'border-slate-300 dark:border-slate-600'
+                                        : 'border-slate-300'
                                   }`}
                                 >
                                   {variant.content_format} #{variant.sequence_index + 1}
@@ -691,7 +692,7 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
                       aria-label="Publication schedule time" type="datetime-local"
                       value={scheduleAt}
                       onChange={(event) => setScheduleAt(event.target.value)}
-                      className="px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm"
+                      className="px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm"
                     />
                     <button
                       onClick={submitSchedule}
@@ -711,7 +712,7 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
                       value={experimentKey}
                       onChange={(event) => setExperimentKey(event.target.value)}
                       placeholder="Optional experiment key"
-                      className="px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-sm"
+                      className="px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm"
                     />
                     <select
                       value={experimentGroup}
@@ -719,7 +720,7 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
                         setExperimentGroup(event.target.value as 'control' | 'treatment')
                       }
                       disabled={!experimentKey.trim()}
-                      className="px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-sm disabled:opacity-50"
+                      className="px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm disabled:opacity-50"
                     >
                       <option value="treatment">Treatment</option>
                       <option value="control">Control</option>
@@ -734,19 +735,19 @@ export function ReviewStudio({ propertyId, packageId, onClose, onChanged }: Revi
 
               {/* Existing publications for this package */}
               {detail.publications.length > 0 && (
-                <div className="border-t border-slate-200 dark:border-slate-700 pt-4">
-                  <h4 className="text-sm font-semibold text-slate-900 dark:text-white mb-2">
+                <div className="border-t border-slate-200 pt-4">
+                  <h4 className="text-sm font-semibold text-slate-900 mb-2">
                     Publications
                   </h4>
                   <ul className="space-y-1.5 text-sm">
                     {detail.publications.map((publication) => (
                       <li
                         key={publication.id}
-                        className="flex items-center justify-between bg-slate-50 dark:bg-slate-900 rounded-lg px-3 py-2"
+                        className="flex items-center justify-between bg-slate-50 rounded-lg px-3 py-2"
                       >
-                        <span className="capitalize text-slate-700 dark:text-slate-300">
+                        <span className="capitalize text-slate-700">
                           {publication.platform} ·{' '}
-                          {new Date(publication.scheduled_for).toLocaleString()}
+                          {formatWhen(publication.scheduled_for)}
                         </span>
                         <div className="flex items-center gap-2">
                           {['failed','reconciling','publishing'].includes(publication.status)&&<details className="max-w-md"><summary className="cursor-pointer text-xs text-amber-700">Review saved evidence</summary><PublicationRecovery publicationId={publication.id} onSaved={()=>void load()}/></details>}

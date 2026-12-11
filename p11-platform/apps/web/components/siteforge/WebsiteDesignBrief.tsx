@@ -25,7 +25,7 @@ export function WebsiteDesignBrief({ propertyId, propertyName }: { propertyId: s
       <Link className="mt-3 inline-block text-sm underline" href={`/dashboard/siteforge/${result.selected.websiteId}`}>Open website design review</Link>
     </div>
     <details className="rounded-xl border p-5"><summary className="cursor-pointer font-medium">Earlier property design brief and history</summary>
-      <p className="my-3 text-sm">Retained for reference. This brief does not override the active website direction.</p>
+      <p className="my-3 text-sm">Kept for reference. This brief does not override the active website direction.</p>
       <ReviewedRecordsWorkspace propertyId={propertyId} propertyName={propertyName} mode="creative" readOnly />
     </details>
   </section>;

@@ -252,7 +252,7 @@ export function ClientConversations() {
                 <div>
                   <h2>Website conversations</h2>
                   <p>
-                    Newest conversations first · times shown in your local time
+                    Newest first
                   </p>
                 </div>
               </div>
@@ -448,7 +448,7 @@ export function ClientConversations() {
                                   {m.content}
                                 </p>
                               </div>
-                              <p className="mt-2 px-1 text-[11px] text-slate-500">
+                              <p className="mt-2 px-1 text-xs text-slate-500">
                                 {timestamp(m.createdAt)}
                               </p>
                             </li>

@@ -146,7 +146,7 @@ test("reporting keeps Basecamp tasks separate and publishes only reviewed client
   await login(page, staffEmail, "/dashboard/delivery");
   await expect(
     page.getByRole("heading", {
-      name: "Client reporting & outcomes.",
+      name: "Client reports",
     }),
   ).toBeVisible();
   await expect(

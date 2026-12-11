@@ -19,7 +19,7 @@ test('reads actual local operations with authorization and no shared cache',asyn
  expect((await page.request.get('/api/operations/reliability?propertyId=99999999-9999-4999-8999-999999999999')).status()).toBe(403)
  await page.goto('/dashboard/lumaleasing')
  const panel=page.getByRole('region',{name:'Operational status'})
- await expect(panel.getByText('No recent items need attention.',{exact:false})).toBeVisible()
+ await expect(panel.getByText('Nothing needs your attention',{exact:false})).toBeVisible()
  await expect(page.getByText('+12%',{exact:true})).toHaveCount(0)
 })
 test('shows partial measurements and paused delivery at mobile width',async({page},info)=>{
@@ -33,7 +33,7 @@ test('shows partial measurements and paused delivery at mobile width',async({pag
  expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await page.screenshot({path:info.outputPath('phase-four-operations-mobile.png')})
  await page.goto('/dashboard/lumaleasing')
- await expect(panel.getByText('External confirmations and follow-ups are paused.',{exact:false})).toBeVisible()
+ await expect(panel.getByText('Tour confirmations and follow-up messages are turned off for this community',{exact:false})).toBeVisible()
  await expect(page.getByRole('button',{name:'Configuration',exact:true})).toBeVisible()
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
  await expect(page.getByText('Loading conversation records…')).toHaveCount(0)
@@ -44,9 +44,9 @@ test('recovers from an unavailable status without displaying a false healthy res
  await page.route('**/api/operations/reliability?*',route=>unavailable?route.fulfill({status:503,json:{error:'offline'}}):route.fulfill({json:status()}))
  await page.goto('/dashboard/lumaleasing')
  const panel=page.getByRole('region',{name:'Operational status'})
- await expect(panel.getByRole('alert')).toBeVisible();await expect(panel.getByText('No recent items need attention.',{exact:false})).toHaveCount(0)
+ await expect(panel.getByRole('alert')).toBeVisible();await expect(panel.getByText('Nothing needs your attention',{exact:false})).toHaveCount(0)
  unavailable=false;await panel.getByRole('button',{name:'Refresh status'}).click()
- await expect(panel.getByText('No recent items need attention.',{exact:false})).toBeVisible()
+ await expect(panel.getByText('Nothing needs your attention',{exact:false})).toBeVisible()
 })
 test('does not expose stale operation results after a property switch',async({page})=>{
  await page.route('**/api/properties',route=>route.fulfill({json:{properties:[{id:propertyA,name:'First community'},{id:propertyB,name:'Second community'}]}}))
@@ -60,7 +60,7 @@ test('does not expose stale operation results after a property switch',async({pa
  await page.goto('/dashboard/lumaleasing')
  await page.locator('header select').selectOption(propertyB)
  const panel=page.getByRole('region',{name:'Operational status'})
- await expect(panel.getByText('No recent items need attention.',{exact:false})).toBeVisible()
+ await expect(panel.getByText('Nothing needs your attention',{exact:false})).toBeVisible()
  await settled
  await expect(panel.getByText('FIRST-PR',{exact:false})).toHaveCount(0)
 })

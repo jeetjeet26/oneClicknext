@@ -87,12 +87,12 @@ type SortKey = 'text' | 'type' | 'presence' | 'llmRank' | 'score' | 'delta';
 type SortDir = 'asc' | 'desc';
 type GroupBy = 'none' | 'type' | 'presence';
 const TYPE_COLORS: Record<string, string> = {
-    branded: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
-    category: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
-    comparison: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300',
-    local: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
-    faq: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
-    voice_search: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300',
+    branded: 'bg-purple-100 text-purple-700',
+    category: 'bg-blue-100 text-blue-700',
+    comparison: 'bg-orange-100 text-orange-700',
+    local: 'bg-green-100 text-green-700',
+    faq: 'bg-gray-100 text-gray-700',
+    voice_search: 'bg-indigo-100 text-indigo-700',
 };
 const formatTypeLabel = (type: string): string => {
     return type === 'voice_search' ? 'Voice Search' : type.charAt(0).toUpperCase() + type.slice(1);
@@ -200,7 +200,7 @@ export function QueryTable({ queries, onDelete, onEdit, onToggleActive, onBulkDe
     // Grouping
     const groupedQueries = useMemo(() => {
         if (groupBy === 'none') {
-            return [{ key: 'all', label: 'All Queries', items: sortedQueries }];
+            return [{ key: 'all', label: 'All queries', items: sortedQueries }];
         }
         const groups = new Map<string, QueryRow[]>();
         sortedQueries.forEach((q) => {
@@ -283,10 +283,10 @@ export function QueryTable({ queries, onDelete, onEdit, onToggleActive, onBulkDe
       {/* Toolbar */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)} className="rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1.5 text-xs">
+          <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)} className="rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs">
             <option value="none">No grouping</option>
-            <option value="type">Group by Type</option>
-            <option value="presence">Group by Presence</option>
+            <option value="type">Group by type</option>
+            <option value="presence">Group by presence</option>
           </select>
 
           {selectedIds.size > 0 && (<button onClick={handleBulkDelete} className="flex items-center gap-1 rounded-md bg-red-100 px-2 py-1.5 text-xs font-medium text-red-700 hover:bg-red-200">
@@ -295,63 +295,63 @@ export function QueryTable({ queries, onDelete, onEdit, onToggleActive, onBulkDe
             </button>)}
         </div>
 
-        <button onClick={onExport} disabled={!onExport} className="flex items-center gap-1 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-700">
+        <button onClick={onExport} disabled={!onExport} className="flex items-center gap-1 rounded-md border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium hover:bg-gray-50">
           <Download className="w-3 h-3"/>
           Export active questions
         </button>
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+      <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
         <table className="w-full text-sm">
-          <thead className="bg-gray-50 dark:bg-gray-800 text-left">
+          <thead className="bg-gray-50 text-left">
             <tr>
               <th className="w-10 px-3 py-3">
                 <input type="checkbox" checked={selectedIds.size === queries.length && queries.length > 0} onChange={toggleSelectAll} className="rounded border-gray-300"/>
               </th>
               <th className="px-3 py-3">
-                <button onClick={() => toggleSort('text')} className="flex items-center gap-1 text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase">
+                <button onClick={() => toggleSort('text')} className="flex items-center gap-1 text-xs font-semibold text-gray-600 uppercase">
                   Query <SortIcon columnKey="text"/>
                 </button>
               </th>
               <th className="px-3 py-3">
-                <button onClick={() => toggleSort('type')} className="flex items-center gap-1 text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase">
+                <button onClick={() => toggleSort('type')} className="flex items-center gap-1 text-xs font-semibold text-gray-600 uppercase">
                   Type <SortIcon columnKey="type"/>
                 </button>
               </th>
               <th className="px-3 py-3 text-right">
-                <button onClick={() => toggleSort('presence')} className="flex items-center gap-1 text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase ml-auto">
+                <button onClick={() => toggleSort('presence')} className="flex items-center gap-1 text-xs font-semibold text-gray-600 uppercase ml-auto">
                   Presence <SortIcon columnKey="presence"/>
                 </button>
               </th>
               <th className="px-3 py-3 text-center">
-                <span className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase">
+                <span className="text-xs font-semibold text-gray-600 uppercase">
                   AI Overview
                 </span>
               </th>
               <th className="px-3 py-3 text-right">
-                <button onClick={() => toggleSort('llmRank')} className="flex items-center gap-1 text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase ml-auto">
+                <button onClick={() => toggleSort('llmRank')} className="flex items-center gap-1 text-xs font-semibold text-gray-600 uppercase ml-auto">
                   LLM Rank <SortIcon columnKey="llmRank"/>
                 </button>
               </th>
               <th className="px-3 py-3 text-right">
-                <button onClick={() => toggleSort('score')} className="flex items-center gap-1 text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase ml-auto">
+                <button onClick={() => toggleSort('score')} className="flex items-center gap-1 text-xs font-semibold text-gray-600 uppercase ml-auto">
                   Score <SortIcon columnKey="score"/>
                 </button>
               </th>
               <th className="px-3 py-3 text-right">
-                <button onClick={() => toggleSort('delta')} className="flex items-center gap-1 text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase ml-auto">
+                <button onClick={() => toggleSort('delta')} className="flex items-center gap-1 text-xs font-semibold text-gray-600 uppercase ml-auto">
                   Δ <SortIcon columnKey="delta"/>
                 </button>
               </th>
               <th className="w-12 px-3 py-3"></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+          <tbody className="divide-y divide-gray-100">
             {groupedQueries.map((group) => (<React.Fragment key={group.key}>
-                {groupBy !== 'none' && (<tr className="bg-gray-50/50 dark:bg-gray-800/50">
+                {groupBy !== 'none' && (<tr className="bg-gray-50/50">
                     <td colSpan={9} className="px-3 py-2">
-                      <button onClick={() => toggleGroup(group.key)} className="flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
+                      <button onClick={() => toggleGroup(group.key)} className="flex items-center gap-2 text-sm font-semibold text-gray-900">
                         {expandedGroups.has(group.key)
                     ? <ChevronDown className="w-4 h-4"/>
                     : <ChevronRight className="w-4 h-4"/>}
@@ -360,7 +360,7 @@ export function QueryTable({ queries, onDelete, onEdit, onToggleActive, onBulkDe
                     </td>
                   </tr>)}
                 {(groupBy === 'none' || expandedGroups.has(group.key)) && group.items.map((query) => (<React.Fragment key={query.id}>
-                    <tr id={`query-row-${query.id}`} className={`hover:bg-gray-50 dark:hover:bg-gray-800/50 ${!query.isActive ? 'opacity-50' : ''} cursor-pointer`} onClick={() => toggleRowExpansion(query.id)}>
+                    <tr id={`query-row-${query.id}`} className={`hover:bg-gray-50 ${!query.isActive ? 'opacity-50' : ''} cursor-pointer`} onClick={() => toggleRowExpansion(query.id)}>
                       <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
                         <input type="checkbox" checked={selectedIds.has(query.id)} onChange={() => toggleSelect(query.id)} className="rounded border-gray-300"/>
                       </td>
@@ -370,10 +370,10 @@ export function QueryTable({ queries, onDelete, onEdit, onToggleActive, onBulkDe
                             <ChevronRight className="w-4 h-4 text-gray-400"/>
                           </span>
                           <div className="max-w-md">
-                            <p className="font-medium text-gray-900 dark:text-white truncate">
+                            <p className="font-medium text-gray-900 truncate">
                               {query.text}
                             </p>
-                            {query.geo && (<p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{query.geo}</p>)}
+                            {query.geo && (<p className="text-xs text-gray-500 mt-0.5">{query.geo}</p>)}
                           </div>
                         </div>
                       </td>
@@ -384,8 +384,8 @@ export function QueryTable({ queries, onDelete, onEdit, onToggleActive, onBulkDe
                       </td>
                       <td className="px-3 py-3 text-right">
                         <div className="flex flex-col items-end">
-                          <span className={`inline-flex items-center gap-1 ${query.presence ? 'text-green-600 dark:text-green-400' : 'text-gray-400 dark:text-gray-500'}`}>
-                            <span className={`h-2 w-2 rounded-full ${query.presence ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-600'}`}/>
+                          <span className={`inline-flex items-center gap-1 ${query.presence ? 'text-green-600' : 'text-gray-400'}`}>
+                            <span className={`h-2 w-2 rounded-full ${query.presence ? 'bg-green-500' : 'bg-gray-300'}`}/>
                             {query.presence === undefined ? 'Not measured' : query.presence ? 'Yes' : 'No'}
                           </span>
                           {query.presenceRate !== undefined && query.presenceRate < 1 && (<span className="text-xs text-gray-500">
@@ -395,19 +395,19 @@ export function QueryTable({ queries, onDelete, onEdit, onToggleActive, onBulkDe
                       </td>
                       <td className="px-3 py-3 text-center">
                         {query.aiOverviewVisible !== undefined ? (<span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs ${query.aiOverviewVisible
-                        ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
-                        : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'}`} title={query.aiOverviewSource || undefined}>
+                        ? 'bg-blue-100 text-blue-700'
+                        : 'bg-gray-100 text-gray-500'}`} title={query.aiOverviewSource || undefined}>
                             {query.aiOverviewVisible ? <Eye className="w-3 h-3"/> : <EyeOff className="w-3 h-3"/>}
                             {query.aiOverviewVisible ? 'Visible' : 'Hidden'}
                           </span>) : (<span className="text-gray-400 text-xs">—</span>)}
                       </td>
                       <td className="px-3 py-3 text-right">
-                        <span className={`font-medium ${query.llmRank && query.llmRank <= 3 ? 'text-green-600' : 'text-gray-900 dark:text-white'}`}>
+                        <span className={`font-medium ${query.llmRank && query.llmRank <= 3 ? 'text-green-600' : 'text-gray-900'}`}>
                           {query.llmRank ?? '—'}
                         </span>
                       </td>
                       <td className="px-3 py-3 text-right">
-                        {query.score !== undefined && query.breakdown ? (<ScoreBreakdown score={query.score} breakdown={query.breakdown} compact/>) : (<span className="text-gray-400 dark:text-gray-500">—</span>)}
+                        {query.score !== undefined && query.breakdown ? (<ScoreBreakdown score={query.score} breakdown={query.breakdown} compact/>) : (<span className="text-gray-400">—</span>)}
                       </td>
                       <td className="px-3 py-3 text-right">
                         <div className="flex items-center justify-end gap-2">
@@ -421,19 +421,19 @@ export function QueryTable({ queries, onDelete, onEdit, onToggleActive, onBulkDe
                       </td>
                       <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
                         <div className="relative">
-                          <button onClick={() => setShowActions(showActions === query.id ? null : query.id)} className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700">
-                            <MoreHorizontal className="w-4 h-4 text-gray-500 dark:text-gray-400"/>
+                          <button onClick={() => setShowActions(showActions === query.id ? null : query.id)} className="p-1 rounded hover:bg-gray-100">
+                            <MoreHorizontal className="w-4 h-4 text-gray-500"/>
                           </button>
-                          {showActions === query.id && (<div className="absolute right-0 z-10 mt-1 w-36 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-lg">
-                              {onEdit && (<button onClick={() => { onEdit(query); setShowActions(null); }} className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-700">
+                          {showActions === query.id && (<div className="absolute right-0 z-10 mt-1 w-36 rounded-md border border-gray-200 bg-white shadow-lg">
+                              {onEdit && (<button onClick={() => { onEdit(query); setShowActions(null); }} className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-gray-50">
                                   <Edit2 className="w-3.5 h-3.5"/> Edit
                                 </button>)}
-                              {onToggleActive && (<button onClick={() => { onToggleActive(query.id, !query.isActive); setShowActions(null); }} className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-700">
+                              {onToggleActive && (<button onClick={() => { onToggleActive(query.id, !query.isActive); setShowActions(null); }} className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-gray-50">
                                   {query.isActive
                             ? <><ToggleLeft className="w-3.5 h-3.5"/> Deactivate</>
                             : <><ToggleRight className="w-3.5 h-3.5"/> Activate</>}
                                 </button>)}
-                              {onDelete && (<button onClick={() => { onDelete(query.id); setShowActions(null); }} className="flex w-full items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20">
+                              {onDelete && (<button onClick={() => { onDelete(query.id); setShowActions(null); }} className="flex w-full items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50">
                                   <Trash2 className="w-3.5 h-3.5"/> Delete
                                 </button>)}
                             </div>)}
@@ -442,7 +442,7 @@ export function QueryTable({ queries, onDelete, onEdit, onToggleActive, onBulkDe
                     </tr>
                     {/* Expanded execution details */}
                     {expandedRows.has(query.id) && (<tr>
-                        <td colSpan={9} className="bg-gray-50 dark:bg-gray-800/30 px-6 py-4">
+                        <td colSpan={9} className="bg-gray-50 px-6 py-4">
                           <ExecutionDetails queryId={query.id} data={executionData.get(query.id)} onRefresh={() => fetchExecutions(query.id)} onPage={(offset, hash) => fetchExecutions(query.id, offset, hash)}/>
                         </td>
                       </tr>)}
@@ -451,7 +451,7 @@ export function QueryTable({ queries, onDelete, onEdit, onToggleActive, onBulkDe
           </tbody>
         </table>
 
-        {queries.length === 0 && (<div className="p-8 text-center text-gray-500 dark:text-gray-400">
+        {queries.length === 0 && (<div className="p-8 text-center text-gray-500">
             No queries found. Generate a query panel to get started.
           </div>)}
       </div>
@@ -491,13 +491,13 @@ function ExecutionDetails({ data, onRefresh, onPage }: {
     }
     const { executions, aggregates } = data;
     return (<div className="space-y-4 max-w-[calc(100vw-5rem)] md:max-w-none">
-      <p className="text-sm text-gray-600 dark:text-gray-300">Showing {(data.offset || 0)+1}–{(data.offset || 0)+executions.length} of {data.total ?? executions.length} retained answers. Statistics describe this page; historical questions can differ. Archived and synthetic answers are labelled.</p>
-      <div className="flex flex-wrap gap-4 text-sm"><button className="disabled:text-gray-400 disabled:cursor-not-allowed" disabled={!data.offset} onClick={() => onPage(Math.max(0,(data.offset || 0)-25), data.hash)}>Previous answers</button><button className="disabled:text-gray-400 disabled:cursor-not-allowed" disabled={data.nextOffset == null} onClick={() => onPage(data.nextOffset!, data.hash)}>Next answers</button><button onClick={onRefresh}>Reload history</button></div>
+      <p className="text-sm text-gray-600">Showing {(data.offset || 0)+1}–{(data.offset || 0)+executions.length} of {data.total ?? executions.length} retained answers. Statistics describe this page; historical questions can differ. Archived and synthetic answers are labelled.</p>
+      <div className="flex flex-wrap gap-4 text-sm"><button className="disabled:text-gray-400 disabled:cursor-not-allowed" disabled={!data.offset} onClick={() => onPage(Math.max(0,(data.offset || 0)-25), data.hash)} aria-label="Previous answers">Previous</button><button className="disabled:text-gray-400 disabled:cursor-not-allowed" disabled={data.nextOffset == null} onClick={() => onPage(data.nextOffset!, data.hash)} aria-label="Next answers">Next</button><button onClick={onRefresh} aria-label="Reload history">Refresh</button></div>
       {/* Aggregates summary */}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <div className="flex items-center gap-2">
           <span className="text-gray-500">Answers on this page:</span>
-          <span className="font-semibold text-gray-900 dark:text-white">{aggregates.totalExecutions}</span>
+          <span className="font-semibold text-gray-900">{aggregates.totalExecutions}</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-gray-500">Presence Rate:</span>
@@ -507,44 +507,44 @@ function ExecutionDetails({ data, onRefresh, onPage }: {
         </div>
         {aggregates.medianLlmRank !== null && (<div className="flex items-center gap-2">
             <span className="text-gray-500">Median Rank:</span>
-            <span className="font-semibold text-gray-900 dark:text-white">{aggregates.medianLlmRank}</span>
+            <span className="font-semibold text-gray-900">{aggregates.medianLlmRank}</span>
           </div>)}
         {aggregates.medianSov !== null && (<div className="flex items-center gap-2">
             <span className="text-gray-500">Median SOV:</span>
-            <span className="font-semibold text-gray-900 dark:text-white">{Math.round(aggregates.medianSov * 100)}%</span>
+            <span className="font-semibold text-gray-900">{Math.round(aggregates.medianSov * 100)}%</span>
           </div>)}
         <div className="flex items-center gap-2">
           <span className="text-gray-500">Surfaces:</span>
-          <span className="text-gray-700 dark:text-gray-300">
+          <span className="text-gray-700">
             {Object.entries(aggregates.surfaces).map(([surface, count]) => `${surface}: ${count}`).join(', ')}
           </span>
         </div>
       </div>
 
       {/* Execution table */}
-      <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-x-auto">
+      <div className="border border-gray-200 rounded-lg overflow-x-auto">
         <table className="w-full text-xs">
-          <thead className="bg-gray-100 dark:bg-gray-700">
+          <thead className="bg-gray-100">
             <tr>
-              <th className="px-3 py-2 text-left font-medium text-gray-600 dark:text-gray-300">#</th>
-              <th className="px-3 py-2 text-left font-medium text-gray-600 dark:text-gray-300">Original question / Surface</th>
-              <th className="px-3 py-2 text-center font-medium text-gray-600 dark:text-gray-300">Presence</th>
-              <th className="px-3 py-2 text-right font-medium text-gray-600 dark:text-gray-300">LLM Rank</th>
-              <th className="px-3 py-2 text-right font-medium text-gray-600 dark:text-gray-300">Link Rank</th>
-              <th className="px-3 py-2 text-right font-medium text-gray-600 dark:text-gray-300">SOV</th>
-              <th className="px-3 py-2 text-left font-medium text-gray-600 dark:text-gray-300">Flags</th>
-              <th className="px-3 py-2 text-left font-medium text-gray-600 dark:text-gray-300">Time</th>
+              <th className="px-3 py-2 text-left font-medium text-gray-600">#</th>
+              <th className="px-3 py-2 text-left font-medium text-gray-600">Original question / Surface</th>
+              <th className="px-3 py-2 text-center font-medium text-gray-600">Presence</th>
+              <th className="px-3 py-2 text-right font-medium text-gray-600">LLM Rank</th>
+              <th className="px-3 py-2 text-right font-medium text-gray-600">Link rank</th>
+              <th className="px-3 py-2 text-right font-medium text-gray-600">SOV</th>
+              <th className="px-3 py-2 text-left font-medium text-gray-600">Flags</th>
+              <th className="px-3 py-2 text-left font-medium text-gray-600">Time</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-            {executions.map((exec, idx) => (<tr key={exec.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
+          <tbody className="divide-y divide-gray-100">
+            {executions.map((exec, idx) => (<tr key={exec.id} className="hover:bg-gray-50">
                 <td className="px-3 py-2 text-gray-500">#{(data.offset || 0)+idx + 1}</td>
                 <td className="px-3 py-2">
-                  <p className="min-w-48 mb-1">{exec.originalQuestion || 'Original question context not retained'}</p>
+                  <p className="min-w-48 mb-1">{exec.originalQuestion || 'Original question context not kept'}</p>
                   <p className="mb-1 text-gray-500">{exec.queryType || 'Unknown type'} · {exec.runStatus}{exec.archived ? ' · Archived' : ''}{exec.synthetic ? ' · Synthetic' : ''}</p>
                   <span className={`inline-flex px-1.5 py-0.5 rounded text-xs font-medium ${exec.surface === 'openai' || exec.surface === 'chatgpt'
-                ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
-                : 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300'}`}>
+                ? 'bg-green-100 text-green-700'
+                : 'bg-purple-100 text-purple-700'}`}>
                     {getSurfaceLabel(exec.surface)}
                   </span>
                 </td>
@@ -564,7 +564,7 @@ function ExecutionDetails({ data, onRefresh, onPage }: {
                   {exec.sov !== null ? `${Math.round(exec.sov * 100)}%` : '—'}
                 </td>
                 <td className="px-3 py-2">
-                  {exec.flags.length > 0 ? (<span className="text-orange-600 dark:text-orange-400">
+                  {exec.flags.length > 0 ? (<span className="text-orange-600">
                       {exec.flags.join(', ')}
                     </span>) : (<span className="text-gray-400">—</span>)}
                 </td>
@@ -584,11 +584,11 @@ function ExecutionDetails({ data, onRefresh, onPage }: {
 
       {/* Top entities from latest execution */}
       {executions[0]?.orderedEntities && executions[0].orderedEntities.length > 0 && (<div className="mt-3">
-          <p className="text-xs font-medium text-gray-600 dark:text-gray-400 mb-2">Top Entities (Latest Execution):</p>
+          <p className="text-xs font-medium text-gray-600 mb-2">Top Entities (Latest Execution):</p>
           <div className="flex flex-wrap gap-2">
-            {executions[0].orderedEntities.slice(0, 5).map((entity, idx) => (<span key={idx} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-gray-100 dark:bg-gray-700 text-xs" title={entity.rationale || undefined}>
-                <span className="font-medium text-gray-900 dark:text-white">#{entity.position}</span>
-                <span className="text-gray-600 dark:text-gray-300">{entity.name}</span>
+            {executions[0].orderedEntities.slice(0, 5).map((entity, idx) => (<span key={idx} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-gray-100 text-xs" title={entity.rationale || undefined}>
+                <span className="font-medium text-gray-900">#{entity.position}</span>
+                <span className="text-gray-600">{entity.name}</span>
                 {entity.domain && (<a href={`https://${entity.domain}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="text-blue-500 hover:text-blue-600">
                     <ExternalLink className="w-3 h-3"/>
                   </a>)}

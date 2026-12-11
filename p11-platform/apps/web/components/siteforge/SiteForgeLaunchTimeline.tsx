@@ -1,4 +1,5 @@
 'use client'
+import { formatWhen, humanize } from '@/utils/format/display'
 
 import { useEffect, useMemo, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -72,7 +73,7 @@ export function buildLaunchTimelineItems(
   )
   const items: SiteForgeLaunchTimelineItem[] = STATES.map((state, index) => ({
     key: state,
-    label: state.replaceAll('_', ' '),
+    label: humanize(state),
     status:
       status.release.state === 'failed' || status.release.state === 'rolled_back'
         ? ('recovery' as const)
@@ -85,7 +86,7 @@ export function buildLaunchTimelineItems(
       state === 'launch_approved' && status.promotionTokenAvailable
         ? 'One-use promotion authority is available.'
         : eventDates.has(state)
-          ? `Recorded ${new Date(eventDates.get(state)!).toLocaleString()}.`
+          ? `Recorded ${formatWhen(eventDates.get(state)!)}.`
           : state === 'live'
             ? 'Requires public production browser certification.'
             : 'Waiting for the prior gate.',
@@ -104,7 +105,7 @@ export function buildLaunchTimelineItems(
             ? 'active'
             : 'pending',
       detail: latestDns.restored_at
-        ? `DNS restored ${new Date(latestDns.restored_at).toLocaleString()}.`
+        ? `DNS restored ${formatWhen(latestDns.restored_at)}.`
         : propagation.propagated === true
           ? `${latestDns.provider} propagated ${latestDns.domain}.`
           : `Rollback snapshot saved for ${latestDns.domain}; propagation is ${
@@ -118,7 +119,7 @@ export function buildLaunchTimelineItems(
       key: `restore:${restore.id}`,
       label: 'Supervised recovery',
       status: restore.status === 'succeeded' ? 'complete' : 'recovery',
-      detail: `Restore ${restore.status.replaceAll('_', ' ')}.`,
+      detail: `Restore ${humanize(restore.status)}.`,
     })
   }
   return items
@@ -200,7 +201,7 @@ export function SiteForgeLaunchTimeline({
         {status ? (
           <Badge variant={status.release.state === 'live' ? 'success' : 'outline'}>
             Release {status.release.release_version} ·{' '}
-            {status.release.state.replaceAll('_', ' ')}
+            {humanize(status.release.state)}
           </Badge>
         ) : null}
       </div>

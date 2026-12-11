@@ -195,7 +195,7 @@ export function SiteForgeCreativeDirections({
                     <ul className="list-disc space-y-1 pl-5 text-xs text-gray-500">
                       {direction.direction.tradeoffs.map(tradeoff => <li key={tradeoff}>{tradeoff}</li>)}
                     </ul>
-                    <p className="font-mono text-[11px] text-gray-400">
+                    <p className="font-mono text-xs text-gray-400">
                       {direction.contentHash.slice(0, 16)}…
                     </p>
                     <Button className="w-full" variant={isSelected ? 'outline' : 'default'} disabled={busy || current.status === 'approved'} onClick={() => void select(direction.id!)}>

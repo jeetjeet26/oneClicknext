@@ -1,4 +1,5 @@
 'use client'
+import { humanize } from '@/utils/format/display'
 
 import { AMENITY_OPTIONS, INTEGRATION_CONFIG, type CommunityData, type ContactData, type IntegrationData, type IntegrationPlatform } from '@/app/onboarding/types'
 import { communityModel } from '@/utils/community-model'
@@ -7,7 +8,7 @@ import { PROPERTY_TYPE_OPTIONS } from '@/utils/property-types'
 import { TextField, IntakeFields, setupButton, setupInput } from './IntakeFields'
 
 export function CommunityFields({ value, onChange }: { value: CommunityData; onChange: (value: Partial<CommunityData>) => void }) {
-  return <div className="space-y-6"><TextField label="Community Name" value={value.name} onChange={name => onChange({ name })} required />
+  return <div className="space-y-6"><TextField label="Community name" value={value.name} onChange={name => onChange({ name })} required />
     <IntakeFields section="identity" value={value.intake} onChange={intake => onChange({ intake })} />
     <details><summary className="cursor-pointer font-medium">Address, website and property details</summary><div className="mt-4 grid gap-4 sm:grid-cols-2">
       {(['street', 'city', 'state', 'zip'] as const).map(key => <TextField key={key} label={{ street: 'Street address', city: 'City', state: 'State / region', zip: 'Postal code' }[key]} value={value.address[key]} onChange={v => onChange({ address: { ...value.address, [key]: v } })} />)}
@@ -27,8 +28,8 @@ export function ContactFields({ contacts, onChange }: { contacts: ContactData[];
       <TextField label={`${c.type} contact name`} placeholder="Jane Smith" value={c.name} onChange={name => update(c.id, { name })} required />
       <TextField label={`${c.type} contact email`} placeholder="jane@property.com" type="email" value={c.email} onChange={email => update(c.id, { email })} required />
       <TextField label={`${c.type} contact phone`} placeholder="(208) 555-0123" type="tel" value={c.phone} onChange={phone => update(c.id, { phone })} />
-      <TextField label={`${c.type} contact role`} placeholder="Property Manager" value={c.role} onChange={role => update(c.id, { role })} />
-    </div>{c.type === 'billing' && <><label className="block text-sm">Billing method<select className={setupInput} value={c.billingMethod || ''} onChange={e => update(c.id, { billingMethod: (e.target.value || undefined) as ContactData['billingMethod'] })}><option value="">Decide later</option>{['ops_merchant', 'nexus', 'ach', 'check', 'credit_card', 'other'].map(v => <option key={v} value={v}>{v.replaceAll('_', ' ')}</option>)}</select></label><div className="grid gap-3 sm:grid-cols-2">{(['street', 'city', 'state', 'zip'] as const).map(key => <TextField key={key} label={`Billing ${key}`} value={c.billingAddress?.[key] || ''} onChange={v => update(c.id, { billingAddress: { street: '', city: '', state: '', zip: '', ...c.billingAddress, [key]: v } })} />)}</div><label className="flex items-center gap-2"><input type="checkbox" checked={!!c.needsW9} onChange={e => update(c.id, { needsW9: e.target.checked })} />W-9 requested</label></>}
+      <TextField label={`${c.type} contact role`} placeholder="Property manager" value={c.role} onChange={role => update(c.id, { role })} />
+    </div>{c.type === 'billing' && <><label className="block text-sm">Billing method<select className={setupInput} value={c.billingMethod || ''} onChange={e => update(c.id, { billingMethod: (e.target.value || undefined) as ContactData['billingMethod'] })}><option value="">Decide later</option>{['ops_merchant', 'nexus', 'ach', 'check', 'credit_card', 'other'].map(v => <option key={v} value={v}>{humanize(v)}</option>)}</select></label><div className="grid gap-3 sm:grid-cols-2">{(['street', 'city', 'state', 'zip'] as const).map(key => <TextField key={key} label={`Billing ${key}`} value={c.billingAddress?.[key] || ''} onChange={v => update(c.id, { billingAddress: { street: '', city: '', state: '', zip: '', ...c.billingAddress, [key]: v } })} />)}</div><label className="flex items-center gap-2"><input type="checkbox" checked={!!c.needsW9} onChange={e => update(c.id, { needsW9: e.target.checked })} />W-9 requested</label></>}
       <details><summary className="cursor-pointer text-sm">Contact instructions</summary><TextField label={`${c.type} contact instructions`} area value={c.specialInstructions || ''} onChange={specialInstructions => update(c.id, { specialInstructions })} /></details>
       {c.type !== 'primary' && <button type="button" className={setupButton} onClick={() => onChange(contacts.filter(x => x.id !== c.id))}>Remove {c.type} contact</button>}
     </fieldset>)}

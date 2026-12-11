@@ -30,7 +30,7 @@ export function SetupHandoff({ propertyId }: { propertyId: string }) {
   }, [propertyId])
   if (error) return <p role="status" className="text-sm">{error}</p>
   if (!intake) return null
-  return <section aria-label="Saved setup handoff" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+  return <section aria-label="Saved setup handoff" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 text-slate-900">
     <h2 className="text-lg font-semibold">Your setup plan</h2>
     <p>{intake.products.map(key => SETUP_PRODUCTS[key]).join(' · ') || 'Products have not been selected yet.'}</p>
     <p className="text-sm">Owner: {intake.setupOwner || 'Not assigned'} · Launch target: {intake.launchTarget || 'Not set'} · Review coordinator: {intake.reviewer || 'Not assigned'}</p>
@@ -42,9 +42,9 @@ export function SetupHandoff({ propertyId }: { propertyId: string }) {
       <p>{[source.provider, source.externalId, source.owner && `Owner: ${source.owner}`].filter(Boolean).join(' · ')}</p>
       <p>Observed: {source.observedAt || 'Unknown'} · Review by: {source.reviewAfter || 'Not set'} · Intended visibility: {source.visibility}</p>
       {source.notes && <p className="whitespace-pre-wrap">{source.notes}</p>}
-      <Link className="inline-block py-2 text-indigo-700 underline dark:text-indigo-300" href={propertyWorkflow(href, propertyId)}>{label}</Link>
+      <Link className="inline-block py-2 text-indigo-700 underline" href={propertyWorkflow(href, propertyId)}>{label}</Link>
     </li> })}</ul>
-    <nav aria-label="Setup review workflows" className="flex flex-wrap gap-4 text-sm text-indigo-700 underline dark:text-indigo-300">
+    <nav aria-label="Setup review workflows" className="flex flex-wrap gap-4 text-sm text-indigo-700 underline">
       <Link href={`/dashboard/properties/${propertyId}/edit`}>Edit setup and source references</Link>
       <Link href={propertyWorkflow('/dashboard/community?section=facts', propertyId)}>Review fees, policies and property facts</Link>
       <Link href={propertyWorkflow('/dashboard/community?section=files', propertyId)}>Review files and asset rights</Link>

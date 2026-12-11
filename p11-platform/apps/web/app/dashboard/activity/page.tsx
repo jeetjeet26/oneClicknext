@@ -1,4 +1,5 @@
 'use client'
+import { formatWhen } from '@/utils/format/display'
 import {integrationFailureMessage} from '@/utils/services/integration-result-message'
 import {useEffect,useRef,useState} from 'react'
 import {usePropertyContext} from '@/components/layout/PropertyContext'
@@ -47,7 +48,7 @@ function ActivityList({propertyId}:{propertyId:string}) {
  return <><div className="my-6 flex flex-wrap gap-3">
   <label className="text-sm text-slate-600">Product<select aria-label="Product" value={product} onChange={e=>setProduct(e.target.value)} className="ml-2 rounded border bg-white p-2"><option value="">All products</option>{Object.entries(PRODUCT_LABELS).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
   <label className="text-sm text-slate-600">Show<select aria-label="Show" value={evidence} onChange={e=>setEvidence(e.target.value)} className="ml-2 rounded border bg-white p-2"><option value="server_confirmed">Confirmed actions</option><option value="browser_observed">Page observations</option><option value="">All activity</option></select></label>
-  <button className="rounded border bg-white px-3 py-2 text-sm" onClick={()=>setRevision(x=>x+1)}>Refresh history</button>
+  <button className="rounded border bg-white px-3 py-2 text-sm" onClick={()=>setRevision(x=>x+1)} aria-label="Refresh history">Refresh</button>
  </div><HistoryRows key={`${product}/${evidence}/${revision}`} propertyId={propertyId} product={product} evidence={evidence}/></>
 }
 function HistoryRows({propertyId,product,evidence}:{propertyId:string;product:string;evidence:string}) {
@@ -73,7 +74,7 @@ function HistoryRows({propertyId,product,evidence}:{propertyId:string;product:st
   {events?.length===0&&<p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-500">No recorded activity matches these filters.</p>}
   {events?.map(event=><article key={event.id} className="rounded-xl border border-slate-200 bg-white p-4">
    <div className="flex flex-wrap items-start justify-between gap-2"><h2 className="font-medium text-slate-900">{event.phase==='failed'&&event.action==='integration.account.replaced'?'Account replacement stopped':ACTION_LABELS[event.action]||event.action}</h2><span className={`rounded px-2 py-1 text-xs ${event.phase==='failed'?'bg-amber-50 text-amber-900':'bg-slate-100 text-slate-700'}`}>{statusLabel(event)}</span></div>
-   <p className="mt-1 text-xs text-slate-500">{PRODUCT_LABELS[event.product as ProductKey]||event.product} · {event.actor} · {new Date(event.created_at).toLocaleString()}</p>
+   <p className="mt-1 text-xs text-slate-500">{PRODUCT_LABELS[event.product as ProductKey]||event.product} · {event.actor} · {formatWhen(event.created_at)}</p>
    {transitionSummary(event)&&<p className="mt-3 text-sm text-slate-700">{transitionSummary(event)}</p>}
    {event.product==='integrations'&&event.phase==='failed'&&event.result&&typeof event.result==='object'&&!Array.isArray(event.result)&&typeof event.result.state==='string'&&<p className="mt-2 text-sm text-amber-900">{integrationFailureMessage(event.result.state)}</p>}
    <details className="mt-3 text-xs text-slate-500"><summary className="cursor-pointer">Record details</summary><p className="mt-2 break-all">Action: {event.id}</p><p className="mt-1 break-all">Task: {event.episode_id}</p><p className="mt-1">{event.evidence==='server_confirmed'?'Confirmed by the server':'Observed in the browser'}</p></details>

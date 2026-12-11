@@ -388,7 +388,7 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
       setBusy(false);
     }
   }
-  const heading = mode === "facts" ? "Community facts" : mode === "creative" ? "Property design brief" : tab === "campaigns" ? "Campaign performance" : "Property intelligence";
+  const heading = mode === "facts" ? "Community facts" : mode === "creative" ? "Property design brief" : "Performance";
   const frozen =
     !!editing &&
     (editing.status === "measured" ||
@@ -416,7 +416,6 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
         </p>
       </header>
       {mode === "facts" && <p className="text-sm text-gray-600">Facts are reviewed statements about this community. Source approval and fact approval are separate. Use <Link className="underline" href={`/dashboard/properties/${propertyId}/edit`}>property setup</Link> for identity and basic details, and <Link className="underline" href="/dashboard/floor-plans">Floorplans</Link> for current inventory.</p>}
-      {mode === "performance" && <div className="flex flex-wrap gap-4 text-sm"><Link className="underline" href="/dashboard/community?section=facts">View community knowledge</Link><Link className="underline" href="/dashboard/portfolio">Compare selected communities</Link></div>}
       {mode === "performance" && <nav aria-label="Performance sections" className="workspace-tabs">
         {[
           ["insights", "Overview"],
@@ -843,7 +842,7 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
                 </h2>
                 {frozen && (
                   <p className="text-sm text-gray-600">
-                    This reviewed decision is retained and cannot be
+                    This reviewed decision is kept and cannot be
                     overwritten.
                   </p>
                 )}

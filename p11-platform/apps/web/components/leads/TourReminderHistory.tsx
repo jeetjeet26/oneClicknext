@@ -12,7 +12,7 @@ export function TourReminderHistory({leadId}:{leadId:string}) {
   <button type="button" className="text-sm font-medium text-slate-800" aria-expanded={open} onClick={()=>setOpen(!open)}>Tour message delivery {open?'−':'+'}</button>
   {open && <div className="mt-3 space-y-3 text-sm">
    <p className="text-xs text-slate-500">Accepted means the messaging provider accepted the message; it does not confirm that the prospect received it.</p>
-   {error && <p role="alert" className="text-red-700">{error} <button className="underline" onClick={()=>history.reload()}>Retry history</button></p>}
+   {error && <p role="alert" className="text-red-700">{error} <button className="underline" onClick={()=>history.reload()} aria-label="Retry history">History</button></p>}
    {!work&&!error&&<p>Loading tour messages…</p>}
    {work?.length===0&&<p className="text-slate-500">No confirmations or reminders have been queued for this lead.</p>}
    {work?.map(w=><div key={w.id} className="rounded-lg bg-slate-50 p-3">
@@ -50,7 +50,7 @@ function ReminderReview({leadId,channel,onSaved}:{leadId:string;channel:Channel;
   finally {if(!controller.signal.aborted)setBusy(false)}
  }
  return <form onSubmit={save} aria-label={`Review ${channel.channel==='sms'?'text':'email'} reminder`} className="mt-3 space-y-2">
-  <p className="text-xs text-amber-800">Check the provider history first. Record its evidence below. A confirmed unaccepted message can be queued again while timely, up to three attempts.</p>
+  <p className="text-xs text-amber-800">Check the messaging provider’s history first and note what you find below. A message that was not accepted can be queued again, up to three attempts.</p>
   <label className="block text-xs">Provider outcome<select aria-label="Provider outcome" value={resolution} onChange={e=>setResolution(e.target.value as typeof resolution)} className="mt-1 block w-full rounded border p-2" disabled={busy}>
    {channel.attempted&&<option value="accepted">Provider accepted the message</option>}
    <option value="not_sent">Confirmed not accepted by provider</option>

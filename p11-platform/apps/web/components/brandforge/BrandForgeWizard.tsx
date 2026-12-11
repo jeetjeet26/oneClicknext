@@ -1,4 +1,5 @@
 'use client'
+import { formatWhen } from '@/utils/format/display'
 
 import { useState, useEffect, useRef } from 'react'
 import { brandRequest, brandResponse } from '@/utils/brandforge/client-requests'
@@ -80,7 +81,7 @@ export function BrandForgeWizard({
       researchOwner.current=null;setIsLoading(false)
       const saved=runs.find(run=>run.state==='succeeded')
       if(saved){setCompetitiveContext(saved.result);setStep('review-analysis')}
-      else { setStep('settings'); if(runs[0]?.state==='failed')setError('The last research request failed. Its saved status is retained; a provider job may have continued. Check provider jobs before requesting another refresh.') }
+      else { setStep('settings'); if(runs[0]?.state==='failed')setError('The last research request failed. Its saved status is kept; a provider job may have continued. Check provider jobs before requesting another refresh.') }
     }catch(cause){if(!signal?.aborted)setError(cause instanceof Error?cause.message:'Saved research could not be loaded.')}
   }
 
@@ -163,7 +164,7 @@ export function BrandForgeWizard({
           <div className="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-4">
             <h3 className="text-lg font-semibold text-white flex items-center gap-2">
               <MapPin className="w-5 h-5" />
-              Configure Competitive Analysis
+              Configure competitive analysis
             </h3>
             <p className="text-indigo-100 text-sm mt-1">
               Set the search radius to discover competitors near your property
@@ -188,7 +189,7 @@ export function BrandForgeWizard({
             {/* Radius Selector */}
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
-                Requested Discovery Radius
+                Requested discovery radius
               </label>
               <div className="grid grid-cols-4 gap-2">
                 {[1, 3, 5, 10].map((r) => (
@@ -211,7 +212,7 @@ export function BrandForgeWizard({
             {/* Max Competitors */}
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
-                Maximum Competitors to Analyze
+                Maximum competitors to analyze
               </label>
               <select
                 value={maxCompetitors}
@@ -236,10 +237,10 @@ export function BrandForgeWizard({
               className="w-full py-3 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2"
             >
               <Target className="w-5 h-5" />
-              Start Competitive Analysis
+              Start competitive analysis
             </button>
             <button type="button" disabled={isLoading || Boolean(activeResearch)} onClick={() => void runAnalysis('saved')} className="mt-3 w-full rounded-lg border border-indigo-200 px-4 py-3 text-indigo-700">Review saved competitor evidence</button>
-            <button type="button" onClick={() => void loadResearch()} className="mt-2 text-sm text-slate-600 underline">Reload saved research</button>
+            <button type="button" onClick={() => void loadResearch()} className="mt-2 text-sm text-slate-600 underline" aria-label="Reload saved research">Refresh</button>
           </div>
         </div>
       )}
@@ -251,7 +252,7 @@ export function BrandForgeWizard({
             <Loader2 className="w-12 h-12 text-indigo-600 animate-spin mx-auto" />
           </div>
           <h3 className="text-lg font-semibold text-slate-900 mb-2">
-            Analyzing Your Market
+            Analyzing your market
           </h3>
           <p className="text-slate-600">
             Preparing the requested competitor evidence and saving its result...
@@ -259,7 +260,7 @@ export function BrandForgeWizard({
           <p className="text-sm text-slate-500 mt-2">
             A saved request protects against duplicate refreshes. Check its status if the response is interrupted.
           </p>
-          <div className="mt-5 flex justify-center gap-4"><button type="button" className="text-indigo-700 underline" onClick={() => void loadResearch()}>Check saved research</button>{activeResearch && <button type="button" className="text-rose-700 underline" onClick={() => void stopResearch()}>Stop research request</button>}</div>
+          <div className="mt-5 flex justify-center gap-4"><button type="button" className="text-indigo-700 underline" onClick={() => void loadResearch()} aria-label="Check saved research">Check</button>{activeResearch && <button type="button" className="text-rose-700 underline" onClick={() => void stopResearch()}>Stop research request</button>}</div>
           {activeResearch && <p className="mt-3 text-sm text-slate-500">Stopping prevents this report from saving a late result. A provider job already accepted may continue.</p>}
         </div>
       )}
@@ -267,27 +268,27 @@ export function BrandForgeWizard({
       {/* Step 3: Review Analysis - MarketVision Style */}
       {step === 'review-analysis' && competitiveContext && (
         <div className="space-y-6">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Snapshot saved {new Date(competitiveContext.capturedAt).toLocaleString()}. {competitiveContext.evidence.current} current, {competitiveContext.evidence.stale} older and {competitiveContext.evidence.unverified} unverified competitor records at that time. Saved competitors can include earlier searches.</div>
+          <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Snapshot saved {formatWhen(competitiveContext.capturedAt)}. {competitiveContext.evidence.current} current, {competitiveContext.evidence.stale} older and {competitiveContext.evidence.unverified} unverified competitor records at that time. Saved competitors can include earlier searches.</div>
           {competitiveContext.warnings.map(warning => <p key={warning} className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{warning}</p>)}
           <div className="flex flex-wrap gap-4"><button type="button" disabled={isLoading} className="text-sm text-indigo-700 underline" onClick={() => void runAnalysis('saved',true)}>Update snapshot from saved evidence</button><button type="button" disabled={isLoading} className="text-sm text-indigo-700 underline" onClick={() => void runAnalysis('refresh',true)}>Request new competitor research</button></div>
           {/* Market Summary Card */}
           <div className="bg-gradient-to-br from-indigo-600 to-purple-700 rounded-xl p-6 text-white">
             <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
               <TrendingUp className="w-6 h-6" />
-              Competitor Evidence Review
+              Competitor evidence review
             </h3>
             <div className="grid md:grid-cols-3 gap-4">
               <div className="bg-white/10 rounded-lg p-4">
                 <p className="text-3xl font-bold">{competitiveContext.competitorCount || 0}</p>
-                <p className="text-indigo-100 text-sm">Saved Competitors</p>
+                <p className="text-indigo-100 text-sm">Saved competitors</p>
               </div>
               <div className="bg-white/10 rounded-lg p-4">
                 <p className="text-3xl font-bold">{competitiveContext.radiusMiles} mi</p>
-                <p className="text-indigo-100 text-sm">Requested Discovery Radius</p>
+                <p className="text-indigo-100 text-sm">Requested discovery radius</p>
               </div>
               <div className="bg-white/10 rounded-lg p-4">
                 <p className="text-3xl font-bold">{competitiveContext.marketGaps?.length || 0}</p>
-                <p className="text-indigo-100 text-sm">Positioning Hypotheses</p>
+                <p className="text-indigo-100 text-sm">Positioning hypotheses</p>
               </div>
             </div>
           </div>
@@ -318,7 +319,7 @@ export function BrandForgeWizard({
               <div className="flex items-center justify-between mb-6">
                 <h4 className="font-semibold text-slate-900 flex items-center gap-2">
                   <Building2 className="w-5 h-5 text-indigo-600" />
-                  Competitor Brand Analysis
+                  Competitor brand analysis
                   <span className="ml-2 px-2 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-700 rounded-full">
                     {competitiveContext.competitors.length} {competitiveContext.competitors.length === 1 ? 'Competitor' : 'Competitors'}
                   </span>
@@ -359,7 +360,7 @@ export function BrandForgeWizard({
               onClick={() => setStep('conversation')}
               className="py-3 px-6 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition-colors flex items-center gap-2"
             >
-              Continue to Brand Strategy
+              Continue to brand strategy
               <ChevronRight className="w-5 h-5" />
             </button>
           </div>

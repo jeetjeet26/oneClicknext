@@ -39,6 +39,7 @@ p11-platform/supabase/.branches/
 !package.json
 !package-lock.json
 !tsconfig.json
+!p11-platform/apps/web/tsconfig.e2e.json
 !vercel.json
 !eslint.config.mjs
 # Explicit synthetic platform qualification fixtures (no client records)

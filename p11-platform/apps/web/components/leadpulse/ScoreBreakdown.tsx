@@ -54,7 +54,7 @@ const SCORE_COMPONENTS = [
   },
   {
     key: 'source',
-    label: 'Source Quality',
+    label: 'Source quality',
     icon: Share2,
     description: 'Fixed source weights; capped at 20 points, not learned conversion rates',
     color: 'text-green-600',
@@ -62,7 +62,7 @@ const SCORE_COMPONENTS = [
   },
   {
     key: 'completeness',
-    label: 'Profile Completeness',
+    label: 'Profile completeness',
     icon: FileCheck,
     description: 'Presence of email, phone, first name and move-in date; up to 15 points',
     color: 'text-amber-600',
@@ -70,7 +70,7 @@ const SCORE_COMPONENTS = [
   },
   {
     key: 'behavior',
-    label: 'Behavior Signals',
+    label: 'Behavior signals',
     icon: Brain,
     description: '10 points for a booked lead status or completed tour',
     color: 'text-rose-600',
@@ -80,7 +80,7 @@ const SCORE_COMPONENTS = [
 
 function ScoreBar({ score, color }: { score: number; color: string }) {
   return (
-    <div className="flex-1 h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+    <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
       <div
         className={`h-full ${color} rounded-full transition-all duration-500`}
         style={{ width: `${score}%` }}
@@ -118,12 +118,12 @@ export function ScoreBreakdown({
   const timeAgo = formatTimeAgo(new Date(scoredAt))
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+    <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
       {/* Header */}
-      <div className="p-4 border-b border-gray-100 dark:border-gray-700">
+      <div className="p-4 border-b border-gray-100">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+            <h3 className="text-sm font-semibold text-gray-900">
               Lead Score Breakdown · {totalScore} / 100
             </h3>
             <p className="text-xs text-gray-500 mt-0.5">
@@ -134,7 +134,7 @@ export function ScoreBreakdown({
             <button
               onClick={onRescore}
               disabled={isRescoring}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 rounded-lg transition-colors disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRescoring ? 'animate-spin' : ''}`} />
               Rescore
@@ -153,7 +153,7 @@ export function ScoreBreakdown({
                   <Icon className={`w-4 h-4 ${color}`} />
                 </div>
                 <div>
-                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  <span className="text-sm font-medium text-gray-700">
                     {label}
                   </span>
                   <button
@@ -164,7 +164,7 @@ export function ScoreBreakdown({
                   </button>
                 </div>
               </div>
-              <span className="text-sm font-bold text-gray-900 dark:text-white">
+              <span className="text-sm font-bold text-gray-900">
                 {scores[key]} / {{ engagement: 30, timing: 25, source: 20, completeness: 15, behavior: 10 }[key]}
               </span>
             </div>
@@ -179,10 +179,10 @@ export function ScoreBreakdown({
       {/* Factors Toggle */}
       <button
         onClick={() => setExpanded(!expanded)}
-        className="w-full p-3 flex items-center justify-between text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50 border-t border-gray-100 dark:border-gray-700 transition-colors"
+        className="w-full p-3 flex items-center justify-between text-sm text-gray-600 hover:bg-gray-50 border-t border-gray-100 transition-colors"
       >
         <span className="flex items-center gap-2">
-          <span className="font-medium">Score Factors</span>
+          <span className="font-medium">Score factors</span>
           <span className="px-1.5 py-0.5 bg-green-100 text-green-700 text-xs rounded">
             +{positiveFactors.length}
           </span>
@@ -201,17 +201,17 @@ export function ScoreBreakdown({
 
       {/* Expanded Factors */}
       {expanded && (
-        <div className="border-t border-gray-100 dark:border-gray-700 divide-y divide-gray-100 dark:divide-gray-700">
+        <div className="border-t border-gray-100 divide-y divide-gray-100">
           {positiveFactors.length > 0 && (
             <div className="p-4">
               <h4 className="text-xs font-semibold text-green-600 uppercase tracking-wide mb-3 flex items-center gap-1.5">
                 <TrendingUp className="w-3.5 h-3.5" />
-                Positive Factors
+                Positive factors
               </h4>
               <ul className="space-y-2">
                 {positiveFactors.map((factor, idx) => (
                   <li key={idx} className="flex items-center justify-between text-sm">
-                    <span className="text-gray-700 dark:text-gray-300">{factor.factor}</span>
+                    <span className="text-gray-700">{factor.factor}</span>
                     <span className="text-green-600 font-medium">{factor.impact}</span>
                   </li>
                 ))}
@@ -223,12 +223,12 @@ export function ScoreBreakdown({
             <div className="p-4">
               <h4 className="text-xs font-semibold text-red-600 uppercase tracking-wide mb-3 flex items-center gap-1.5">
                 <TrendingDown className="w-3.5 h-3.5" />
-                Negative Factors
+                Negative factors
               </h4>
               <ul className="space-y-2">
                 {negativeFactors.map((factor, idx) => (
                   <li key={idx} className="flex items-center justify-between text-sm">
-                    <span className="text-gray-700 dark:text-gray-300">{factor.factor}</span>
+                    <span className="text-gray-700">{factor.factor}</span>
                     <span className="text-red-600 font-medium">{factor.impact}</span>
                   </li>
                 ))}
@@ -239,12 +239,12 @@ export function ScoreBreakdown({
           {factors.filter(f => f.type === 'neutral').length > 0 && (
             <div className="p-4">
               <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
-                Neutral Factors
+                Neutral factors
               </h4>
               <ul className="space-y-2">
                 {factors.filter(f => f.type === 'neutral').map((factor, idx) => (
                   <li key={idx} className="flex items-center justify-between text-sm">
-                    <span className="text-gray-600 dark:text-gray-400">{factor.factor}</span>
+                    <span className="text-gray-600">{factor.factor}</span>
                     <span className="text-gray-500">{factor.impact}</span>
                   </li>
                 ))}

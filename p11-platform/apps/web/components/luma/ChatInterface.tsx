@@ -320,7 +320,7 @@ export function ChatInterface({ conversationId: initialConversationId, onConvers
               className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
             >
               <Plus size={16} />
-              New Chat
+              New chat
             </button>
           )}
         </div>
@@ -396,7 +396,7 @@ export function ChatInterface({ conversationId: initialConversationId, onConvers
                           : 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white rounded-tl-md'
                     }`}>
                       <div className="whitespace-pre-wrap">{msg.content}</div>
-                      <p className={`text-[10px] mt-1.5 text-right ${
+                      <p className={`text-xs mt-1.5 text-right ${
                         msg.role === 'user' ? 'text-slate-400' : isHumanMode ? 'text-amber-200' : 'text-indigo-200'
                       }`}>
                         {msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

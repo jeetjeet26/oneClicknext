@@ -1,4 +1,5 @@
 'use client'
+import { formatWhen } from '@/utils/format/display'
 
 import Image from 'next/image'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -377,7 +378,7 @@ export function ManualFloorPlansConsole({ onSaved }: { onSaved?: () => void }) {
             <Save size={16} /> Review changes
           </button>
           {importPreview?.canConfirm && (
-            <button disabled={busy || !!uploading} onClick={confirmChanges} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+            <button disabled={busy || !!uploading} onClick={confirmChanges} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
               Save floor plans
             </button>
           )}
@@ -402,7 +403,7 @@ export function ManualFloorPlansConsole({ onSaved }: { onSaved?: () => void }) {
                 {websites.map((website, index) => (
                   <option key={website.id} value={website.id}>
                     {website.target_domain || currentProperty.name} · {website.version ? `Version ${website.version}` : 'Website'}
-                    {website.created_at ? ` · ${new Date(website.created_at).toLocaleString()}` : ''}
+                    {website.created_at ? ` · ${formatWhen(website.created_at)}` : ''}
                     {' · '}{(website.generation_status || 'Status unknown').replaceAll('_', ' ')} · #{index + 1}
                   </option>
                 ))}
@@ -420,7 +421,7 @@ export function ManualFloorPlansConsole({ onSaved }: { onSaved?: () => void }) {
               Review all {revisionPreview.changedBlockCount} affected block(s). Publishing requires these exact artifact and inventory hashes.
             </div>
             <InventoryRevisionPreview blocks={revisionPreview.blocks} />
-            <button disabled={busy || !!uploading} onClick={publishWebsiteRefresh} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+            <button disabled={busy || !!uploading} onClick={publishWebsiteRefresh} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
               Publish this exact inventory-only revision
             </button>
           </div>

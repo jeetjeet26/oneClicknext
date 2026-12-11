@@ -6,7 +6,7 @@ export function MarketSummary({propertyId,onRefresh}:{propertyId:string|undefine
   if(!propertyId)return <p>Select a property to view market data.</p>
   const reload=()=>{refresh();onRefresh?.()}
   return <section aria-label="Market summary" className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Saved market overview</h2><button onClick={reload} disabled={loading} className="text-sm text-indigo-700 disabled:opacity-50">Reload overview</button></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Saved market overview</h2><button onClick={reload} disabled={loading} className="text-sm text-indigo-700 disabled:opacity-50" aria-label="Reload overview">Refresh</button></div>
     {loading?<p role="status">Loading market evidence…</p>:error?<p role="alert" className="rounded border border-red-200 bg-red-50 p-4">{error}</p>:data&&<>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[
         ['Active competitors',data.summary.competitorCount],['Saved floor plans',data.summary.totalUnitsTracked],['Known starting rents',data.summary.pricedPlans],['Price changes saved in 7 days',data.summary.recentPriceChanges]

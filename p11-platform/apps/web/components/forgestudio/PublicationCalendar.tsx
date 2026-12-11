@@ -1,4 +1,5 @@
 'use client'
+import { confirmAction } from '@/components/ui/AppDialogs'
 import {PublicationRecovery} from './PublicationRecovery'
 import {savedEditorialRequest} from '@/utils/forgestudio/client'
 
@@ -129,12 +130,12 @@ export function PublicationCalendar({ propertyId, refreshTrigger }: PublicationC
     return (
       <div
         key={publication.id}
-        className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4"
+        className="bg-white border border-slate-200 rounded-xl p-4"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-semibold text-slate-900 dark:text-white capitalize">
+              <span className="text-sm font-semibold text-slate-900 capitalize">
                 {publication.platform}
               </span>
               <span className="text-xs text-slate-500">
@@ -145,7 +146,7 @@ export function PublicationCalendar({ propertyId, refreshTrigger }: PublicationC
                 {status.label}
               </span>
             </div>
-            <p className="text-sm text-slate-600 dark:text-slate-400 truncate mt-1">
+            <p className="text-sm text-slate-600 truncate mt-1">
               {publication.social_content_variants?.caption}
             </p>
             <div className="flex items-center gap-3 mt-2 text-xs text-slate-500">
@@ -184,18 +185,18 @@ export function PublicationCalendar({ propertyId, refreshTrigger }: PublicationC
                   setRescheduleAt('')
                 }}
                 disabled={isBusy}
-                className="px-2.5 py-1.5 text-xs border border-slate-300 dark:border-slate-600 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
+                className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg text-slate-600 hover:bg-slate-50"
               >
                 Reschedule
               </button>
               <button
-                onClick={() => {
-                  if (confirm('Cancel this scheduled publication?')) {
+                onClick={async () => {
+                  if (await confirmAction('Cancel this scheduled publication?', 'Cancel publication')) {
                     patchPublication(publication.id, { action: 'cancel' })
                   }
                 }}
                 disabled={isBusy}
-                className="px-2.5 py-1.5 text-xs text-red-600 border border-red-200 dark:border-red-500/30 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10"
+                className="px-2.5 py-1.5 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50"
               >
                 {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Cancel'}
               </button>
@@ -206,13 +207,13 @@ export function PublicationCalendar({ propertyId, refreshTrigger }: PublicationC
         <button type="button" className="mt-3 text-sm text-violet-700 underline" onClick={()=>setReviewId(reviewId===publication.id?null:publication.id)}>Review saved evidence</button>
         {reviewId===publication.id&&<div className="mt-3"><PublicationRecovery key={publication.id} publicationId={publication.id} onSaved={()=>{setReviewId(null);void load()}}/></div>}
         {rescheduleId === publication.id && (
-          <div className="flex items-center gap-2 mt-3 pt-3 border-t border-slate-100 dark:border-slate-700">
+          <div className="flex items-center gap-2 mt-3 pt-3 border-t border-slate-100">
             <input
               aria-label="New publication time"
               type="datetime-local"
               value={rescheduleAt}
               onChange={(event) => setRescheduleAt(event.target.value)}
-              className="px-3 py-1.5 text-sm border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              className="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white text-slate-900"
             />
             <button
               onClick={() =>
@@ -237,7 +238,7 @@ export function PublicationCalendar({ propertyId, refreshTrigger }: PublicationC
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
+          <h3 className="text-lg font-semibold text-slate-900">
             Publication schedule
           </h3>
           <p className="text-sm text-slate-500">
@@ -249,24 +250,24 @@ export function PublicationCalendar({ propertyId, refreshTrigger }: PublicationC
           onClick={()=>void load()}
           aria-label="Refresh publication schedule"
           disabled={loadingMore}
-          className="flex items-center gap-2 px-3 py-1.5 text-sm text-slate-600 hover:text-slate-900 dark:text-slate-400"
+          className="flex items-center gap-2 px-3 py-1.5 text-sm text-slate-600 hover:text-slate-900"
         >
           <RefreshCw className="w-4 h-4" /> Refresh
         </button>
       </div>
 
       {error && (
-        <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-lg p-3 text-sm text-red-700 dark:text-red-300">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
           {error}
         </div>
       )}
 
       <div>
-        <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-1.5">
+        <h4 className="text-sm font-semibold text-slate-700 mb-2 flex items-center gap-1.5">
           <Calendar className="w-4 h-4" /> Upcoming ({upcoming.length})
         </h4>
         {upcoming.length === 0 ? (
-          <p className="text-sm text-slate-500 bg-slate-50 dark:bg-slate-800/50 rounded-xl p-6 text-center">
+          <p className="text-sm text-slate-500 bg-slate-50 rounded-xl p-6 text-center">
             Nothing scheduled. Approve a revision in the Campaigns tab, then schedule it here.
           </p>
         ) : (
@@ -278,7 +279,7 @@ export function PublicationCalendar({ propertyId, refreshTrigger }: PublicationC
 
       {history.length > 0 && (
         <div>
-          <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-1.5">
+          <h4 className="text-sm font-semibold text-slate-700 mb-2 flex items-center gap-1.5">
             <CheckCircle className="w-4 h-4" /> History
           </h4>
           <div className="space-y-3">

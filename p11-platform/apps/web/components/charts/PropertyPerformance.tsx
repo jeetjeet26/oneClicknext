@@ -108,7 +108,7 @@ function PropertyBI() {
             e.stopPropagation();
             setShowImportMenu(!showImportMenu);
         }} className="flex items-center gap-2 px-3 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium">
-              <Download size={16}/> <span className="hidden sm:inline">Import Data</span>
+              <Download size={16}/> <span className="hidden sm:inline">Import data</span>
               <ChevronDown size={14}/>
             </button>
             
@@ -195,7 +195,7 @@ function PropertyBI() {
                 <Table size={20} className="text-indigo-600"/>
               </div>
               <div className="text-left">
-                <h3 className="text-lg font-semibold text-slate-900">Campaign Breakdown</h3>
+                <h3 className="text-lg font-semibold text-slate-900">Campaign breakdown</h3>
                 <p className="text-sm text-slate-500">
                   {campaignsData?.totals.campaigns ?? '—'} campaigns
                 </p>
@@ -212,7 +212,7 @@ function PropertyBI() {
       {/* Campaign Detail Drawer */}
       {selectedCampaign && currentProperty && (<CampaignDetailDrawer campaign={selectedCampaign} propertyId={currentProperty.id} startDate={format(dateRange.start, 'yyyy-MM-dd')} endDate={format(dateRange.end, 'yyyy-MM-dd')} storedTrends={selectedTrends} onClose={() => setSelectedCampaign(null)}/>)}
 
-      {data && <section aria-label="Report coverage" className="rounded-xl border border-border bg-card p-4 text-sm"><p>{data.coverage.records} stored records across {data.coverage.observedDays} of {data.coverage.requestedDays} selected dates.</p><p>Missing dates are unknown, not zero. This is coverage of stored records, not proof every provider delivered complete data.</p>{data.coverage.unknownAccountRecords > 0 && <p role="status">{data.coverage.unknownAccountRecords} records still need source-account review.</p>}{!data.coverage.currencyKnown && <p role="status">Some records have unconfirmed currency. Dollar totals and cost-based rates are unavailable.</p>}<details className="mt-2"><summary>Metric definitions and source accounts</summary><p className="mt-2">Conversions are provider-attributed actions. They can be fractional, can overlap across platforms, and do not establish unique people or signed leases. CTR is clicks divided by impressions; CPC is spend divided by clicks; cost per reported conversion is spend divided by conversions. Rates with a zero denominator and changes from a zero baseline are unavailable. Dollar values are USD where confirmed. Dates follow each source account’s reporting calendar.</p><div className="mt-2 max-h-64 overflow-auto">{data.coverage.sources.map(x => <p key={JSON.stringify([x.channel, x.account])}>{getMarketingChannelLabel(x.channel)} · {x.account || 'Unattributed account'} · {x.records} records · {x.firstDate} to {x.lastDate}</p>)}</div></details></section>}
+      {data && <section aria-label="Report coverage" className="rounded-xl border border-border bg-card p-4 text-sm"><p>{data.coverage.records} stored records across {data.coverage.observedDays} of {data.coverage.requestedDays} selected dates.</p><p>Missing dates are unknown, not zero. This is coverage of stored records, not proof every provider delivered complete data.</p>{data.coverage.unknownAccountRecords > 0 && <p role="status">{data.coverage.unknownAccountRecords} records still need source-account review.</p>}{!data.coverage.currencyKnown && <p role="status">Spend can’t be totalled because some ad accounts don’t report a currency. Fix this in Data imports.</p>}<details className="mt-2"><summary>Metric definitions and source accounts</summary><p className="mt-2">Conversions are provider-attributed actions. They can be fractional, can overlap across platforms, and do not establish unique people or signed leases. CTR is clicks divided by impressions; CPC is spend divided by clicks; cost per reported conversion is spend divided by conversions. Rates with a zero denominator and changes from a zero baseline are unavailable. Dollar values are USD where confirmed. Dates follow each source account’s reporting calendar.</p><div className="mt-2 max-h-64 overflow-auto">{data.coverage.sources.map(x => <p key={JSON.stringify([x.channel, x.account])}>{getMarketingChannelLabel(x.channel)} · {x.account || 'Unattributed account'} · {x.records} records · {x.firstDate} to {x.lastDate}</p>)}</div></details></section>}
 
       {/* Retained marketing change review */}
       <AnomalyAlert key={`alerts:${currentProperty.id}`} propertyId={currentProperty.id} report={data}/>
@@ -256,7 +256,7 @@ function PropertyBI() {
             </div>
             <button onClick={() => setShowUploadModal(true)} className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium">
               <Upload size={16}/>
-              Import Marketing Data
+              Import marketing data
             </button>
           </div>
         </div>)}

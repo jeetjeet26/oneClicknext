@@ -12,7 +12,7 @@ export function TourScheduleDeliveryHistory({leadId,onSaved}:{leadId:string;onSa
   <button type="button" aria-expanded={open} className="text-sm font-medium text-slate-800" onClick={()=>setOpen(!open)}>Tour change delivery {open?'−':'+'}</button>
   {open&&<div className="mt-3 space-y-3 text-sm">
    <p className="text-xs text-slate-500">Calendar changes and optional notices after rescheduling or cancellation. Provider acceptance does not confirm that the prospect read a message. Complete saved history is available below.</p>
-   {error&&<p role="alert" className="text-red-700">{error} <button type="button" onClick={()=>history.reload()} className="underline">Retry update history</button></p>}
+   {error&&<p role="alert" className="text-red-700">{error} <button type="button" onClick={()=>history.reload()} className="underline" aria-label="Retry update history">History</button></p>}
    {!work&&!error&&<p>Loading tour updates…</p>}
    {work?.length===0&&<p>No calendar changes or notices have been queued for this lead.</p>}
    {work?.map(w=><article key={`${w.id}/${w.state}/${w.attempts}`} className="rounded-lg bg-slate-50 p-3">

@@ -10,7 +10,7 @@ export function WorkflowDeliveryHistory({leadId,onSaved}:{leadId:string;onSaved:
  return <section className="mt-4 rounded-xl border border-slate-200 bg-white p-4" aria-label="Follow-up delivery">
   <h5 className="text-sm font-medium text-slate-800">Follow-up delivery</h5>
   <p className="mt-1 text-xs text-slate-500">Accepted means the provider accepted the message; it does not confirm the prospect received it.</p>
-  {error&&<p role="alert" className="mt-3 text-sm text-red-700">{error} <button className="underline" onClick={()=>history.reload()}>Retry history</button></p>}
+  {error&&<p role="alert" className="mt-3 text-sm text-red-700">{error} <button className="underline" onClick={()=>history.reload()} aria-label="Retry history">History</button></p>}
   {!work&&!error&&<p className="mt-3 text-sm">Loading follow-ups…</p>}
   {work?.length===0&&<p className="mt-3 text-sm text-slate-500">No delivery attempts have been prepared for this lead.</p>}
   {work?.map(d=><div key={`${d.id}/${d.state}/${d.attempts}`} className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">

@@ -76,11 +76,11 @@ export function ContentCalendar({ propertyId }: ContentCalendarProps) {
   }
 
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-700">
+      <div className="flex items-center justify-between p-4 border-b border-slate-200">
         <div className="flex items-center gap-4">
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
+          <h3 className="text-lg font-semibold text-slate-900">
             {currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
           </h3>
           <button
@@ -93,13 +93,13 @@ export function ContentCalendar({ propertyId }: ContentCalendarProps) {
         <div className="flex items-center gap-2">
           <button
             onClick={prevMonth}
-            className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg"
+            className="p-2 hover:bg-slate-100 rounded-lg"
           >
             <ChevronLeft className="w-5 h-5 text-slate-400" />
           </button>
           <button
             onClick={nextMonth}
-            className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg"
+            className="p-2 hover:bg-slate-100 rounded-lg"
           >
             <ChevronRight className="w-5 h-5 text-slate-400" />
           </button>
@@ -110,14 +110,14 @@ export function ContentCalendar({ propertyId }: ContentCalendarProps) {
       <div className="grid grid-cols-7">
         {/* Weekday Headers */}
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-          <div key={day} className="p-3 text-center text-sm font-medium text-slate-500 border-b border-slate-200 dark:border-slate-700">
+          <div key={day} className="p-3 text-center text-sm font-medium text-slate-500 border-b border-slate-200">
             {day}
           </div>
         ))}
 
         {/* Empty cells for padding */}
         {Array.from({ length: startPadding }).map((_, i) => (
-          <div key={`empty-${i}`} className="p-2 min-h-[100px] bg-slate-50 dark:bg-slate-900/50 border-b border-r border-slate-200 dark:border-slate-700" />
+          <div key={`empty-${i}`} className="p-2 min-h-[100px] bg-slate-50 border-b border-r border-slate-200" />
         ))}
 
         {/* Days */}
@@ -128,12 +128,12 @@ export function ContentCalendar({ propertyId }: ContentCalendarProps) {
           return (
             <div
               key={day}
-              className={`p-2 min-h-[100px] border-b border-r border-slate-200 dark:border-slate-700 ${
-                isToday(day) ? 'bg-violet-50 dark:bg-violet-500/10' : ''
+              className={`p-2 min-h-[100px] border-b border-r border-slate-200 ${
+                isToday(day) ? 'bg-violet-50' : ''
               }`}
             >
               <div className={`text-sm font-medium mb-1 ${
-                isToday(day) ? 'text-violet-600 dark:text-violet-400' : 'text-slate-700 dark:text-slate-300'
+                isToday(day) ? 'text-violet-600' : 'text-slate-700'
               }`}>
                 {day}
               </div>

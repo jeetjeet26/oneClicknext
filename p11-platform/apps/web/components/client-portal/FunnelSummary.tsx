@@ -1,5 +1,11 @@
 import type { Funnel } from "@/utils/delivery/contracts";
 const panel = "rounded-xl border border-slate-200 bg-white p-5 sm:p-6";
+const dayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+/** "2026-11-05" becomes "Nov 5, 2026". Anything else is shown as given. */
+function formatDay(value: string) {
+  const date = new Date(value + "T00:00:00Z");
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(date.getTime()) ? dayFormat.format(date) : value;
+}
 export function FunnelSummary({
   current,
   previous,
@@ -11,9 +17,8 @@ export function FunnelSummary({
     <section className={panel + " mb-6"} aria-label="Inquiry outcomes">
       <h2 className="text-lg font-medium">From inquiry to lease</h2>
       <p className="mt-2 text-sm leading-6 text-slate-600">
-        Inquiry records created {current.start}–{current.end}, with outcomes
-        recorded through the end of that period. Each record counts once per
-        stage; missing stages are not assumed.
+        Inquiries from {formatDay(current.start)} to {formatDay(current.end)} and how far each one got.
+        Each inquiry counts once per stage.
       </p>
       <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-5">
         {(
@@ -26,8 +31,8 @@ export function FunnelSummary({
                   inquiries: "Inquiries",
                   booked: "Tours booked",
                   attended: "Tours attended",
-                  applications: "Reported applications",
-                  leases: "Reported leases",
+                  applications: "Applications",
+                  leases: "Leases",
                 }[k]
               }
             </p>
@@ -36,16 +41,15 @@ export function FunnelSummary({
             </p>
             {previous && (
               <p className="mt-1 text-xs text-slate-500">
-                {previous[k]} in the previous cohort
+                {previous[k]} in the previous period
               </p>
             )}
           </div>
         ))}
       </div>
       <p className="mt-4 text-xs leading-5 text-slate-500">
-        These are recorded results, not proof of complete CRM coverage.
-        Duplicate people across systems may remain. Advertising conversions are
-        reported separately.
+        Based on the inquiries and outcomes your team has recorded. Conversions
+        reported by ad platforms are shown separately.
       </p>
       {current.sources.length > 0 && (
         <details className="mt-4 text-sm">

@@ -10,7 +10,7 @@ const blockStart = "# BEGIN LOCAL SUPABASE";
 const blockEnd = "# END LOCAL SUPABASE";
 
 function getSupabaseStatusEnv() {
-  const output = execFileSync("npx", ["supabase", "status", "-o", "env"], {
+  const output = execFileSync("npx", ["supabase@2.113.0", "status", "-o", "env"], {
     cwd: rootDir,
     encoding: "utf8",
   });

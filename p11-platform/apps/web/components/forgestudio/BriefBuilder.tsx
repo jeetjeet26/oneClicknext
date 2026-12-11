@@ -192,9 +192,9 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
   }
 
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6 space-y-6">
+    <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-6">
       <div>
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-white">New Campaign Brief</h3>
+        <h3 className="text-lg font-semibold text-slate-900">New campaign brief</h3>
         <p className="text-sm text-slate-500">
           You control the facts, assets, destinations, and timing. The AI drafts channel-specific
           copy from trusted sources only — nothing publishes without your approval.
@@ -202,7 +202,7 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
       </div>
 
       {error && (
-        <div role="alert" className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-lg p-3 text-sm text-red-700 dark:text-red-300 flex items-start gap-2">
+        <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
           <div>
             <p>{error}</p>
@@ -221,7 +221,7 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label className="block text-sm font-medium text-slate-700 mb-1">
             Campaign title *
           </label>
           <input
@@ -229,24 +229,24 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="August pool season push"
-            className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm"
+            className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label className="block text-sm font-medium text-slate-700 mb-1">
             Topic / theme
           </label>
           <input
             value={topic}
             onChange={(event) => setTopic(event.target.value)}
             placeholder="Resort-style pool at golden hour"
-            className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm"
+            className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm"
           />
         </div>
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+        <label className="block text-sm font-medium text-slate-700 mb-1">
           Objective *
         </label>
         <textarea
@@ -255,38 +255,38 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
           onChange={(event) => setObjective(event.target.value)}
             placeholder="Drive tour bookings from renters seeking pet-friendly homes this fall"
           rows={2}
-          className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm"
+          className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm"
         />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label className="block text-sm font-medium text-slate-700 mb-1">
             Audience
           </label>
           <input
             value={audience}
             onChange={(event) => setAudience(event.target.value)}
             placeholder="Pet owners seeking flexible work-from-home space"
-            className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm"
+            className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label className="block text-sm font-medium text-slate-700 mb-1">
             Avoid (separate with ;)
           </label>
           <input
             value={mustAvoid}
             onChange={(event) => setMustAvoid(event.target.value)}
             placeholder="specific rent amounts; competitor names"
-            className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm"
+            className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm"
           />
         </div>
       </div>
 
       {/* Source facts */}
       <div>
-        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+        <label className="block text-sm font-medium text-slate-700 mb-1">
           Approved facts the AI may use
         </label>
         <p className="text-xs text-slate-500 mb-2">
@@ -304,11 +304,11 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
               }
             }}
             placeholder="One month free on 12-month leases signed in August"
-            className="flex-1 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm"
+            className="flex-1 px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 text-sm"
           />
           <button
             onClick={addFact}
-            className="px-3 py-2 bg-slate-100 dark:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-200"
+            className="px-3 py-2 bg-slate-100 rounded-lg text-slate-700 hover:bg-slate-200"
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -318,7 +318,7 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
             {facts.map((fact, index) => (
               <li
                 key={index}
-                className="flex items-center justify-between text-sm bg-slate-50 dark:bg-slate-900 rounded-lg px-3 py-1.5 text-slate-700 dark:text-slate-300"
+                className="flex items-center justify-between text-sm bg-slate-50 rounded-lg px-3 py-1.5 text-slate-700"
               >
                 <span>{fact.text}</span>
                 <button
@@ -335,15 +335,15 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
 
       {/* Destinations */}
       <div>
-        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+        <label className="block text-sm font-medium text-slate-700 mb-1">
           Destinations *
         </label>
         {loadingConnections ? (
           <div className="flex items-center gap-2 text-sm text-slate-500">
             <Loader2 className="w-4 h-4 animate-spin" /> Loading connected accounts…
           </div>
-        ) : connectionError ? <div role="alert" className="text-sm text-red-700">{connectionError}<button className="ml-2 underline" onClick={()=>{setLoadingConnections(true);setConnectionReload(value=>value+1)}}>Reload connected accounts</button></div> : connections.length === 0 ? (
-          <p className="text-sm text-amber-600 dark:text-amber-400 flex items-center gap-1">
+        ) : connectionError ? <div role="alert" className="text-sm text-red-700">{connectionError}<button className="ml-2 underline" onClick={()=>{setLoadingConnections(true);setConnectionReload(value=>value+1)}} aria-label="Reload connected accounts">Refresh</button></div> : connections.length === 0 ? (
+          <p className="text-sm text-amber-600 flex items-center gap-1">
             <Link2 className="w-4 h-4" />
             No active social connections. Connect accounts in the Connections tab first.
           </p>
@@ -365,7 +365,7 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
                   className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
                     selected
                       ? 'bg-violet-600 text-white border-violet-600'
-                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-violet-400'
+                      : 'bg-white text-slate-700 border-slate-300 hover:border-violet-400'
                   }`}
                 >
                   {channel} · {connection.account_username || connection.account_name}
@@ -379,7 +379,7 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
       {/* Coordinated format plan */}
       {selectedChannels.length > 0 && (
         <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label className="block text-sm font-medium text-slate-700 mb-1">
             Channel format plan *
           </label>
           <p className="text-xs text-slate-500 mb-3">
@@ -390,9 +390,9 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
             {selectedChannels.map((channel) => (
               <div
                 key={channel}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 p-3"
+                className="rounded-lg border border-slate-200 p-3"
               >
-                <p className="text-sm font-medium capitalize text-slate-800 dark:text-slate-200 mb-2">
+                <p className="text-sm font-medium capitalize text-slate-800 mb-2">
                   {channel}
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -413,7 +413,7 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
                         className={`px-3 py-1.5 rounded-full border text-xs font-medium ${
                           selected
                             ? 'bg-violet-600 text-white border-violet-600'
-                            : 'border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300'
+                            : 'border-slate-300 text-slate-600'
                         }`}
                       >
                         {format.label}
@@ -429,13 +429,13 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
 
       {/* Assets */}
       <div>
-        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+        <label className="block text-sm font-medium text-slate-700 mb-1">
           Community assets
         </label>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowAssetPicker(true)}
-            className="px-3 py-1.5 text-sm border border-slate-300 dark:border-slate-600 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
+            className="px-3 py-1.5 text-sm border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50"
           >
             Select photos / videos
           </button>
@@ -457,14 +457,14 @@ export function BriefBuilder({ propertyId, onGenerated, onRequestChanged, initia
         </p>
       </div>
 
-      <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-700">
+      <div className="flex justify-end pt-2 border-t border-slate-100">
         <button
           onClick={handleGenerate}
           disabled={!canGenerate}
           className={`flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium text-sm transition-all ${
             canGenerate
               ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white hover:opacity-90'
-              : 'bg-slate-100 dark:bg-slate-700 text-slate-400 cursor-not-allowed'
+              : 'bg-slate-100 text-slate-400 cursor-not-allowed'
           }`}
         >
           {generating ? (

@@ -34,7 +34,7 @@ const test = base.extend<{
 test.setTimeout(120000);
 
 const panel=(p:Page)=>p.getByRole('dialog',{name:'CSV imports',exact:true}),detail=(p:Page)=>panel(p).getByRole('region',{name:'Saved CSV detail',exact:true});
-async function open(p:Page){await p.getByRole('button',{name:'Import Data',exact:true}).click();await p.getByRole('button',{name:/Upload CSV/}).click();await expect(panel(p).getByRole('button',{name:'Refresh import history',exact:true})).toBeEnabled()}
+async function open(p:Page){await p.getByRole('button',{name:'Import data',exact:true}).click();await p.getByRole('button',{name:/Upload CSV/}).click();await expect(panel(p).getByRole('button',{name:'Refresh import history',exact:true})).toBeEnabled()}
 async function login(p:Page,f:Fixture){await p.goto('/auth/login?redirect=%2Fdashboard%2Fbi');await p.getByLabel('Email address').fill(f.email);await p.getByLabel('Password',{exact:true}).fill(password);await p.getByRole('button',{name:'Sign in',exact:true}).click();await expect(p).toHaveURL(/dashboard\/bi/,{timeout:30000});await open(p)}
 const csv=(date:string,n=1,spend=12.5)=>'Date,Campaign ID,Campaign,Impressions,Clicks,Cost,Conversions\n'+Array.from({length:n},(_,i)=>`${date},campaign-${i},CSV campaign ${i},100,10,${spend},0.000125`).join('\n');
 async function choose(p:Page,f:Fixture,n=1){await panel(p).getByLabel('Source account ID',{exact:true}).fill('123-456-7890');await panel(p).getByLabel('Campaign label',{exact:true}).fill('Reviewed CSV campaign');await panel(p).getByRole('checkbox',{name:/US dollars/}).check();await panel(p).getByLabel('CSV files',{exact:true}).setInputFiles({name:'reviewed-daily.csv',mimeType:'text/csv',buffer:Buffer.from(csv(f.today,n))})}

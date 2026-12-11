@@ -391,7 +391,7 @@ export function SiteForgeBriefEditor({
                   scope: { ...value.scope, includedPages },
                 }))
               }
-              placeholder="Floor Plans"
+              placeholder="Floor plans"
               required
             />
             <StringListInput

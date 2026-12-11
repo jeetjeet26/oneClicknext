@@ -1,3 +1,4 @@
+import { humanize } from '@/utils/format/display'
 import { Badge } from '@/components/ui/badge'
 import {
   Card,
@@ -94,7 +95,7 @@ export function SiteForgeCritiqueReport({
       {report.provider.status === 'failed' ? (
         <div
           role="status"
-          className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100"
+          className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
         >
           Visual provider critique was unavailable. The report contains only
           deterministic, artifact-derived findings and checks.
@@ -111,7 +112,7 @@ export function SiteForgeCritiqueReport({
                   {finding.severity}
                 </Badge>
                 <Badge variant="outline">
-                  {finding.category.replaceAll('_', ' ')}
+                  {humanize(finding.category)}
                 </Badge>
               </div>
               <CardDescription>{finding.critique}</CardDescription>
@@ -121,9 +122,9 @@ export function SiteForgeCritiqueReport({
                 {finding.evidence.map(item => (
                   <li
                     key={`${item.screenshotIdentityDigest}:${item.observation}`}
-                    className="rounded-lg border border-gray-200 p-3 dark:border-gray-700"
+                    className="rounded-lg border border-gray-200 p-3"
                   >
-                    <p className="text-sm text-gray-800 dark:text-gray-100">
+                    <p className="text-sm text-gray-800">
                       {item.observation}
                     </p>
                     <p className="mt-2 break-all font-mono text-xs text-gray-500">
@@ -152,7 +153,7 @@ export function SiteForgeCritiqueReport({
               {report.proposals.map(proposal => (
                 <li
                   key={proposal.id}
-                  className="rounded-lg border border-gray-200 p-3 dark:border-gray-700"
+                  className="rounded-lg border border-gray-200 p-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-medium">{proposal.summary}</p>

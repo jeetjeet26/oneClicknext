@@ -73,7 +73,7 @@ test('keeps a failed save reviewable and retries once at mobile width', async ({
   await page.screenshot({path:info.outputPath('tour-outcome-mobile-retry.png')})
   await page.getByRole('button',{name:'Save outcome',exact:true}).click()
   await expect(page.getByText('No follow-up workflow is configured for this outcome.',{exact:false})).toBeVisible()
-  await expect(page.getByText('No Show',{exact:true})).toBeVisible()
+  await expect(page.getByText('No show',{exact:true})).toBeVisible()
   expect((await fixture.db.from('tour_outcomes').select('id').eq('tour_id',fixture.tour)).data).toHaveLength(1)
 })
 test('real API concurrent retries produce one widget completion and one follow-up',async ({page,request,fixture}) => {

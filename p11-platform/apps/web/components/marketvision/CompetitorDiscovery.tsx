@@ -82,7 +82,7 @@ function DiscoveryContent({propertyId, onAdded}: {propertyId: string; onAdded: (
     } finally { lock.current = false; if (alive.current) setBusy(false) }
   }
   return <section aria-label="Find nearby competitors" className="overflow-hidden rounded-2xl border border-indigo-200 bg-white">
-    <div className="bg-indigo-50 p-5"><div className="flex items-center gap-2 text-indigo-900"><MapPin className="h-5 w-5"/><h3 className="font-semibold">Find your competitive neighborhood</h3></div><p className="mt-2 text-sm text-slate-600">MarketVision compares nearby communities with your property and shows the evidence behind each match.</p></div>
+    <div className="bg-indigo-50 p-5"><div className="flex items-center gap-2 text-indigo-900"><MapPin className="h-5 w-5"/><h3 className="font-semibold">Find your competitive neighborhood</h3></div><p className="mt-2 text-sm text-slate-600">MarketVision compares nearby communities with your property and shows the sources behind each match.</p></div>
     <form onSubmit={search} className="flex flex-wrap items-end gap-3 p-5">
       <label className="text-sm font-medium">Search radius<select disabled={busy} value={radius} onChange={e => setRadius(e.target.value)} className="mt-1 block rounded-lg border p-2.5">{[1,3,5,10,25].map(value => <option key={value} value={value}>{value} miles</option>)}</select></label>
       <label className="text-sm font-medium">Results to show<select disabled={busy} value={limit} onChange={e => setLimit(e.target.value)} className="mt-1 block rounded-lg border p-2.5">{[10,20,50].map(value => <option key={value}>{value}</option>)}</select></label>
@@ -96,14 +96,14 @@ function DiscoveryContent({propertyId, onAdded}: {propertyId: string; onAdded: (
     {candidates && candidates.length > 0 && <><div className="flex flex-wrap items-center gap-3 px-5 pb-4"><label className="text-sm">Competitor relevance<select className="mt-1 block max-w-full rounded-lg border p-2 sm:ml-2 sm:mt-0 sm:inline-block" value={group} onChange={e => {setGroup(e.target.value); setVisibleCount(Number(limit))}}><option value="all">All matches ({candidates.length})</option>{Object.entries(DISCOVERY_GROUPS).map(([key,label]) => <option key={key} value={key}>{label} ({candidates.filter(c => c.match?.tier === key).length})</option>)}</select></label><span className="text-sm text-slate-500">Showing {visible.length} of {filtered.length}</span></div>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-y bg-slate-50 px-5 py-3">
       <button disabled={busy || !selectable.some(candidate => !selected.includes(candidate.key))} onClick={() => setSelected(old => [...new Set([...old, ...selectable.map(candidate => candidate.key)])])} className="text-sm text-indigo-700 underline disabled:opacity-50">Select visible matches with a known type</button>
-      <button disabled={busy || !selectedCandidates.length} onClick={() => void addSelected()} className="flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Plus className="h-4 w-4"/>Add selected ({selectedCandidates.length})</button>
+      <button disabled={busy || !selectedCandidates.length} onClick={() => void addSelected()} className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50"><Plus className="h-4 w-4"/>Add selected ({selectedCandidates.length})</button>
     </div>
     <div className="grid gap-3 px-5 pb-5 md:grid-cols-2">{visible.map(candidate => {
       const saved = added.includes(candidate.key)
       const assessment = candidate.match?.assessment
       const website = assessment?.method === 'website_ai' ? assessment : null
       const propertyType = candidate.values.property_type
-      return <article key={candidate.key} className={`min-w-0 rounded-xl border p-4 ${saved ? 'border-emerald-200 bg-emerald-50' : selected.includes(candidate.key) ? 'border-indigo-400 bg-indigo-50/50' : 'border-slate-200'}`}>
+      return <article key={candidate.key} className={`min-w-0 rounded-xl border p-4 ${saved ? 'border-indigo-200 bg-indigo-50' : selected.includes(candidate.key) ? 'border-indigo-400 bg-indigo-50/50' : 'border-slate-200'}`}>
         <label className="flex items-start gap-3"><input type="checkbox" className="mt-1" disabled={busy || saved || !propertyType} checked={saved || selected.includes(candidate.key)} onChange={e => {
           const checked = e.currentTarget.checked
           setSelected(old => checked ? [...old, candidate.key] : old.filter(key => key !== candidate.key))
@@ -120,7 +120,7 @@ function DiscoveryContent({propertyId, onAdded}: {propertyId: string; onAdded: (
             <p className="text-amber-800">{propertyType ? 'Type inferred from the listing. Website evidence is unavailable.' : 'Sources did not establish a housing type for this match.'}</p>
           </>}
         </div>
-        <div className="mt-3 flex flex-wrap gap-3 text-xs">{saved && <span className="flex items-center gap-1 text-emerald-800"><Check className="h-3.5 w-3.5"/>Added</span>}{candidate.values.website_url && <a href={candidate.values.website_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-indigo-700">Website<ExternalLink className="h-3.5 w-3.5"/></a>}{candidate.sourceUrl && <a href={candidate.sourceUrl} target="_blank" rel="noreferrer" className="text-indigo-700 underline">View listing</a>}</div>
+        <div className="mt-3 flex flex-wrap gap-3 text-xs">{saved && <span className="flex items-center gap-1 text-indigo-800"><Check className="h-3.5 w-3.5"/>Added</span>}{candidate.values.website_url && <a href={candidate.values.website_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-indigo-700">Website<ExternalLink className="h-3.5 w-3.5"/></a>}{candidate.sourceUrl && <a href={candidate.sourceUrl} target="_blank" rel="noreferrer" className="text-indigo-700 underline">View listing</a>}</div>
       </article>
     })}</div>
       {!visible.length && <p className="px-5 pb-4 text-sm">No candidates in this group were found in this search.</p>}

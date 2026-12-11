@@ -79,10 +79,10 @@ export function CampaignWorkspace({ propertyId,initialAssetId,initialBriefId }: 
 
       <div>
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Campaigns</h3>
+          <h3 className="text-lg font-semibold text-slate-900">Campaigns</h3>
           <button
             onClick={load}
-            className="flex items-center gap-2 px-3 py-1.5 text-sm text-slate-600 hover:text-slate-900 dark:text-slate-400"
+            className="flex items-center gap-2 px-3 py-1.5 text-sm text-slate-600 hover:text-slate-900"
           >
             <RefreshCw className="w-4 h-4" /> Reload saved campaigns
           </button>
@@ -94,7 +94,7 @@ export function CampaignWorkspace({ propertyId,initialAssetId,initialBriefId }: 
             <Loader2 className="w-7 h-7 animate-spin text-violet-600" />
           </div>
         ) : error ? null : packages.length === 0 ? (
-          <p className="text-sm text-slate-500 bg-slate-50 dark:bg-slate-800/50 rounded-xl p-6 text-center">
+          <p className="text-sm text-slate-500 bg-slate-50 rounded-xl p-6 text-center">
             No campaigns yet — write a brief above to generate your first coordinated,
             channel-specific drafts.
           </p>
@@ -110,11 +110,11 @@ export function CampaignWorkspace({ propertyId,initialAssetId,initialBriefId }: 
                 <button
                   key={pkg.id}
                   onClick={() => setOpenPackageId(pkg.id)}
-                  className="w-full text-left bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 hover:border-violet-300 dark:hover:border-violet-500/50 transition-colors"
+                  className="w-full text-left bg-white border border-slate-200 rounded-xl p-4 hover:border-violet-300 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                      <p className="text-sm font-medium text-slate-900 truncate">
                         {pkg.concept_summary || 'Untitled concept'}
                       </p>
                       <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">

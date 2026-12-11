@@ -1,4 +1,6 @@
 'use client';
+import { formatWhen, humanize } from '@/utils/format/display'
+import { confirmAction, notify } from '@/components/ui/AppDialogs'
 import {LumaWidgetOperations} from './LumaWidgetOperations';
 import {CalendarEventBinding} from '@/components/leads/CalendarEventBinding';
 
@@ -283,17 +285,17 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
       const email = params.get('email');
       
       if ((success === 'calendar_connected' || success === 'calendar_setup_required') && email) {
-        alert(success === 'calendar_setup_required' ? `Calendar authorization saved (${email}). Choose the property timezone in Tours to finish setup.` : `Calendar authorization saved (${email}). Review its status in Tours.`);
+        notify(success === 'calendar_setup_required' ? `Calendar authorization saved (${email}). Choose the property timezone in Tours to finish setup.` : `Calendar authorization saved (${email}). Review its status in Tours.`);
         loadCalendarStatus();
         // Clean URL
         window.history.replaceState({}, '', window.location.pathname);
       } else if (success === 'email_connected' && email) {
-        alert(`Gmail connected successfully! (${email})`);
+        notify(`Gmail connected successfully! (${email})`);
         loadEmailStatus();
         // Clean URL
         window.history.replaceState({}, '', window.location.pathname);
       } else if (error) {
-        alert(`Failed to connect Google Calendar: ${error}`);
+        notify(`Failed to connect Google Calendar: ${error}`);
         window.history.replaceState({}, '', window.location.pathname);
       }
     }
@@ -316,7 +318,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
       await loadEmailStatus();
     } catch (error) {
       console.error('Failed to resolve email thread:', error);
-      alert(error instanceof Error ? error.message : 'Failed to resolve email thread');
+      notify(error instanceof Error ? error.message : 'Failed to resolve email thread');
     } finally {
       setResolvingThreadId(null);
     }
@@ -338,10 +340,10 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
         throw new Error(payload?.error || 'Failed to repair email lifecycle');
       }
       await loadEmailStatus();
-      alert(`Lifecycle repair complete. Repaired ${payload?.repaired || 0} overdue threads.`);
+      notify(`Lifecycle repair complete. Repaired ${payload?.repaired || 0} overdue threads.`);
     } catch (error) {
       console.error('Failed to repair thread lifecycle:', error);
-      alert(error instanceof Error ? error.message : 'Failed to repair thread lifecycle');
+      notify(error instanceof Error ? error.message : 'Failed to repair thread lifecycle');
     } finally {
       setRepairingThreads(false);
     }
@@ -362,12 +364,12 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
       }
 
       await loadCalendarStatus();
-      alert(
+      notify(
         `Calendar review ${payload?.success ? 'complete' : 'needs attention'}. Created ${payload?.created || 0}, repaired ${payload?.repaired || 0}, skipped ${payload?.skipped || 0}, failed ${payload?.failed || 0}.`
       );
     } catch (error) {
       console.error('Failed to repair calendar sync:', error);
-      alert(error instanceof Error ? error.message : 'Failed to repair calendar sync');
+      notify(error instanceof Error ? error.message : 'Failed to repair calendar sync');
     } finally {
       setRepairingCalendarSync(false);
     }
@@ -376,7 +378,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
   const disconnectIntegration = async (kind: 'calendar' | 'email') => {
     const status = kind === 'calendar' ? calendarStatus : emailStatus;
     const account = status?.account_email || status?.email || 'this account';
-    if (!confirm(`Remove ${account} from ${kind === 'calendar' ? 'calendar' : 'email'} integration? Linked bookings and mail stay saved; changing to a different account requires review.`)) {
+    if (!(await confirmAction(`Remove ${account} from ${kind === 'calendar' ? 'calendar' : 'email'} integration? Linked bookings and mail stay saved; changing to a different account requires review.`))) {
       return;
     }
 
@@ -406,7 +408,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
       }
     } catch (error) {
       console.error(`Failed to disconnect ${kind}:`, error);
-      alert(error instanceof Error ? error.message : `Failed to disconnect ${kind}`);
+      notify(error instanceof Error ? error.message : `Failed to disconnect ${kind}`);
     } finally {
       setDisconnectingIntegration(null);
     }
@@ -442,7 +444,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
       }
       await loadRecoveryBookings();
       await loadCalendarStatus();
-      alert(
+      notify(
         action === 'cancel'
           ? 'Booking cancelled. Any connected calendar update is queued.'
           : 'Booking rescheduled. Any connected calendar update is queued.'
@@ -571,9 +573,9 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
           {[
             { id: 'branding', label: 'Branding', icon: Palette },
             { id: 'behavior', label: 'Behavior', icon: MessageSquare },
-            { id: 'leads', label: 'Lead Capture', icon: UserPlus },
+            { id: 'leads', label: 'Lead capture', icon: UserPlus },
             { id: 'tours', label: 'Tours', icon: Calendar },
-            { id: 'embed', label: 'Embed Code', icon: Code },
+            { id: 'embed', label: 'Embed code', icon: Code },
           ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -597,7 +599,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
         {activeTab === 'branding' && (
           <div className="space-y-6 max-w-2xl">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Widget Name</label>
+              <label className="block text-sm font-medium text-slate-700 mb-2">Widget name</label>
               <input
                 type="text"
                 aria-label="Widget name"
@@ -610,7 +612,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Primary Color</label>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Primary color</label>
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
@@ -627,7 +629,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Secondary Color</label>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Secondary color</label>
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
@@ -683,7 +685,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
             <LumaWidgetOperations propertyId={currentProperty.id} mode="logo" settingsDirty={dirty} onStart={()=>setSaveMessage('')} onChanged={async()=>{await loadConfig();setSaveMessage('Widget decision saved with its history.')}}/>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Agent Photo</label>
+              <label className="block text-sm font-medium text-slate-700 mb-2">Agent photo</label>
               <div className="flex items-start gap-4">
                 <div className="w-16 h-16 flex-shrink-0 rounded-full bg-slate-100 flex items-center justify-center overflow-hidden">
                   {config.agent_avatar_url ? (
@@ -716,7 +718,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
 
             <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg">
               <div>
-                <p className="font-medium text-foreground">Widget Status</p>
+                <p className="font-medium text-foreground">Widget status</p>
                 <p className="text-sm text-muted-foreground">Enable or disable the widget</p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
@@ -736,7 +738,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
         {activeTab === 'behavior' && (
           <div className="space-y-6 max-w-2xl">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Welcome Message</label>
+              <label className="block text-sm font-medium text-slate-700 mb-2">Welcome message</label>
               <textarea
                 value={config.welcome_message}
                 onChange={(e) => updateConfig('welcome_message', e.target.value)}
@@ -746,7 +748,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Offline Message</label>
+              <label className="block text-sm font-medium text-slate-700 mb-2">Offline message</label>
               <textarea
                 value={config.offline_message}
                 onChange={(e) => updateConfig('offline_message', e.target.value)}
@@ -793,7 +795,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Business Hours</label>
+              <label className="block text-sm font-medium text-slate-700 mb-2">Business hours</label>
               <div className="space-y-2">
                 {DAYS.map((day) => (
                   <div key={day} className="flex items-center gap-4">
@@ -857,7 +859,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                   </div>
                 </div>
                 <div className="flex-1">
-                  <h3 className="text-lg font-semibold text-foreground mb-2">Email Inbox Integration</h3>
+                  <h3 className="text-lg font-semibold text-foreground mb-2">Email inbox integration</h3>
                   <p className="text-sm text-slate-600 mb-4">
                     Connect Gmail or Outlook to sync inbound lead replies and keep thread lifecycle states visible for leasing follow-up.
                   </p>
@@ -883,7 +885,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                               emailStatus.token_status === 'expiring_soon' ? 'text-yellow-600' :
                               'text-red-600'
                             }`}>
-                              {emailStatus.permission_state && emailStatus.permission_state !== 'confirmed' ? 'Permissions need review' : emailStatus.token_status==='refresh_unconfirmed'?'Renewal unconfirmed':emailStatus.token_status==='healthy' && emailStatus.state!=='connected'?'Renewal needed':emailStatus.token_status?.replaceAll('_',' ')}
+                              {emailStatus.permission_state && emailStatus.permission_state !== 'confirmed' ? 'Permissions need review' : emailStatus.token_status==='refresh_unconfirmed'?'Renewal unconfirmed':emailStatus.token_status==='healthy' && emailStatus.state!=='connected'?'Renewal needed':humanize(emailStatus.token_status)}
                             </span>
                             {' '}• Connection:{' '}
                             <span className={`font-medium ${
@@ -915,19 +917,19 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
 
                       <div className="grid grid-cols-3 gap-3">
                         <div className="rounded-lg bg-card/70 p-3 border border-emerald-100">
-                          <p className="text-xs text-muted-foreground">Awaiting Internal Reply</p>
+                          <p className="text-xs text-muted-foreground">Awaiting internal reply</p>
                           <p className="text-lg font-semibold text-foreground">
                             {emailStatus.thread_lifecycle?.awaiting_internal_reply || 0}
                           </p>
                         </div>
                         <div className="rounded-lg bg-card/70 p-3 border border-amber-100">
-                          <p className="text-xs text-muted-foreground">Overdue Internal Reply</p>
+                          <p className="text-xs text-muted-foreground">Overdue internal reply</p>
                           <p className="text-lg font-semibold text-amber-700">
                             {emailStatus.thread_lifecycle?.awaiting_internal_reply_overdue || 0}
                           </p>
                         </div>
                         <div className="rounded-lg bg-card/70 p-3 border border-emerald-100">
-                          <p className="text-xs text-muted-foreground">Awaiting Lead Reply</p>
+                          <p className="text-xs text-muted-foreground">Awaiting lead reply</p>
                           <p className="text-lg font-semibold text-foreground">
                             {emailStatus.thread_lifecycle?.awaiting_lead_reply || 0}
                           </p>
@@ -936,7 +938,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
 
                       {(emailStatus.pending_threads_preview || []).length > 0 && (
                         <div className="rounded-lg bg-card/70 p-3 border border-emerald-100">
-                          <p className="text-xs font-medium text-slate-700 mb-2">Pending Thread Preview</p>
+                          <p className="text-xs font-medium text-slate-700 mb-2">Pending thread preview</p>
                           <div className="space-y-2">
                             {(emailStatus.pending_threads_preview || []).slice(0, 5).map((thread) => (
                               <div key={thread.id} className="flex items-center justify-between gap-2 p-2 rounded bg-slate-50/80">
@@ -944,7 +946,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                                   <p className="text-xs font-medium text-slate-800 truncate">
                                     {thread.subject || 'No subject'}
                                   </p>
-                                  <p className="text-[11px] text-muted-foreground">
+                                  <p className="text-xs text-muted-foreground">
                                     {thread.status || 'unknown'} • {thread.message_count || 0} messages
                                     {thread.overdue && thread.overdue_days
                                       ? ` • overdue ${thread.overdue_days}d`
@@ -954,7 +956,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                                 <button
                                   onClick={() => resolveEmailThread(thread.id)}
                                   disabled={resolvingThreadId === thread.id}
-                                  className="text-[11px] px-2 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                                  className="text-xs px-2 py-1 rounded bg-primary text-primary-foreground hover:brightness-95 disabled:opacity-50"
                                 >
                                   {resolvingThreadId === thread.id ? 'Resolving...' : 'Resolve'}
                                 </button>
@@ -990,12 +992,12 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                         <div className="flex items-center gap-3">
                           <AlertCircle className="w-5 h-5 text-amber-600" />
                           <div className="flex-1">
-                            <p className="text-sm text-amber-900 font-medium">Action Required</p>
+                            <p className="text-sm text-amber-900 font-medium">Action required</p>
                             <p className="text-xs text-amber-700">{emailStatus.permission_message || emailStatus.message || 'Reconnect this email account to restore access.'}</p>
                           </div>
                           <button
                             onClick={() => window.location.href = `/api/lumaleasing/email/connect?propertyId=${currentProperty.id}&provider=${emailStatus.provider || 'google'}`}
-                            className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition-colors text-sm font-medium"
+                            className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:brightness-95 transition-colors text-sm font-medium"
                           >
                             <RefreshCw className="w-4 h-4" />
                             Reconnect
@@ -1015,7 +1017,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                     <div className="flex flex-wrap gap-2">
                       <button
                         onClick={() => window.location.href = `/api/lumaleasing/email/connect?propertyId=${currentProperty.id}&provider=google`}
-                        className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition-colors font-medium"
+                        className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:brightness-95 transition-colors font-medium"
                       >
                         <Mail className="w-4 h-4" />
                         Connect Gmail
@@ -1036,7 +1038,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Lead Capture Prompt</label>
+              <label className="block text-sm font-medium text-slate-700 mb-2">Lead capture prompt</label>
               <textarea
                 value={config.lead_capture_prompt}
                 onChange={(e) => updateConfig('lead_capture_prompt', e.target.value)}
@@ -1046,12 +1048,12 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
             </div>
 
             <div className="space-y-4">
-              <p className="text-sm font-medium text-slate-700">Collect Information</p>
+              <p className="text-sm font-medium text-slate-700">Collect information</p>
               
               {[
                 { key: 'collect_name' as const, label: 'Name' },
-                { key: 'collect_email' as const, label: 'Email Address' },
-                { key: 'collect_phone' as const, label: 'Phone Number' },
+                { key: 'collect_email' as const, label: 'Email address' },
+                { key: 'collect_phone' as const, label: 'Phone number' },
               ].map(({ key, label }) => (
                 <div key={key} className="flex items-center justify-between p-4 bg-slate-50 rounded-lg">
                   <span className="text-slate-700">{label}</span>
@@ -1069,7 +1071,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
 
               <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg">
                 <div>
-                  <p className="text-slate-700">Require Email Before Chat</p>
+                  <p className="text-slate-700">Require email before chat</p>
                   <p className="text-xs text-muted-foreground">User must provide email to start chatting</p>
                 </div>
                 <label className="relative inline-flex items-center cursor-pointer">
@@ -1098,7 +1100,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                   </div>
                 </div>
                 <div className="flex-1">
-                  <h3 className="text-lg font-semibold text-foreground mb-2">Calendar Integration</h3>
+                  <h3 className="text-lg font-semibold text-foreground mb-2">Calendar integration</h3>
                   <p className="text-sm text-slate-600 mb-4">
                     Connect Google Calendar or Outlook Calendar to show real-time availability in the widget.
                     Tours will automatically appear in your calendar.
@@ -1123,7 +1125,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                               calendarStatus.token_status === 'healthy' && calendarStatus.state === 'connected' ? 'text-green-600' :
                               calendarStatus.token_status === 'expiring_soon' ? 'text-yellow-600' :
                               'text-red-600'
-                            }`}>{calendarStatus.permission_state && calendarStatus.permission_state !== 'confirmed' ? 'Permissions need review' : calendarStatus.token_status==='refresh_unconfirmed'?'Renewal unconfirmed':calendarStatus.token_status?.replaceAll('_',' ')}</span>
+                            }`}>{calendarStatus.permission_state && calendarStatus.permission_state !== 'confirmed' ? 'Permissions need review' : calendarStatus.token_status==='refresh_unconfirmed'?'Renewal unconfirmed':humanize(calendarStatus.token_status)}</span>
                             {' '}• Connection:{' '}
                             <span className={`font-medium ${
                               calendarStatus.state === 'connected' ? 'text-green-600' : 'text-amber-700'
@@ -1131,7 +1133,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                               {calendarStatus.state === 'connected' ? 'connected' : calendarStatus.state === 'setup_required' ? 'timezone setup required' : 'reconnect required'}
                             </span>
                             {calendarStatus.last_health_check_at && (
-                              <span> • Last checked: {new Date(calendarStatus.last_health_check_at).toLocaleString()}</span>
+                              <span> • Last checked: {formatWhen(calendarStatus.last_health_check_at)}</span>
                             )}
                           </div>
                           {calendarStatus.webhook_capability?.mode === 'push_watch' && (
@@ -1159,13 +1161,13 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                       {calendarStatus.calendar_sync && (
                         <div className="grid grid-cols-2 gap-3">
                           <div className="rounded-lg bg-card/70 p-3 border border-indigo-100">
-                            <p className="text-xs text-muted-foreground">Synced Calendar Events</p>
+                            <p className="text-xs text-muted-foreground">Synced calendar events</p>
                             <p className="text-lg font-semibold text-foreground">
                               {calendarStatus.calendar_sync.synced_events}
                             </p>
                           </div>
                           <div className="rounded-lg bg-card/70 p-3 border border-indigo-100">
-                            <p className="text-xs text-muted-foreground">Sync Issues</p>
+                            <p className="text-xs text-muted-foreground">Sync issues</p>
                             <p className={`text-lg font-semibold ${
                               calendarStatus.calendar_sync.degraded ? 'text-amber-700' : 'text-foreground'
                             }`}>
@@ -1182,7 +1184,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                         <div className="flex items-center gap-3">
                           <AlertCircle className="w-5 h-5 text-amber-600" />
                           <div className="flex-1">
-                            <p className="text-sm text-amber-900 font-medium">Action Required</p>
+                            <p className="text-sm text-amber-900 font-medium">Action required</p>
                             <p className="text-xs text-amber-700">{calendarStatus.permission_message || 'Your calendar needs to be reconnected'}</p>
                           </div>
                           <button
@@ -1240,7 +1242,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                         className="flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-lg hover:bg-slate-800 transition-colors font-medium"
                       >
                         <Calendar className="w-4 h-4" />
-                        Connect Outlook Calendar
+                        Connect Outlook calendar
                       </button>
                     </div>
                   )}
@@ -1260,7 +1262,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
             <div className="bg-slate-50 border border-border rounded-xl p-4">
               <div className="flex items-center justify-between mb-3">
                 <div>
-                  <h4 className="text-sm font-semibold text-foreground">Booking Recovery</h4>
+                  <h4 className="text-sm font-semibold text-foreground">Booking recovery</h4>
                   <p className="text-xs text-slate-600">
                     Recover from booking issues with operator-triggered reschedule and cancel actions.
                   </p>
@@ -1283,7 +1285,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
 
               {recoveryLoading&&<p role="status" className="mb-3 text-sm text-muted-foreground">Loading bookings…</p>}
               {!recoveryLoading&&!recoveryError&&recoveryBookings.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No bookings available for recovery actions.</p>
+                <p className="text-xs text-muted-foreground">No bookings need attention.</p>
               ) : (
                 <div className="space-y-3">
                   {recoveryBookings.map((booking) => (
@@ -1298,7 +1300,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                             {({external_drift:'Time changed — review needed',external_missing:'Event missing — review needed',external_cancelled:'Cancelled — review needed',synced:'Up to date',pending:'Update pending'} as Record<string,string>)[booking.calendar_event?.sync_status||''] || 'Not confirmed'}
                           </p>
                         </div>
-                        <span className="text-[11px] text-muted-foreground font-mono">{booking.id.slice(0, 8)}</span>
+                        <span className="text-xs text-muted-foreground font-mono">{booking.id.slice(0, 8)}</span>
                       </div>
 
                       {booking.calendar_event?.sync_status?.startsWith('external_')?<CalendarChangeReview
@@ -1366,13 +1368,13 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                   ))}
                 </div>
               )}
-              {recoveryCursor&&<button disabled={recoveryLoading} onClick={()=>void loadRecoveryBookings(recoveryCursor)} className="mt-3 rounded border bg-card px-3 py-2 text-sm disabled:opacity-50">Load more bookings</button>}
+              {recoveryCursor&&<button disabled={recoveryLoading} onClick={()=>void loadRecoveryBookings(recoveryCursor)} className="mt-3 rounded border bg-card px-3 py-2 text-sm disabled:opacity-50" aria-label="Load more bookings">Show more</button>}
             </div>
 
             {/* Tour Settings */}
             <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg">
               <div>
-                <p className="font-medium text-foreground">Enable Tour Booking</p>
+                <p className="font-medium text-foreground">Enable tour booking</p>
                 <p className="text-sm text-muted-foreground">Allow visitors to schedule tours via chat</p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">

@@ -79,7 +79,7 @@ export function ExportButton({ getData, disabled = false, className = '' }: Expo
       {isOpen && !disabled && (
         <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-lg border border-slate-200 py-1 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
           <div className="px-3 py-2 border-b border-slate-100">
-            <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Export Format</p>
+            <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Export format</p>
           </div>
           
           <button

@@ -1,4 +1,5 @@
 'use client'
+import { formatWhen } from '@/utils/format/display'
 import { HistoryNote } from '@/components/ui/decision-note'
 import {useEffect,useState} from 'react'
 import {savedEditorialRequest} from '@/utils/forgestudio/client'
@@ -21,13 +22,13 @@ export function PublicationRecovery({publicationId,onSaved}:{publicationId:strin
  const active=data?.job?.lifecycle_status==='running'&&(!data.job.lease_expires_at||Date.parse(data.job.lease_expires_at)>Date.now())
  const closed=data&&['published','cancelled'].includes(data.publication.status)
  return <section aria-label="Publication evidence and recovery" className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-slate-900">
-  <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">Publication evidence</h4><button type="button" onClick={()=>setReload(x=>x+1)} disabled={busy} className="text-sm underline">Reload saved evidence</button></div>
+  <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">Publication evidence</h4><button type="button" onClick={()=>setReload(x=>x+1)} disabled={busy} className="text-sm underline" aria-label="Reload saved evidence">Refresh</button></div>
   {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
   {!data&&!error&&<p role="status">Loading saved evidence…</p>}
   {data&&<>
-   <ul className="space-y-2 text-sm">{data.receipts.map(receipt=><li key={receipt.id}><strong>{labels[receipt.kind]||'Saved publication evidence'}</strong> · {new Date(receipt.created_at).toLocaleString()}{receipt.evidence.reason&&<HistoryNote value={receipt.evidence.reason}/>}{receipt.evidence.providerPostId&&<p>Post: {receipt.evidence.providerPostId}</p>}</li>)}</ul>
-   {data.receipts.length===0&&<p className="text-sm">No new publication receipt is saved. Older attempts must be reviewed before recovery.</p>}
-   {active?<p className="text-sm">A worker still owns this publication. Reload its evidence after the current attempt ends.</p>:!closed&&<>
+   <ul className="space-y-2 text-sm">{data.receipts.map(receipt=><li key={receipt.id}><strong>{labels[receipt.kind]||'Saved publication evidence'}</strong> · {formatWhen(receipt.created_at)}{receipt.evidence.reason&&<HistoryNote value={receipt.evidence.reason}/>}{receipt.evidence.providerPostId&&<p>Post: {receipt.evidence.providerPostId}</p>}</li>)}</ul>
+   {data.receipts.length===0&&<p className="text-sm">No new post result has been saved. Review the earlier attempts before trying again.</p>}
+   {active?<p className="text-sm">This post is still being published. Reload after the current attempt finishes.</p>:!closed&&<>
     <p className="text-sm">{intent?`A write may have reached account ${intent.evidence.snapshot?.accountId||'shown in the saved schedule'}. Check the exact content at that destination. This page cannot resend it.`:'After resolving the problem, a manager can resume only if the saved history proves no provider write was authorized.'}</p>
     <label className="block text-sm">Evidence reviewed<textarea aria-label="Publication recovery evidence" value={reason} onChange={e=>setReason(e.target.value)} maxLength={2000} className="mt-1 block w-full rounded border p-2"/></label>
     {intent&&<>

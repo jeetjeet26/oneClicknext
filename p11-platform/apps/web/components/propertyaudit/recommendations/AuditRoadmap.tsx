@@ -70,10 +70,10 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 const SEVERITY_STYLES: Record<string, string> = {
     critical: 'bg-red-600 text-white',
-    high: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
-    medium: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
-    low: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-    info: 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300',
+    high: 'bg-red-100 text-red-700',
+    medium: 'bg-yellow-100 text-yellow-700',
+    low: 'bg-blue-100 text-blue-700',
+    info: 'bg-gray-100 text-gray-600',
 };
 const STATUS_LABELS: Record<string, string> = {
     todo: 'To Do',
@@ -215,22 +215,22 @@ export function AuditRoadmap({ propertyId, runId }: AuditRoadmapProps) {
         .filter(f => f.status !== 'fixed' && f.status !== 'wont_fix')
         .reduce((sum, f) => sum + (f.occurrences || 0), 0);
     if (loading) {
-        return (<div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        return (<div className="bg-white rounded-xl border border-gray-200 p-6">
         <div className="animate-pulse space-y-4">
-          <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded w-1/3"/>
-          <div className="h-24 bg-gray-200 dark:bg-gray-700 rounded"/>
-          <div className="h-24 bg-gray-200 dark:bg-gray-700 rounded"/>
+          <div className="h-6 bg-gray-200 rounded w-1/3"/>
+          <div className="h-24 bg-gray-200 rounded"/>
+          <div className="h-24 bg-gray-200 rounded"/>
         </div>
       </div>);
     }
     const noCrawlYet = !crawl && findings.length === 0;
     return (<div className="space-y-6">
       {/* Crawl status */}
-      {crawl && (<div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 flex items-center justify-between">
+      {crawl && (<div className="bg-white rounded-xl border border-gray-200 p-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Globe className="w-5 h-5 text-indigo-500"/>
             <div>
-              <div className="text-sm font-medium text-gray-900 dark:text-white">
+              <div className="text-sm font-medium text-gray-900">
                 Full-site technical crawl
                 <span className="ml-2 text-xs text-gray-500 break-all">{crawl.seed_url}</span>
               </div>
@@ -244,8 +244,8 @@ export function AuditRoadmap({ propertyId, runId }: AuditRoadmapProps) {
           </div>
           <div className="flex items-center gap-4 text-center">
             <div>
-              <div className="text-lg font-bold text-gray-900 dark:text-white">{openCount}</div>
-              <div className="text-xs text-gray-500">Open Issues</div>
+              <div className="text-lg font-bold text-gray-900">{openCount}</div>
+              <div className="text-xs text-gray-500">Open issues</div>
             </div>
             <div>
               <div className="text-lg font-bold text-amber-600">{totalOccurrences.toLocaleString()}</div>
@@ -258,9 +258,9 @@ export function AuditRoadmap({ propertyId, runId }: AuditRoadmapProps) {
           </div>
         </div>)}
 
-      {noCrawlYet && (<div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 text-center">
+      {noCrawlYet && (<div className="bg-white rounded-xl border border-gray-200 p-6 text-center">
           <Wrench className="w-10 h-10 text-gray-300 mx-auto mb-3"/>
-          <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-1">No site crawl yet</h3>
+          <h3 className="text-lg font-medium text-gray-900 mb-1">No site crawl yet</h3>
           <p className="text-sm text-gray-500">
             Run a GEO audit to trigger the full-site technical crawl. Findings and the LLM roadmap will appear here.
           </p>
@@ -270,45 +270,45 @@ export function AuditRoadmap({ propertyId, runId }: AuditRoadmapProps) {
       {recommendationSource === 'llm_analyst' && recommendations.length > 0 && (<div className="space-y-4">
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-indigo-500"/>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Strategic Roadmap</h3>
+            <h3 className="text-lg font-semibold text-gray-900">Strategic roadmap</h3>
             <span className="text-xs text-gray-500">
               Generated from crawl findings and AI visibility data
               {recommendations[0]?.model_used ? ` (${recommendations[0].model_used})` : ''}
             </span>
           </div>
-          {recommendations.map(rec => (<div key={rec.id} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
+          {recommendations.map(rec => (<div key={rec.id} className="bg-white rounded-xl border border-gray-200 p-5">
               <div className="flex items-start justify-between gap-3 mb-2">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className={`px-2 py-0.5 text-xs font-medium rounded ${SEVERITY_STYLES[rec.priority] || SEVERITY_STYLES.info}`}>
                     {rec.priority.toUpperCase()}
                   </span>
-                  <span className="px-2 py-0.5 text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded">
+                  <span className="px-2 py-0.5 text-xs bg-gray-100 text-gray-600 rounded">
                     {rec.type.replace(/_/g, ' ')}
                   </span>
-                  {rec.owner && (<span className="px-2 py-0.5 text-xs bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 rounded">
+                  {rec.owner && (<span className="px-2 py-0.5 text-xs bg-indigo-50 text-indigo-700 rounded">
                       {OWNER_LABELS[rec.owner] || rec.owner}
                     </span>)}
                 </div>
               </div>
-              <h4 className="text-base font-semibold text-gray-900 dark:text-white mb-2">{rec.title}</h4>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-3 whitespace-pre-line">{rec.narrative}</p>
+              <h4 className="text-base font-semibold text-gray-900 mb-2">{rec.title}</h4>
+              <p className="text-sm text-gray-600 mb-3 whitespace-pre-line">{rec.narrative}</p>
 
-              {rec.proposed_changes?.length > 0 && (<div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
-                  <div className="px-3 py-2 bg-gray-50 dark:bg-gray-900/30 text-xs font-medium text-gray-700 dark:text-gray-300">
+              {rec.proposed_changes?.length > 0 && (<div className="border border-gray-200 rounded-lg overflow-hidden">
+                  <div className="px-3 py-2 bg-gray-50 text-xs font-medium text-gray-700">
                     Proposed changes ({rec.proposed_changes.length})
                   </div>
-                  <div className="divide-y divide-gray-100 dark:divide-gray-700">
+                  <div className="divide-y divide-gray-100">
                     {rec.proposed_changes.map((change, idx) => (<div key={idx} className="p-3 text-sm">
                         <div className="flex items-center justify-between gap-2 mb-1">
                           <span className="text-xs text-gray-500 break-all">{change.url}</span>
-                          <span className="px-1.5 py-0.5 text-[10px] uppercase tracking-wide bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded shrink-0">
+                          <span className="px-1.5 py-0.5 text-xs uppercase tracking-wide bg-gray-100 text-gray-600 rounded shrink-0">
                             {change.field.replace(/_/g, ' ')}
                           </span>
                         </div>
                         {change.current && (<div className="text-xs text-gray-400 line-through mb-1 break-words">{change.current}</div>)}
                         <div className="flex items-start gap-2">
-                          <span className="flex-1 text-gray-900 dark:text-white break-words">{change.proposed}</span>
-                          <button onClick={() => handleCopy(change.proposed, `${rec.id}-${idx}`)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0" title="Copy proposed copy">
+                          <span className="flex-1 text-gray-900 break-words">{change.proposed}</span>
+                          <button onClick={() => handleCopy(change.proposed, `${rec.id}-${idx}`)} className="text-gray-400 hover:text-gray-600 shrink-0" title="Copy proposed copy">
                             {copiedKey === `${rec.id}-${idx}` ? (<CheckCircle2 className="w-4 h-4 text-green-500"/>) : (<Copy className="w-4 h-4"/>)}
                           </button>
                         </div>
@@ -318,7 +318,7 @@ export function AuditRoadmap({ propertyId, runId }: AuditRoadmapProps) {
                 </div>)}
 
               {(rec.grounding?.query_evidence?.length || 0) > 0 && (<div className="mt-3 flex flex-wrap gap-1.5">
-                  {rec.grounding.query_evidence!.slice(0, 5).map((prompt, idx) => (<span key={idx} className="px-2 py-0.5 text-xs bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-300 rounded">
+                  {rec.grounding.query_evidence!.slice(0, 5).map((prompt, idx) => (<span key={idx} className="px-2 py-0.5 text-xs bg-purple-50 text-purple-700 rounded">
                       “{prompt}”
                     </span>))}
                 </div>)}
@@ -330,26 +330,26 @@ export function AuditRoadmap({ propertyId, runId }: AuditRoadmapProps) {
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-2">
               <Wrench className="w-5 h-5 text-indigo-500"/>
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Technical Findings</h3>
+              <h3 className="text-lg font-semibold text-gray-900">Technical findings</h3>
               <span className="text-xs text-gray-500">Edits for your web developer and content team</span>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
-              <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} className="px-3 py-1 text-xs border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
-                <option value="all">All Categories</option>
+              <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} className="px-3 py-1 text-xs border border-gray-200 rounded-lg bg-white text-gray-900">
+                <option value="all">All categories</option>
                 {Object.entries(CATEGORY_LABELS).map(([value, label]) => (<option key={value} value={value}>{label}</option>))}
               </select>
-              <select value={severityFilter} onChange={e => setSeverityFilter(e.target.value)} className="px-3 py-1 text-xs border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
-                <option value="all">All Severities</option>
+              <select value={severityFilter} onChange={e => setSeverityFilter(e.target.value)} className="px-3 py-1 text-xs border border-gray-200 rounded-lg bg-white text-gray-900">
+                <option value="all">All severities</option>
                 <option value="critical">Critical</option>
                 <option value="high">High</option>
                 <option value="medium">Medium</option>
                 <option value="low">Low</option>
               </select>
-              <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="px-3 py-1 text-xs border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
+              <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="px-3 py-1 text-xs border border-gray-200 rounded-lg bg-white text-gray-900">
                 <option value="open">Open</option>
-                <option value="all">All Statuses</option>
-                <option value="todo">To Do</option>
-                <option value="in_progress">In Progress</option>
+                <option value="all">All statuses</option>
+                <option value="todo">To do</option>
+                <option value="in_progress">In progress</option>
                 <option value="fixed">Fixed</option>
                 <option value="wont_fix">Won&apos;t Fix</option>
               </select>
@@ -358,14 +358,14 @@ export function AuditRoadmap({ propertyId, runId }: AuditRoadmapProps) {
             </div>
           </div>
 
-          {groupedFindings.map(([category, categoryFindings]) => (<div key={category} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
-              <div className="px-4 py-2.5 bg-gray-50 dark:bg-gray-900/30 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">
+          {groupedFindings.map(([category, categoryFindings]) => (<div key={category} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+              <div className="px-4 py-2.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                <span className="text-sm font-semibold text-gray-800">
                   {CATEGORY_LABELS[category] || category}
                 </span>
                 <span className="text-xs text-gray-500">{categoryFindings.length} issue(s)</span>
               </div>
-              <div className="divide-y divide-gray-100 dark:divide-gray-700">
+              <div className="divide-y divide-gray-100">
                 {categoryFindings.map(finding => {
                     const isExpanded = expanded.has(finding.id);
                     return (<div key={finding.id} className="p-4">
@@ -375,42 +375,42 @@ export function AuditRoadmap({ propertyId, runId }: AuditRoadmapProps) {
                         </button>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap mb-1">
-                            <span className={`px-2 py-0.5 text-[10px] font-semibold uppercase rounded ${SEVERITY_STYLES[finding.severity]}`}>
+                            <span className={`px-2 py-0.5 text-xs font-semibold uppercase rounded ${SEVERITY_STYLES[finding.severity]}`}>
                               {finding.severity}
                             </span>
-                            <span className="text-sm font-medium text-gray-900 dark:text-white">{finding.title}</span>
+                            <span className="text-sm font-medium text-gray-900">{finding.title}</span>
                             {finding.status === 'fixed' && (<span className="flex items-center gap-1 text-xs text-green-600">
                                 <CheckCircle2 className="w-3.5 h-3.5"/> Fixed {formatDate(finding.fixed_at)}
                               </span>)}
                           </div>
-                          <p className="text-sm text-gray-600 dark:text-gray-400">{finding.description}</p>
+                          <p className="text-sm text-gray-600">{finding.description}</p>
                           <div className="mt-2 flex items-center gap-4 text-xs text-gray-500 flex-wrap">
                             <span className="font-medium text-amber-600">{finding.occurrences.toLocaleString()} occurrence(s)</span>
                             <span>Discovered {formatDate(finding.first_detected_at)}</span>
                             <div className="flex items-center gap-1.5">
                               <span>Status:</span>
-                              <select value={finding.status} disabled={savingId === finding.id} onChange={e => updateFinding(finding.id, { status: e.target.value })} className="px-2 py-0.5 text-xs border border-gray-200 dark:border-gray-700 rounded bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
+                              <select value={finding.status} disabled={savingId === finding.id} onChange={e => updateFinding(finding.id, { status: e.target.value })} className="px-2 py-0.5 text-xs border border-gray-200 rounded bg-white text-gray-900">
                                 {Object.entries(STATUS_LABELS).map(([value, label]) => (<option key={value} value={value}>{label}</option>))}
                               </select>
                             </div>
                             <div className="flex items-center gap-1.5">
                               <span>Owner:</span>
-                              <select value={finding.owner || ''} disabled={savingId === finding.id} onChange={e => updateFinding(finding.id, { owner: e.target.value || null })} className="px-2 py-0.5 text-xs border border-gray-200 dark:border-gray-700 rounded bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
+                              <select value={finding.owner || ''} disabled={savingId === finding.id} onChange={e => updateFinding(finding.id, { owner: e.target.value || null })} className="px-2 py-0.5 text-xs border border-gray-200 rounded bg-white text-gray-900">
                                 <option value="">Unassigned</option>
                                 {Object.entries(OWNER_LABELS).map(([value, label]) => (<option key={value} value={value}>{label}</option>))}
                               </select>
                             </div>
                           </div>
-                          {isExpanded && (<div className="mt-3 p-3 bg-gray-50 dark:bg-gray-900/30 rounded-lg">
-                              <div className="text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                          {isExpanded && (<div className="mt-3 p-3 bg-gray-50 rounded-lg">
+                              <div className="text-xs font-medium text-gray-700 mb-1.5">
                                 Affected URLs ({finding.affected_url_count.toLocaleString()} total
                                 {finding.affected_urls.length < finding.affected_url_count ? `, showing ${finding.affected_urls.length}` : ''})
                               </div>
                               <ul className="space-y-0.5 max-h-48 overflow-y-auto">
-                                {finding.affected_urls.map((url, idx) => (<li key={idx} className="text-xs text-gray-600 dark:text-gray-400 break-all">{url}</li>))}
+                                {finding.affected_urls.map((url, idx) => (<li key={idx} className="text-xs text-gray-600 break-all">{url}</li>))}
                               </ul>
                               <div className="mt-3">
-                                <textarea defaultValue={finding.notes || ''} placeholder="Notes for your team…" rows={2} className="w-full px-2 py-1.5 text-xs border border-gray-200 dark:border-gray-700 rounded bg-white dark:bg-gray-800 text-gray-900 dark:text-white" onBlur={e => {
+                                <textarea defaultValue={finding.notes || ''} placeholder="Notes for your team…" rows={2} className="w-full px-2 py-1.5 text-xs border border-gray-200 rounded bg-white text-gray-900" onBlur={e => {
                                 if (e.target.value !== (finding.notes || '')) {
                                     updateFinding(finding.id, { notes: e.target.value });
                                 }
@@ -424,13 +424,13 @@ export function AuditRoadmap({ propertyId, runId }: AuditRoadmapProps) {
               </div>
             </div>))}
 
-          {filteredFindings.length === 0 && (<div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 text-center text-sm text-gray-500">
+          {filteredFindings.length === 0 && (<div className="bg-white rounded-xl border border-gray-200 p-6 text-center text-sm text-gray-500">
               No findings match the selected filters.
             </div>)}
         </div>)}
 
       {/* Legacy fallback while the first crawl/analysis hasn't completed */}
-      {(recommendationSource === 'pending_analyst' || recommendationSource === 'legacy_rules') && findings.length > 0 && (<div className="flex items-center gap-2 p-3 bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-900 rounded-lg text-sm text-amber-800 dark:text-amber-200">
+      {(recommendationSource === 'pending_analyst' || recommendationSource === 'legacy_rules') && findings.length > 0 && (<div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
           <AlertTriangle className="w-4 h-4 shrink-0"/>
           The property-specific roadmap is written from this crawl’s findings and tracked prompts. It is not ready yet — use the technical findings above, not a generic playbook.
         </div>)}

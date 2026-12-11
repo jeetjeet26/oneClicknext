@@ -1,11 +1,12 @@
 'use client';
+import { formatWhen } from '@/utils/format/display'
 import {HistoryNote} from '@/components/ui/decision-note';
 import { useEffect, useRef, useState } from 'react';
 import type { AuditDecisionController, AuditReply } from '@/utils/propertyaudit/use-audit-decisions';
 export const auditButton = 'rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-40', auditField = 'mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm';
 export function AuditDecisionRecovery({ controller: c }: {
     controller: AuditDecisionController;
-}) { return <div className="space-y-2">{c.error && <p role="alert" className="rounded-lg border border-amber-500 p-3 text-sm">{c.error}</p>}{c.notice && <p role="status" className="rounded-lg border border-border p-3 text-sm">{c.notice}</p>}{c.pending && <section aria-label="Saved audit request" className="rounded-lg border border-border p-3 text-sm"><p>Check the last request before making another change. Cancelling an unused request prevents it from arriving later; an already saved decision stays recorded.</p><div className="mt-3 flex flex-wrap gap-2"><button className={auditButton} disabled={c.busy} onClick={() => void c.recover()}>Check audit request</button><button className={auditButton} disabled={c.busy || !c.canManage} onClick={() => void c.cancel()}>Cancel unused audit request</button></div></section>}</div>; }
+}) { return <div className="space-y-2">{c.error && <p role="alert" className="rounded-lg border border-amber-500 p-3 text-sm">{c.error}</p>}{c.notice && <p role="status" className="rounded-lg border border-border p-3 text-sm">{c.notice}</p>}{c.pending && <section aria-label="Saved audit request" className="rounded-lg border border-border p-3 text-sm"><p>Check the last request before making another change. Cancelling an unused request prevents it from arriving later; an already saved decision stays recorded.</p><div className="mt-3 flex flex-wrap gap-2"><button className={auditButton} disabled={c.busy} onClick={() => void c.recover()} aria-label="Check audit request">Check</button><button className={auditButton} disabled={c.busy || !c.canManage} onClick={() => void c.cancel()}>Cancel unused audit request</button></div></section>}</div>; }
 export function useAuditPage(c: AuditDecisionController, kind: string, filters: Record<string, string> = {}) {
     const [data, setData] = useState<AuditReply | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState(''), generation = useRef(0), filterKey = JSON.stringify(filters);
     async function load(offset = 0, expectedHash?: string) {
@@ -56,7 +57,7 @@ export function AuditDecisionHistory({ controller: c }: { controller: AuditDecis
   {page.data?.count === 0 && <p className="text-sm text-muted-foreground">No changes yet.</p>}
   <ol className="divide-y">{page.data?.items?.map(h => <li key={String(h.id)} className="py-3 text-sm">
    <p>{names[String(h.operation)] || 'Audit updated'} · {String(h.actorName)}</p>
-   <time dateTime={String(h.created_at)} className="text-xs text-muted-foreground">{new Date(String(h.created_at)).toLocaleString()}</time>
+   <time dateTime={String(h.created_at)} className="text-xs text-muted-foreground">{formatWhen(String(h.created_at))}</time>
    <HistoryNote value={row(h.input).reason}/>
   </li>)}</ol>
   <AuditPageButtons page={page} label="changes"/>

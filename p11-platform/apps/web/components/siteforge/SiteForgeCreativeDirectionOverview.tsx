@@ -87,7 +87,7 @@ export function SiteForgeCreativeDirectionOverview({
                           className="h-14"
                           style={{ backgroundColor: color.hex }}
                         />
-                        <div className="p-2 text-[11px]">
+                        <div className="p-2 text-xs">
                           <span className="block font-medium">{color.name}</span>
                           <span className="block capitalize text-muted-foreground">
                             {color.role}
@@ -131,7 +131,7 @@ export function SiteForgeCreativeDirectionOverview({
                     style={{ backgroundColor: color }}
                     title={color}
                   />
-                  <div className="p-2 text-[11px]">
+                  <div className="p-2 text-xs">
                     <span className="block capitalize">{role}</span>
                     <span className="font-mono text-muted-foreground">{color}</span>
                   </div>

@@ -52,7 +52,7 @@ export default async function SiteForgePreviewPage({
       <div className="mb-6">
         <Link
           href="/dashboard/siteforge"
-          className="text-sm text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white flex items-center space-x-1 font-medium"
+          className="text-sm text-gray-600 hover:text-gray-900 flex items-center space-x-1 font-medium"
         >
           <span>←</span>
           <span>Back to SiteForge</span>

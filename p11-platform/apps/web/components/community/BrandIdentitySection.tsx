@@ -83,7 +83,7 @@ function FormalBrandBookCard({ brandAsset, propertyId }: any) {
         <div>
           <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-indigo-600" />
-            Brand Book
+            Brand book
           </h3>
           <p className="text-sm text-gray-500 mt-1">
             Generated via BrandForge AI
@@ -109,7 +109,7 @@ function FormalBrandBookCard({ brandAsset, propertyId }: any) {
       <div className="grid grid-cols-3 gap-4 mb-4">
         <div className="bg-gray-50 rounded-lg p-3 text-center">
           <Palette className="w-4 h-4 text-indigo-600 mx-auto mb-1" />
-          <p className="text-xs font-medium text-gray-500">Brand Name</p>
+          <p className="text-xs font-medium text-gray-500">Brand name</p>
           <p className="text-sm font-semibold text-gray-900">
             {brandAsset.brandName || 'Generated'}
           </p>
@@ -149,7 +149,7 @@ function FormalBrandBookCard({ brandAsset, propertyId }: any) {
             className="text-sm text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1"
           >
             <Eye className="w-3.5 h-3.5" />
-            View Details
+            View details
           </Link>
           {brandAsset.pdfUrl && (
             <a

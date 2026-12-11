@@ -38,7 +38,7 @@ export function ClientPortalHeader({
           </span>
         </Link>
         <nav aria-label="Client navigation" className="portal-nav">
-          {[...portalNavigation, ...portalProducts.filter(p => ["marketvision", "reviewflow"].includes(p.id)).map(p => ({ href: p.href, label: p.name, icon: BarChart3 }))]
+          {[...portalNavigation, ...portalProducts.filter(p => ["marketvision", "reviewflow"].includes(p.id)).map(p => ({ href: p.href, label: p.id === "marketvision" ? "Market" : "Reviews", icon: BarChart3 }))]
             .filter(item => !["/client/performance", "/client/reports"].includes(item.href) || products.includes("reporting"))
             .filter(item => !["/client/marketvision", "/client/reviewflow"].includes(item.href) || products.some(p => item.href === "/client/" + p))
             .filter(

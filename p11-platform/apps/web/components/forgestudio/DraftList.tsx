@@ -1,5 +1,6 @@
 'use client'
 
+import { confirmAction, notify } from '@/components/ui/AppDialogs'
 import {loadSocialConnections} from '@/utils/forgestudio/connections-client'
 
 import { useState, useEffect, useCallback } from 'react'
@@ -133,7 +134,7 @@ export function DraftList({ propertyId, onEditDraft, refreshTrigger }: DraftList
   }
 
   const handleDelete = async (draftId: string) => {
-    if (!confirm('Are you sure you want to delete this draft?')) return
+    if (!(await confirmAction('Are you sure you want to delete this draft?'))) return
 
     try {
       const res = await fetch(`/api/forgestudio/drafts?draftId=${draftId}`, {
@@ -177,7 +178,7 @@ export function DraftList({ propertyId, onEditDraft, refreshTrigger }: DraftList
         .filter((c) => c.is_active===true && c.platform === draft.platform)
 
       if (activeConnections.length === 0) {
-        alert(`No active ${draft.platform} connection found. Please connect your account in the Connections tab.`)
+        notify(`No active ${draft.platform} connection found. Please connect your account in the Connections tab.`)
         return
       }
 
@@ -195,11 +196,11 @@ export function DraftList({ propertyId, onEditDraft, refreshTrigger }: DraftList
         fetchDrafts()
       } else {
         const data = await res.json()
-        alert(data.error || 'Publishing failed')
+        notify(data.error || 'Publishing failed')
       }
     } catch (err) {
       console.error('Error publishing draft:', err)
-      alert('Publishing failed. Please try again.')
+      notify('Publishing failed. Please try again.')
     }
   }
 
@@ -229,11 +230,11 @@ export function DraftList({ propertyId, onEditDraft, refreshTrigger }: DraftList
         setSelectedDraftForMedia(null)
       } else {
         const data = await res.json()
-        alert(data.error || 'Failed to attach media')
+        notify(data.error || 'Failed to attach media')
       }
     } catch (err) {
       console.error('Error attaching media:', err)
-      alert('Failed to attach media. Please try again.')
+      notify('Failed to attach media. Please try again.')
     }
   }
 
@@ -245,7 +246,7 @@ export function DraftList({ propertyId, onEditDraft, refreshTrigger }: DraftList
   return (
     <div className="space-y-6">
       {/* Filters & Search */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
+      <div className="bg-white rounded-xl border border-slate-200 p-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           {/* Status Filters */}
           <div className="flex flex-wrap gap-2">
@@ -257,8 +258,8 @@ export function DraftList({ propertyId, onEditDraft, refreshTrigger }: DraftList
                   onClick={() => setStatusFilter(filter.id)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
                     statusFilter === filter.id
-                      ? 'bg-violet-100 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      ? 'bg-violet-100 text-violet-700'
+                      : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -277,19 +278,19 @@ export function DraftList({ propertyId, onEditDraft, refreshTrigger }: DraftList
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search drafts..."
-                className="pl-9 pr-4 py-2 border border-slate-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white text-sm w-48"
+                className="pl-9 pr-4 py-2 border border-slate-200 rounded-lg bg-white text-slate-900 text-sm w-48"
               />
             </div>
-            <div className="flex items-center border border-slate-200 dark:border-slate-600 rounded-lg overflow-hidden">
+            <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden">
               <button
                 onClick={() => setViewMode('grid')}
-                className={`p-2 ${viewMode === 'grid' ? 'bg-violet-100 dark:bg-violet-500/20 text-violet-600' : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
+                className={`p-2 ${viewMode === 'grid' ? 'bg-violet-100 text-violet-600' : 'text-slate-400 hover:bg-slate-100'}`}
               >
                 <Grid className="w-4 h-4" />
               </button>
               <button
                 onClick={() => setViewMode('list')}
-                className={`p-2 ${viewMode === 'list' ? 'bg-violet-100 dark:bg-violet-500/20 text-violet-600' : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
+                className={`p-2 ${viewMode === 'list' ? 'bg-violet-100 text-violet-600' : 'text-slate-400 hover:bg-slate-100'}`}
               >
                 <List className="w-4 h-4" />
               </button>
@@ -312,16 +313,16 @@ export function DraftList({ propertyId, onEditDraft, refreshTrigger }: DraftList
 
       {/* Error State */}
       {error && (
-        <div className="p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl text-red-600 dark:text-red-400">
+        <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-red-600">
           {error}
         </div>
       )}
 
       {/* Empty State */}
       {!loading && !error && filteredDrafts.length === 0 && (
-        <div className="text-center py-12 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-          <FileText className="w-12 h-12 mx-auto text-slate-300 dark:text-slate-600 mb-4" />
-          <h3 className="text-lg font-medium text-slate-900 dark:text-white mb-2">
+        <div className="text-center py-12 bg-white rounded-xl border border-slate-200">
+          <FileText className="w-12 h-12 mx-auto text-slate-300 mb-4" />
+          <h3 className="text-lg font-medium text-slate-900 mb-2">
             No drafts found
           </h3>
           <p className="text-slate-500">

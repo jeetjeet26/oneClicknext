@@ -1,4 +1,5 @@
 'use client'
+import { formatWhen, humanize } from '@/utils/format/display'
 import {useEffect, useState} from 'react'
 
 type Schedule = {enabled:boolean;interval_hours:number;revision:number;next_due_at:string;last_state:string|null}
@@ -18,7 +19,7 @@ export function CommunitySources({propertyId}:{propertyId:string}) {
     return()=>{active=false}
   },[propertyId,attempt])
   async function sync(sourceId:string){
-    setBusy(true);setMessage('Checking the configured folder and retaining changed originals…')
+    setBusy(true);setMessage('Checking the configured folder and keeping changed originals…')
     try{
       const r=await fetch('/api/community-brain/sources',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({propertyId,sourceId})})
       const v=await r.json();if(!r.ok)throw Error(v.error)
@@ -38,19 +39,19 @@ export function CommunitySources({propertyId}:{propertyId:string}) {
   }
   return <section className="space-y-3 rounded-xl border p-5">
     <h2 className="font-medium">Connected originals</h2>
-    <p className="text-sm text-muted-foreground">Drive and Dropbox use the same private file review process. Google documents are retained as versioned Office exports. Configure a source folder in the asset library; each folder supports up to 1,000 supported files at its top level.</p>
+    <p className="text-sm text-muted-foreground">Drive and Dropbox files go through the same review. Google documents are saved as Office files. Each folder supports up to 1,000 files at its top level.</p>
     {loading&&<p role="status">Loading connected folders…</p>}{readError&&<div role="alert"><p>{readError}</p><button className="console-action mt-2" onClick={()=>{setLoading(true);setReadError('');setSources([]);setAttempt(value=>value+1)}}>Try again</button></div>}
     {message&&<p role="status" className="text-sm">{message}</p>}
     {sources.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-      <div><p className="text-sm">{s.external_folder_name??s.provider.replaceAll('_',' ')} · {s.status}</p>
-        {s.last_synced_at&&<p className="text-xs text-muted-foreground">Last check: {new Date(s.last_synced_at).toLocaleString()}</p>}
-        {s.schedule?.enabled&&<p className="text-xs text-muted-foreground">Next check after {new Date(s.schedule.next_due_at).toLocaleString()}</p>}
+      <div><p className="text-sm">{s.external_folder_name??humanize(s.provider)} · {s.status}</p>
+        {s.last_synced_at&&<p className="text-xs text-muted-foreground">Last check: {formatWhen(s.last_synced_at)}</p>}
+        {s.schedule?.enabled&&<p className="text-xs text-muted-foreground">Next check after {formatWhen(s.schedule.next_due_at)}</p>}
         {s.schedule?.last_state==='authorization_or_source_changed'&&<p className="text-xs">Automatic checks stopped because the source or its access changed.</p>}
       </div>
       <label className="text-sm">Automatic checks <select className="ml-2 rounded border bg-background p-2" value={s.schedule?.enabled?s.schedule.interval_hours:0} disabled={busy||s.status==='revoked'||s.status==='paused'} onChange={e=>void schedule(s,Number(e.target.value))}>
         <option value={0}>Paused</option><option value={1}>Hourly</option><option value={6}>Every 6 hours</option><option value={24}>Daily</option><option value={168}>Weekly</option>
       </select></label>
-      <button className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50" disabled={busy||s.status==='revoked'||s.status==='paused'} onClick={()=>void sync(s.id)}>Check and import originals</button>
+      <button className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50" disabled={busy||s.status==='revoked'||s.status==='paused'} onClick={()=>void sync(s.id)} aria-label="Check and import originals">Check</button>
     </div>)}
     {!loading&&!readError&&sources.length===0&&<p className="text-sm">No connected folders for this community.</p>}
     <p className="text-xs text-muted-foreground">Scheduled checks use the access of the team member who enabled them and stop when that access or the source connection changes.</p>

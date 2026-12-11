@@ -58,7 +58,7 @@ export function BrandDisplay({ propertyId }: BrandDisplayProps) {
       <div className="flex items-center justify-between mb-4">
         <h3 className="font-semibold text-slate-900 flex items-center gap-2">
           <Sparkles className="h-5 w-5 text-purple-500" />
-          Brand Identity
+          Brand identity
         </h3>
         <Link
           href={`/dashboard/brandforge/${propertyId}`}
@@ -86,7 +86,7 @@ export function BrandDisplay({ propertyId }: BrandDisplayProps) {
       <div className="grid grid-cols-3 gap-4">
         <div className="bg-white rounded-lg p-4 text-center">
           <Palette className="w-5 h-5 text-purple-600 mx-auto mb-2" />
-          <p className="text-xs font-medium text-slate-500">Brand Voice</p>
+          <p className="text-xs font-medium text-slate-500">Brand voice</p>
           <p className="text-sm font-semibold text-slate-900 capitalize">
             {brandAsset.brandName || 'Generated'}
           </p>
@@ -121,7 +121,7 @@ export function BrandDisplay({ propertyId }: BrandDisplayProps) {
           className="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-center text-sm font-medium flex items-center justify-center gap-2"
         >
           <Eye className="w-4 h-4" />
-          View Brand Book
+          View brand book
         </Link>
         {brandAsset.pdfUrl && (
           <a

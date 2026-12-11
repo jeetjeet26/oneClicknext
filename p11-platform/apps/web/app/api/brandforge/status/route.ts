@@ -60,10 +60,15 @@ function getSectionTitle(step: number | null, slug: string | null) {
 }
 
 function countApprovedSections(brandAsset: Record<string, unknown>) {
+  const recordApproved = brandAsset.approval_status === 'approved'
   return BRAND_SECTIONS.filter((section) => {
-    if (brandAsset.approval_status !== 'approved' && section.step >= Number(brandAsset.current_step || 1)) return false
+    if (!recordApproved && section.step >= Number(brandAsset.current_step || 1)) return false
     const value = asRecord(brandAsset[section.column])
-    return value && (value.status === 'approved' || asRecord(asRecord(value._meta)?.approval)?.status === 'approved')
+    if (!value) return false
+    // A brand approved as a whole (for example an imported brand) covers every section it contains,
+    // even when the sections were never approved one by one.
+    if (recordApproved) return true
+    return value.status === 'approved' || asRecord(asRecord(value._meta)?.approval)?.status === 'approved'
   }).length
 }
 
@@ -128,7 +133,9 @@ function buildStatusMessage(
   currentSectionTitle: string | null,
   isComplete: boolean,
   hasExport: boolean,
-  hasDraftSection: boolean
+  hasDraftSection: boolean,
+  approvedSections: number,
+  totalSections: number
 ) {
   if (generationStatus === 'conversation') {
     return 'Brand strategy conversation in progress.'
@@ -147,7 +154,9 @@ function buildStatusMessage(
   }
 
   if (isComplete) {
-    return 'All sections approved. Final export still needs attention.'
+    return approvedSections >= totalSections
+      ? 'All sections approved. Final export still needs attention.'
+      : `Brand approved with ${approvedSections} of ${totalSections} sections. Final export still needs attention.`
   }
 
   if (hasDraftSection) {
@@ -186,8 +195,10 @@ function getProgressPercent(
 ) {
   if (phase === 'conversation') return 20
   if (phase === 'complete') return 100
-  if (phase === 'attention_required') return 95
-  return 20 + Math.round((approvedSections / totalSections) * 75)
+  const fromSections = 20 + Math.round((approvedSections / totalSections) * 75)
+  // Waiting on the export: never show more than the sections support, and never 100 before it exists.
+  if (phase === 'attention_required') return Math.min(95, fromSections)
+  return fromSections
 }
 
 function buildNextAction(
@@ -334,7 +345,9 @@ export async function GET(req: NextRequest) {
           currentSectionTitle,
           isComplete,
           hasExport,
-          Boolean(draftSection)
+          Boolean(draftSection),
+          approvedSections,
+          12
         ),
         nextRecommendedAction: buildNextAction(
           asString(brandAsset.generation_status),

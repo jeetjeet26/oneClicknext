@@ -33,7 +33,7 @@ export function ClientProgress({ data }: { data: PortalData }) {
                 <p className="mt-1 text-xs text-slate-500">
                   {change == null
                     ? "A comparable, nonzero baseline is not available"
-                    : "Change in recorded totals"}
+                    : "Compared with the previous period"}
                 </p>
               </div>
             );

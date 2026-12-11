@@ -1,4 +1,5 @@
 'use client'
+import { formatWhen } from '@/utils/format/display'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -62,7 +63,7 @@ export function AIRecommendations({ propertyId, propertyName, documents, canMana
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-orange-700">AI analysis</p>
           <h2 className="mt-1 text-xl font-semibold">Recommendations for {propertyName}</h2>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">Prioritized actions based on campaign performance, community knowledge and captured market evidence. Each suggestion explains what to change, why, and how to measure it.</p>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">Prioritized actions based on campaign performance, community knowledge and market research. Each suggestion explains what to change, why, and how to measure it.</p>
         </div>
         {canManage && <button className="console-action-primary" disabled={busy || !period.start || !period.end || period.start > period.end} onClick={() => void generate()}>{busy ? 'Analyzing community data…' : generation ? 'Refresh AI recommendations' : 'Generate AI recommendations'}</button>}
       </div>
@@ -74,7 +75,7 @@ export function AIRecommendations({ propertyId, propertyName, documents, canMana
         <label className="flex flex-col text-sm">Start date<input className={input} type="date" value={period.start} max={period.end} onChange={event => { setPreset('custom'); setPeriod(value => ({ ...value, start: event.target.value })) }} /></label>
         <label className="flex flex-col text-sm">End date<input className={input} type="date" value={period.end} min={period.start} max={defaultPeriod().end} onChange={event => { setPreset('custom'); setPeriod(value => ({ ...value, end: event.target.value })) }} /></label>
       </fieldset>}
-      {busy && <p role="status" className="mt-4 text-sm text-gray-600">Comparing campaigns and reviewing the evidence. Your saved analysis remains available below.</p>}
+      {busy && <p role="status" className="mt-4 text-sm text-gray-600">Comparing campaigns and checking the data. Your saved analysis is still available below.</p>}
       {error && <p role="alert" className="console-error mt-4">{error}</p>}
       {notice && <p role="status" className="mt-4 text-sm text-emerald-800">{notice}</p>}
       <p className="mt-4 text-xs text-gray-500">Recommendations are proposals. Campaign changes, spending and publishing require approval in the relevant product.</p>
@@ -82,11 +83,11 @@ export function AIRecommendations({ propertyId, propertyName, documents, canMana
     {generation ? <>
       <section className="console-panel p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><h3 className="font-semibold">Analysis for {generation.start}–{generation.end}</h3><p className="mt-2 text-sm leading-6">{generation.summary}</p><p className="mt-2 text-xs text-gray-500">Generated {new Date(generation.generatedAt).toLocaleString()} · {generation.sources.length} saved evidence sources</p></div>
+          <div><h3 className="font-semibold">Analysis for {generation.start}–{generation.end}</h3><p className="mt-2 text-sm leading-6">{generation.summary}</p><p className="mt-2 text-xs text-gray-500">Generated {formatWhen(generation.generatedAt)} · {generation.sources.length} saved evidence sources</p></div>
           {reports.length > 1 && <label className="flex flex-col text-sm">Saved analyses<select className={input} value={report.document.id} onChange={event => setSelected(event.target.value)}>{reports.map(item => <option key={item.document.id} value={item.document.id}>{item.generation.start}–{item.generation.end} · {new Date(item.generation.generatedAt).toLocaleDateString()}</option>)}</select></label>}
         </div>
         {generation.withheldCount > 0 && <p className="mt-3 text-sm text-gray-600">{generation.withheldCount} additional suggestion{generation.withheldCount === 1 ? ' was' : 's were'} withheld because the evidence did not support it.</p>}
-        {!generation.recommendations.length && <p className="mt-4 text-sm">No action met the evidence requirements for this period. Connect or refresh the relevant data sources, then analyze again.</p>}
+        {!generation.recommendations.length && <p className="mt-4 text-sm">There wasn’t enough data to recommend an action for this period. Connect or refresh your data sources, then analyze again.</p>}
       </section>
       {generation.recommendations.map((item, index) => <article key={`${report.document.id}:${index}`} className="console-panel p-6">
         <div className="flex flex-wrap items-center gap-2 text-xs font-medium"><span className={`rounded-full px-3 py-1 ${item.priority === 'high' ? 'bg-orange-100 text-orange-900' : 'bg-stone-100 text-stone-700'}`}>{item.priority.charAt(0).toUpperCase() + item.priority.slice(1)} priority</span><span className="rounded-full bg-stone-100 px-3 py-1 capitalize">{item.category}</span><span className="text-gray-500">{item.confidence} confidence</span></div>
@@ -100,7 +101,7 @@ export function AIRecommendations({ propertyId, propertyName, documents, canMana
           if (!source) return null
           const external = /^https?:\/\//.test(source.reference)
           const href = external ? source.reference : id.startsWith('knowledge:') ? '/dashboard/community' : id.startsWith('market:') ? '/dashboard/marketvision' : '/dashboard/intelligence?section=campaigns'
-          return <li key={id}><a href={href} className="underline" {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{source.label}</a><p className="mt-1 text-xs text-gray-500">Evidence saved {new Date(source.observedAt).toLocaleString()}</p></li>
+          return <li key={id}><a href={href} className="underline" {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{source.label}</a><p className="mt-1 text-xs text-gray-500">Evidence saved {formatWhen(source.observedAt)}</p></li>
         })}</ul></details>
       </article>)}
     </> : !busy && <section className="console-panel p-6"><h3 className="font-semibold">AI recommendations</h3><p className="mt-2 text-sm text-gray-600">{canManage ? 'Generate an analysis of this community’s current evidence to see recommended actions.' : 'No AI analysis has been generated for this community yet.'}</p><Link href="/dashboard/intelligence?section=campaigns" className="mt-4 inline-block text-sm underline">View campaign performance</Link></section>}

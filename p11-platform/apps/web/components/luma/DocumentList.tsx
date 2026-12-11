@@ -1,5 +1,6 @@
 'use client'
 
+import { confirmAction, notify } from '@/components/ui/AppDialogs'
 import { useState, useEffect, useCallback } from 'react'
 import { usePropertyContext } from '../layout/PropertyContext'
 import { FileText, Trash2, RefreshCw, ChevronRight, AlertCircle } from 'lucide-react'
@@ -49,7 +50,7 @@ export function DocumentList({ refreshTrigger }: { refreshTrigger?: number }) {
   }, [fetchDocuments, refreshTrigger])
 
   const handleDelete = async (source: string) => {
-    if (!confirm('Are you sure you want to delete this document? This cannot be undone.')) {
+    if (!(await confirmAction('Are you sure you want to delete this document? This cannot be undone.'))) {
       return
     }
 
@@ -69,7 +70,7 @@ export function DocumentList({ refreshTrigger }: { refreshTrigger?: number }) {
       // Remove from local state
       setDocuments(prev => prev.filter(d => d.source !== source))
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete document')
+      notify(err instanceof Error ? err.message : 'Failed to delete document')
     } finally {
       setDeletingId(null)
     }
@@ -79,7 +80,7 @@ export function DocumentList({ refreshTrigger }: { refreshTrigger?: number }) {
     return (
       <div className="bg-white rounded-xl border border-slate-200 p-5">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="font-semibold text-slate-900">Knowledge Base</h3>
+          <h3 className="font-semibold text-slate-900">Knowledge base</h3>
         </div>
         <div className="space-y-3">
           {[1, 2, 3].map(i => (
@@ -100,7 +101,7 @@ export function DocumentList({ refreshTrigger }: { refreshTrigger?: number }) {
     return (
       <div className="bg-white rounded-xl border border-slate-200 p-5">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="font-semibold text-slate-900">Knowledge Base</h3>
+          <h3 className="font-semibold text-slate-900">Knowledge base</h3>
           <button
             onClick={fetchDocuments}
             className="text-slate-500 hover:text-slate-700 p-1"

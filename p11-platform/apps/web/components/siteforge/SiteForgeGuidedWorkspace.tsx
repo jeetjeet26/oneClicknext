@@ -605,7 +605,7 @@ export function SiteForgeGuidedWorkspace({
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
               Answer one question at a time, review the real visual sources,
-              then approve one durable recommendation before SiteForge builds.
+              then approve one recommendation before SiteForge builds.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -656,7 +656,7 @@ export function SiteForgeGuidedWorkspace({
                 <span className="block text-xs font-semibold">
                   {item.label}
                 </span>
-                <span className="mt-1 block text-[11px] text-muted-foreground">
+                <span className="mt-1 block text-xs text-muted-foreground">
                   {item.id === currentStep
                     ? "Current"
                     : item.state === "complete"
@@ -951,7 +951,7 @@ export function SiteForgeGuidedWorkspace({
                 <StepHeading
                   eyebrow="Launch"
                   title="Publish with a supervised handoff"
-                  description="Approve the exact staging revision and retain production monitoring and recovery controls."
+                  description="Approve the exact staging revision and keep production monitoring and recovery controls."
                 />
                 <LaunchWorkspace websiteId={websiteId} />
               </div>
@@ -1430,7 +1430,7 @@ function ProgressStep({
           failed
             ? latest?.failureReason ||
               "Nothing was published. Review the approved inputs before the next attempt."
-            : "You can leave and return; durable progress resumes automatically."
+            : "You can leave and return; saved progress resumes automatically."
         }
       />
       <Card>

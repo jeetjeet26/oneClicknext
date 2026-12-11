@@ -103,21 +103,21 @@ function ReviewFlowWorkspace() {
             <Star className="w-6 h-6" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              <span className="text-slate-900 dark:text-slate-100">ReviewFlow AI</span>
+            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+              <span className="text-slate-900">Reviews</span>
               <span className="text-xs px-2 py-0.5 bg-gradient-to-r from-rose-500 to-pink-500 text-white rounded-full">
                 Beta
               </span>
             </h1>
             <p className="text-slate-500">
-              AI-powered review management for {currentProperty.name}
+              ReviewFlow AI · Review management for {currentProperty.name}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-3">
           <button
             onClick={handleRefresh}
-            className="flex items-center gap-2 px-4 py-2 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+            className="flex items-center gap-2 px-4 py-2 border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
           >
             <RefreshCw className="w-4 h-4" />
             Refresh
@@ -127,25 +127,21 @@ function ReviewFlowWorkspace() {
             className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-rose-500 to-pink-600 text-white rounded-lg hover:from-rose-600 hover:to-pink-700 transition-all shadow-lg shadow-rose-500/25"
           >
             <Plus className="w-4 h-4" />
-            Import Reviews
+            Import reviews
           </button>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="border-b border-slate-200 dark:border-slate-700">
-        <nav className="flex gap-6 overflow-x-auto">
+      <div>
+        <nav aria-label="Sections" className="workspace-tabs">
           {tabs.map((tab) => {
             const Icon = tab.icon
             return (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex shrink-0 items-center gap-2 pb-3 text-sm font-medium border-b-2 transition-colors ${
-                  activeTab === tab.id
-                    ? 'border-rose-500 text-rose-600 dark:text-rose-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                }`}
+                aria-current={activeTab === tab.id ? 'page' : undefined}
               >
                 <Icon className="w-4 h-4" />
                 {tab.label}

@@ -310,7 +310,7 @@ export function SectionReview({ brandAssetId, onSectionChange, onComplete }: Sec
   }
 
   const savedControls = <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-    <div className="flex items-center justify-between gap-3"><p className="text-sm text-slate-600">{revision ? `Saved version ${revision}` : 'Load the saved brand to continue.'}</p><button type="button" onClick={() => void reloadSavedBrand()} disabled={isGenerating} className="text-sm font-medium text-indigo-700 disabled:opacity-50">Reload saved brand</button></div>
+    <div className="flex items-center justify-between gap-3"><p className="text-sm text-slate-600">{revision ? `Saved version ${revision}` : 'Load the saved brand to continue.'}</p><button type="button" onClick={() => void reloadSavedBrand()} disabled={isGenerating} className="text-sm font-medium text-indigo-700 disabled:opacity-50" aria-label="Reload saved brand">Refresh</button></div>
     {pendingRequest && <div className="text-sm text-amber-900"><p>A {pendingRequest.kind} request is still open. Reload to check for its result, or stop it to prevent a late result from changing this brand.</p><button type="button" onClick={() => void stopRequest()} disabled={isGenerating} className="mt-2 font-medium underline">Stop this request</button></div>}
   </div>
 
@@ -411,7 +411,7 @@ export function SectionReview({ brandAssetId, onSectionChange, onComplete }: Sec
       {showRegenerateModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl p-6 max-w-md w-full">
-            <h3 className="text-lg font-semibold mb-4">Regenerate Section</h3>
+            <h3 className="text-lg font-semibold mb-4">Regenerate section</h3>
             <p className="text-sm text-slate-600 mb-4">
               Optionally provide feedback to guide the regeneration:
             </p>

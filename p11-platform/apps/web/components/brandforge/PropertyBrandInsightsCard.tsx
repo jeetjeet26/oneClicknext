@@ -146,7 +146,7 @@ export function PropertyBrandInsightsCard({ propertyId, propertyName }: Property
             <Users className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
             <div>
               <h4 className="text-xs font-medium text-blue-900 uppercase tracking-wide mb-1">
-                Target Audience
+                Target audience
               </h4>
               <p className="text-sm text-blue-800">{insights.targetAudience}</p>
             </div>
@@ -159,7 +159,7 @@ export function PropertyBrandInsightsCard({ propertyId, propertyName }: Property
         <div className="mb-4">
           <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2 flex items-center gap-1">
             <MessageSquare className="w-3.5 h-3.5" />
-            Key Messages
+            Key messages
           </h4>
           <ul className="space-y-1">
             {insights.keyMessages.slice(0, 5).map((message, idx) => (
@@ -177,7 +177,7 @@ export function PropertyBrandInsightsCard({ propertyId, propertyName }: Property
         <div className="mb-4">
           <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2 flex items-center gap-1">
             <Palette className="w-3.5 h-3.5" />
-            Brand Colors
+            Brand colors
           </h4>
           <div className="flex flex-wrap gap-2">
             {insights.colorsMentioned.filter(color => color != null).map((color, idx) => (
@@ -204,7 +204,7 @@ export function PropertyBrandInsightsCard({ propertyId, propertyName }: Property
         <div className="mb-4">
           <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2 flex items-center gap-1">
             <TrendingUp className="w-3.5 h-3.5" />
-            Top Amenities
+            Top amenities
           </h4>
           <div className="flex flex-wrap gap-2">
             {insights.amenitiesHighlighted.slice(0, 6).map((amenity, idx) => (

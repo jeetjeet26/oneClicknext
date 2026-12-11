@@ -23,15 +23,15 @@ const test=base.extend<{fixture:Fixture}>({fixture:async({},provide)=>{
 }})
 test.beforeAll(requireLocalOnboardingSchema)
 test.beforeEach(async({page})=>{await page.goto('/auth/login');await page.getByLabel('Email address').fill('local-admin@p11.test');await page.getByLabel('Password',{exact:true}).fill('local-dev-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page).not.toHaveURL(/auth\/login/,{timeout:30000})})
-async function begin(page:Page,f:Fixture){await page.goto('/dashboard/properties/new');await page.getByLabel('Community Name',{exact:false}).fill(f.name);await expect(page.getByRole('button',{name:'Continue',exact:true})).toBeEnabled()}
+async function begin(page:Page,f:Fixture){await page.goto('/dashboard/properties/new');await page.getByLabel('Community name',{exact:false}).fill(f.name);await expect(page.getByRole('button',{name:'Continue',exact:true})).toBeEnabled()}
 async function finishSteps(page:Page,fill=true){if(fill){await page.getByPlaceholder('Jane Smith').fill('New property owner');await page.getByPlaceholder('jane@property.com').fill('new-owner@example.test')}await page.getByRole('button',{name:'Continue',exact:true}).click();await expect(page.getByRole('heading',{name:'Plan Your Connections'})).toBeVisible();await page.getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('button',{name:'Continue',exact:true}).click();await expect(page.getByRole('heading',{name:'Review & Finish Setup'})).toBeVisible()}
 async function savedId(page:Page,f:Fixture){const id=await page.evaluate(k=>sessionStorage.getItem(k),pendingKey);expect(id).toBeTruthy();f.ids.add(id!);return id!}
 async function counts(f:Fixture,id:string,complete:boolean){expect((await f.db.from('properties').select('id').eq('name',f.name)).data).toHaveLength(1);expect((await f.db.from('property_creation_requests').select('id').eq('property_id',id)).data).toHaveLength(1);expect((await f.db.from('onboarding_tasks').select('id').eq('property_id',id)).data).toHaveLength((await f.db.from('property_setup_state').select('connection_requests').eq('property_id',id).single()).data!.connection_requests.length+5);expect((await f.db.from('property_setup_changes').select('id').eq('property_id',id)).data).toHaveLength(complete?2:1);if(complete){expect((await f.db.from('property_contacts').select('id').eq('property_id',id)).data).toHaveLength(1);const events=await f.db.from('shared_action_events').select('action').eq('property_id',id).in('action',['property.created','property.onboarding.completed']);expect(events.error).toBeNull();expect(events.data?.map(x=>x.action).sort()).toEqual(['property.created','property.onboarding.completed'])}}
 test('lost creation and completion replies recover the same property without duplicate contacts or tasks',async({page,fixture})=>{
  const unexpected:string[]=[];await page.route(/\/api\/(?:onboarding\/scrape-website|scrape|knowledge\/upload|brandforge\/generate)/,r=>{unexpected.push(r.request().url());return r.abort()})
  let lost=true;await page.route('**/api/properties/add',async r=>{const response=await r.fetch();expect(response.ok(),await response.text()).toBe(true);const id=(await response.json()).propertyId;fixture.ids.add(id);if(lost){lost=false;await r.abort('failed')}else await r.fulfill({response})})
- await begin(page,fixture);await page.getByRole('button',{name:'Continue',exact:true}).click();await expect(page.getByText('Failed to fetch',{exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Add New Community'})).toBeVisible();const id=await savedId(page,fixture);await counts(fixture,id,false)
- await page.reload();await page.getByRole('button',{name:'Resume saved property'}).click();await expect(page.getByLabel('Community Name',{exact:false})).toHaveValue(fixture.name);await page.getByRole('button',{name:'Continue',exact:true}).click();await finishSteps(page)
+ await begin(page,fixture);await page.getByRole('button',{name:'Continue',exact:true}).click();await expect(page.getByText('Failed to fetch',{exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Add new community'})).toBeVisible();const id=await savedId(page,fixture);await counts(fixture,id,false)
+ await page.reload();await page.getByRole('button',{name:'Resume saved property'}).click();await expect(page.getByLabel('Community name',{exact:false})).toHaveValue(fixture.name);await page.getByRole('button',{name:'Continue',exact:true}).click();await finishSteps(page)
  let completionLost=true;await page.route('**/api/properties/create?*',async r=>{const response=await r.fetch();expect(response.ok(),await response.text()).toBe(true);if(completionLost){completionLost=false;await r.abort('failed')}else await r.fulfill({response})})
  await page.getByRole('button',{name:'Add Property',exact:true}).click();await expect(page.getByRole('alert').filter({hasText:'Failed to fetch'})).toBeVisible();await counts(fixture,id,true);expect(await savedId(page,fixture)).toBe(id)
  await page.getByRole('button',{name:'Add Property',exact:true}).click();await expect(page.getByRole('heading',{name:'Property Added!'})).toBeVisible();await counts(fixture,id,true);expect(await page.evaluate(k=>sessionStorage.getItem(k),pendingKey)).toBeNull();expect(unexpected).toEqual([])
@@ -94,8 +94,8 @@ test('expanded setup survives reload and retains a real reviewed upload without 
  await files.getByRole('button',{name:'Add private original'}).click()
  await files.getByLabel('Original file',{exact:true}).setInputFiles({name:'onboarding-brochure.txt',mimeType:'text/plain',buffer:Buffer.from('Supplied brochure: appointment hours are 9 to 5 on weekdays. Review before publication.')})
  await files.getByLabel('File title',{exact:true}).fill('Current sales brochure')
- await files.getByRole('button',{name:'Retain exact original'}).click()
- await expect(files).toContainText('Original retained and verified')
+ await files.getByRole('button',{name:'Keep exact original'}).click()
+ await expect(files).toContainText('Original kept and verified')
  await files.getByRole('button',{name:'Extract original text'}).click()
  await expect(files).toContainText('queued');await extractOnboardingFixture(fixture.db,id);await files.getByRole('button',{name:/Current sales brochure onboarding-brochure/}).click();await expect(files.getByLabel('Reviewed file text',{exact:true})).toHaveValue(/appointment hours/)
  await files.getByRole('checkbox',{name:/I reviewed the original/}).check()
@@ -123,7 +123,7 @@ test('expanded setup survives reload and retains a real reviewed upload without 
  await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
  await page.screenshot({path:info.outputPath('onboarding-handoff-mobile.png'),fullPage:true})
  await page.getByRole('link',{name:'Connection settings',exact:true}).click()
- await expect(page.getByRole('heading',{name:'Integrations Status',exact:true})).toBeVisible()
+ await expect(page.getByRole('heading',{name:'Integrations status',exact:true})).toBeVisible()
  await expect(page.getByRole('combobox',{name:'Property',exact:true})).toHaveValue(id)
  await page.goto(`/dashboard/community?propertyId=${id}&section=overview&setupPanel=advertising#community-settings`)
  await expect(page.getByRole('button',{name:'Advertising connections',exact:true})).toHaveAttribute('aria-expanded','true')
@@ -132,15 +132,15 @@ test('expanded setup survives reload and retains a real reviewed upload without 
 test('shared intake is keyboard accessible and has no WCAG AA violations in light and dark mobile layouts',async({page},info)=>{
  for(const theme of ['light','dark']){
   await page.setViewportSize({width:390,height:844});await page.goto('/dashboard/properties/new')
-  await expect(page.getByRole('heading',{name:'Add New Community'})).toBeFocused()
-  await page.keyboard.press('Tab');await expect(page.getByLabel('Community Name',{exact:true})).toBeFocused()
+  await expect(page.getByRole('heading',{name:'Add new community'})).toBeFocused()
+  await page.keyboard.press('Tab');await expect(page.getByLabel('Community name',{exact:true})).toBeFocused()
   await page.getByText('Identity, ownership and market details',{exact:true}).click()
   await page.getByText('Address, website and property details',{exact:true}).click()
   // Exercise each rendered theme after the saved account preference has hydrated.
   // This tests the wizard's theme/contrast, not account-preference persistence.
   await page.evaluate(value=>{const root=document.documentElement;root.classList.remove('light','dark');root.classList.add(value);root.dataset.theme=value;root.style.colorScheme=value},theme)
   await expect(page.locator('html')).toHaveClass(new RegExp(theme))
-  const panel=page.getByRole('heading',{name:'Add New Community'}).locator('..')
+  const panel=page.getByRole('heading',{name:'Add new community'}).locator('..')
   if(theme==='dark')await expect(panel).not.toHaveCSS('background-color','rgb(255, 255, 255)')
   else await expect(panel).toHaveCSS('background-color','rgb(255, 255, 255)')
   await page.addScriptTag({path:require.resolve('axe-core/axe.min.js')})
@@ -149,7 +149,7 @@ test('shared intake is keyboard accessible and has no WCAG AA violations in ligh
    return (await axe.run('.setup-shell',{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations.map(v=>({id:v.id,impact:v.impact,targets:v.nodes.map(n=>n.target)}))
   })
   expect(violations).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
-  await page.getByRole('heading',{name:'Add New Community'}).scrollIntoViewIfNeeded()
+  await page.getByRole('heading',{name:'Add new community'}).scrollIntoViewIfNeeded()
   await page.screenshot({path:info.outputPath(`onboarding-${theme}-mobile.png`),fullPage:true})
  }
 })

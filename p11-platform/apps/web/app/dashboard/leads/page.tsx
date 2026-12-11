@@ -1,4 +1,5 @@
 'use client';
+import { label } from '@/utils/format/display'
 import { syncLeadBatch } from '@/utils/crm/prepare-lead-batch';
 import {LumaConversationInbox} from '@/components/lumaleasing/LumaConversationInbox';
 import { LeadRecordEditor, LeadRecordRecovery, LeadRecordHistory, LeadFollowupControls } from '@/components/leads/LeadRecordControls';
@@ -98,7 +99,7 @@ const TOUR_STATUS_CONFIG = {
     confirmed: { label: 'Confirmed', color: 'bg-emerald-100 text-emerald-700' },
     completed: { label: 'Completed', color: 'bg-secondary text-card-foreground' },
     cancelled: { label: 'Cancelled', color: 'bg-red-100 text-red-700' },
-    no_show: { label: 'No Show', color: 'bg-amber-100 text-amber-700' },
+    no_show: { label: 'No show', color: 'bg-amber-100 text-amber-700' },
 };
 const STATUS_CONFIG = {
     new: {
@@ -114,7 +115,7 @@ const STATUS_CONFIG = {
         bgLight: 'bg-amber-50'
     },
     tour_booked: {
-        label: 'Tour Booked',
+        label: 'Tour booked',
         color: 'bg-purple-100 text-purple-700 border-purple-200',
         icon: Calendar,
         bgLight: 'bg-purple-50'
@@ -206,7 +207,7 @@ function LeadRow({ lead, onStatusChange, onSelect, isSelected, onToggleSelect, c
         <span className={syncStatus.color}>{syncStatus.label}</span>
       </div>);
     };
-    return (<tr className={`border-b border-border hover:bg-slate-50/50 transition-colors ${config.bgLight}`}>
+    return (<tr className={`border-b border-border hover:brightness-95 transition ${config.bgLight}`}>
       <td className="px-4 py-4" onClick={(e) => e.stopPropagation()}>
         <input type="checkbox" checked={isSelected} onChange={() => onToggleSelect(lead.id)} className="w-4 h-4 text-teal-600 border-input rounded focus:ring-teal-500 cursor-pointer"/>
       </td>
@@ -250,7 +251,7 @@ function LeadRow({ lead, onStatusChange, onSelect, isSelected, onToggleSelect, c
       </td>
       <td className="px-4 py-4">
         <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-secondary text-muted-foreground">
-          {lead.source}
+          {label(lead.source)}
         </span>
       </td>
       <td className="px-4 py-4">
@@ -333,7 +334,7 @@ function WorkflowStatus({ workflow, onAction, busy }: {
       </div>
 
       {workflow.action_visibility && (<div className="mb-3 rounded-lg border border-border bg-white/70 p-3">
-          <div className="grid grid-cols-5 gap-2 text-center text-[11px]">
+          <div className="grid grid-cols-5 gap-2 text-center text-xs">
             {([
                 ['Pending', workflow.action_visibility.counts.pending, 'text-card-foreground bg-secondary'],
                 ['Skipped', workflow.action_visibility.counts.skipped, 'text-muted-foreground bg-secondary'],
@@ -350,10 +351,10 @@ function WorkflowStatus({ workflow, onAction, busy }: {
               {workflow.action_visibility.recent_issues.map((issue) => (<div key={issue.id} className="flex items-start gap-2 rounded bg-amber-50 px-2 py-1.5">
                   <AlertTriangle size={12} className="mt-0.5 text-amber-700"/>
                   <div className="min-w-0">
-                    <p className="text-[11px] font-medium text-amber-900">
+                    <p className="text-xs font-medium text-amber-900">
                       Step {issue.step_number + 1} {issue.action_type} {issue.status}
                     </p>
-                    {issue.error_message && (<p className="truncate text-[11px] text-amber-800">{issue.error_message}</p>)}
+                    {issue.error_message && (<p className="truncate text-xs text-amber-800">{issue.error_message}</p>)}
                   </div>
                 </div>))}
             </div>)}
@@ -430,7 +431,7 @@ function SendMessageModal({ isOpen, onClose, lead, onSent }: {
           <div className="border-b border-border px-6 py-4 flex items-center justify-between">
             <h3 className="text-lg font-semibold text-foreground flex items-center gap-2">
               <Send className="text-primary" size={20}/>
-              Send Message
+              Send message
             </h3>
             <button onClick={onClose} className="p-2 hover:bg-secondary rounded-lg transition-colors">
               <X size={20} className="text-muted-foreground"/>
@@ -582,7 +583,7 @@ function TourCard({ tour, onOutcomeSaved, onScheduleSaved, leadId }: {
         <p>{tour.correction.reason}</p>
         <p className="mt-1 text-xs">{format(parseISO(tour.correction.recordedAt), 'MMM d, yyyy h:mm a')}</p>
         {tour.correction.previousDelivery === 'sent' && <p className="mt-1 text-xs">A no-show message was previously sent. It cannot be recalled.</p>}
-        {tour.correction.previousDelivery === 'unknown' && <p className="mt-1 text-xs">Earlier no-show delivery is unconfirmed. Check the message history.</p>}
+        {tour.correction.previousDelivery === 'unknown' && <p className="mt-1 text-xs">We couldn’t confirm an earlier no-show message was sent. Check the message history.</p>}
       </div>}
       {tour.status === 'no_show' && leadId && onOutcomeSaved && <TourOutcomeForm correction leadId={leadId} tourId={tour.id} onSaved={onOutcomeSaved}/>}
 
@@ -786,7 +787,7 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
       <div className="fixed inset-0 bg-black/20 backdrop-blur-sm z-40" onClick={onClose}/>
       <div className="fixed right-0 top-0 h-full w-full max-w-md bg-card shadow-2xl z-50 overflow-y-auto animate-in slide-in-from-right duration-300">
         <div className="sticky top-0 bg-card border-b border-border px-6 py-4 flex items-center justify-between z-10">
-          <h2 className="text-lg font-semibold text-foreground">Lead Details</h2>
+          <h2 className="text-lg font-semibold text-foreground">Lead details</h2>
           <div className="flex items-center gap-2">
             <button disabled={controller.busy || !!controller.pending || !controller.canManage} onClick={() => setShowEditLead(true)} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-accent-foreground bg-accent rounded-lg hover:bg-accent transition-colors">
               <Settings size={16}/>
@@ -811,7 +812,7 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
                 </h3>
                 <ScoreBadge score={lead.score} bucket={lead.score_bucket}/>
               </div>
-              <p className="text-muted-foreground">{lead.source}</p>
+              <p className="text-muted-foreground">{label(lead.source)}</p>
               <div className="mt-2">
                 <StatusBadge status={lead.status}/>
               </div>
@@ -834,7 +835,7 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
           {activeTab === 'details' && (<>
               {/* Contact Info */}
               <div className="bg-muted rounded-xl p-4 space-y-3">
-                <h4 className="text-sm font-medium text-card-foreground mb-3">Contact Information</h4>
+                <h4 className="text-sm font-medium text-card-foreground mb-3">Contact information</h4>
                 
                 <div className="flex items-center gap-3">
                   <div className="h-9 w-9 bg-card rounded-lg flex items-center justify-center shadow-sm">
@@ -905,7 +906,7 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
 
               {/* Status Update */}
               <div>
-                <h4 className="text-sm font-medium text-card-foreground mb-3">Update Status</h4>
+                <h4 className="text-sm font-medium text-card-foreground mb-3">Update status</h4>
                 <div className="grid grid-cols-2 gap-2">
                   {Object.entries(STATUS_CONFIG).map(([key, config]) => {
                 const Icon = config.icon;
@@ -922,19 +923,19 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
 
               {/* Quick Actions */}
               <div>
-                <h4 className="text-sm font-medium text-card-foreground mb-3">Quick Actions</h4>
+                <h4 className="text-sm font-medium text-card-foreground mb-3">Quick actions</h4>
                 <div className="space-y-2">
                   <button onClick={() => setShowSendMessage(true)} disabled={!lead.email && !lead.phone} className="flex items-center gap-3 w-full px-4 py-3 bg-primary text-primary-foreground rounded-lg hover:brightness-95 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm">
                     <Send size={18}/>
-                    <span className="font-medium">Send Message</span>
+                    <span className="font-medium">Send message</span>
                   </button>
                   {lead.phone && (<a href={`tel:${lead.phone}`} className="flex items-center gap-3 w-full px-4 py-3 bg-emerald-50 text-emerald-700 rounded-lg hover:bg-emerald-100 transition-colors">
                       <Phone size={18}/>
-                      <span className="font-medium">Call Lead</span>
+                      <span className="font-medium">Call lead</span>
                     </a>)}
                   <button disabled={toursLoading || !bookingContext} onClick={() => setShowScheduleTour(true)} className="flex items-center gap-3 w-full px-4 py-3 bg-purple-50 text-purple-700 rounded-lg hover:bg-purple-100 transition-colors">
                     <Calendar size={18}/>
-                    <span className="font-medium">Schedule Tour</span>
+                    <span className="font-medium">Schedule tour</span>
                   </button>
                 </div>
               </div>
@@ -944,7 +945,7 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
                   <div className="flex items-center justify-between mb-3">
                     <h4 className="text-sm font-medium text-purple-900 flex items-center gap-2">
                       <Calendar size={16}/>
-                      Upcoming Tours
+                      Upcoming tours
                     </h4>
                     <button onClick={() => setActiveTab('tours')} className="text-xs text-purple-600 hover:text-purple-700 font-medium">
                       View all →
@@ -983,10 +984,10 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
               <TourReminderHistory key={lead.id} leadId={lead.id}/>
               <TourScheduleDeliveryHistory key={`schedule-${lead.id}`} leadId={lead.id} onSaved={() => void fetchTours()}/>
               <div className="flex items-center justify-between">
-                <h4 className="text-sm font-medium text-card-foreground">Scheduled Tours</h4>
+                <h4 className="text-sm font-medium text-card-foreground">Scheduled tours</h4>
                 <button disabled={toursLoading || !bookingContext} onClick={() => setShowScheduleTour(true)} className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 text-white text-xs font-medium rounded-lg hover:bg-purple-700 transition-colors">
                   <Plus size={14}/>
-                  New Tour
+                  New tour
                 </button>
               </div>
 
@@ -1001,7 +1002,7 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
                   </p>
                   <button disabled={toursLoading || !bookingContext} onClick={() => setShowScheduleTour(true)} className="inline-flex items-center gap-1.5 px-4 py-2 bg-purple-600 text-white text-sm font-medium rounded-lg hover:bg-purple-700 transition-colors">
                     <Calendar size={16}/>
-                    Schedule Tour
+                    Schedule tour
                   </button>
                 </div>) : (<div className="space-y-3">
                   {/* Active Tours */}
@@ -1016,7 +1017,7 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
 
                   {/* Past Tours */}
                   {tours.filter(t => t.status === 'completed' || t.status === 'cancelled' || t.status === 'no_show').length > 0 && (<div>
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 mt-4">Past Tours</p>
+                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 mt-4">Past tours</p>
                       <div className="space-y-2">
                         {tours
                                 .filter(t => t.status === 'completed' || t.status === 'cancelled' || t.status === 'no_show')
@@ -1030,15 +1031,15 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
 
           {activeTab === 'activity' && (<div>
               <LeadRecordHistory leadId={lead.id} controller={controller}/>
-              <h4 className="text-sm font-medium text-card-foreground mb-3">Activity Timeline</h4>
+              <h4 className="text-sm font-medium text-card-foreground mb-3">Activity timeline</h4>
               <ActivityTimeline key={`${propertyId}:${lead.id}`} propertyId={propertyId} leadId={lead.id}/>
             </div>)}
 
           {activeTab === 'automation' && (<div>
               <LeadFollowupControls lead={lead} controller={controller}/>
-              <h4 className="text-sm font-medium text-card-foreground mb-3">Workflow Automation</h4>
+              <h4 className="text-sm font-medium text-card-foreground mb-3">Workflow automation</h4>
               {workflowLoading ? <p className="text-sm text-muted-foreground">Loading workflow…</p> : (workflow || !workflowError) && <WorkflowStatus workflow={workflow} onAction={handleWorkflowAction} busy={workflowBusy}/>}
-              {workflowError && <p role="alert" className="mt-2 text-sm text-red-700">{workflowError} <button className="underline" onClick={() => void refreshWorkflow()}>Refresh workflow</button></p>}
+              {workflowError && <p role="alert" className="mt-2 text-sm text-red-700">{workflowError} <button className="underline" onClick={() => void refreshWorkflow()} aria-label="Refresh workflow">Refresh</button></p>}
               <WorkflowDeliveryHistory key={lead.id} leadId={lead.id} onSaved={() => void refreshWorkflow()}/>
             </div>)}
         </div>
@@ -1216,10 +1217,10 @@ function LeadsWorkspace() {
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Users className="text-primary" aria-hidden="true" size={24}/>
-            TourSpark
+            Leads and tours
           </h1>
           <p className="text-muted-foreground mt-1">
-            Lead management & automated follow-ups for {currentProperty?.name || 'your property'}
+            TourSpark · Lead management and automated follow-ups for {currentProperty?.name || 'your property'}
           </p>
         </div>
         
@@ -1239,7 +1240,7 @@ function LeadsWorkspace() {
           </button>
           <button disabled={recordController.busy || !!recordController.pending || !recordController.canManage} onClick={() => setShowCreateModal(true)} className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:brightness-95 transition-colors shadow-sm">
             <Plus size={16}/>
-            Add Lead
+            Add lead
           </button>
         </div>
       </div>
@@ -1294,7 +1295,7 @@ function LeadsWorkspace() {
                 const unsyncedIds = unsyncedLeads.map(l => l.id);
                 setSelectedLeads(new Set(unsyncedIds));
             }} className="text-sm text-amber-700 hover:text-amber-900 font-medium whitespace-nowrap">
-              Select All Unsynced
+              Select all unsynced
             </button>
           </div>
         </div>)}
@@ -1317,7 +1318,7 @@ function LeadsWorkspace() {
             setSourceFilter(e.target.value);
             setPage(1);
         }} className="appearance-none pl-4 pr-10 py-2.5 border border-border rounded-lg bg-card focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring cursor-pointer">
-              <option value="all">All Sources</option>
+              <option value="all">All sources</option>
               {data?.filters.sources.map(source => (<option key={source} value={source}>{source}</option>))}
             </select>
             <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"/>
@@ -1359,7 +1360,7 @@ function LeadsWorkspace() {
             </p>
             {!(search || statusFilter !== 'all' || sourceFilter !== 'all') && (<button disabled={recordController.busy || !!recordController.pending || !recordController.canManage} onClick={() => setShowCreateModal(true)} className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:brightness-95 transition-colors">
                 <Plus size={16}/>
-                Add Lead
+                Add lead
               </button>)}
           </div>) : (<>
             <table className="w-full">
@@ -1381,7 +1382,7 @@ function LeadsWorkspace() {
                     Phone
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Last Touch
+                    Last touch
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider w-12">
                   </th>

@@ -75,7 +75,7 @@ function ProductChoices({ account, invitation, canManage, onInvite, onSaved }: {
         </label>)}
       </div>
     </fieldset>
-    {error && <p className="console-error mt-3" role="alert">{error} <button className="underline" onClick={() => { void onSaved(); }}>Reload current settings</button></p>}
+    {error && <p className="console-error mt-3" role="alert">{error} <button className="underline" onClick={() => { void onSaved(); }} aria-label="Reload current settings">Refresh</button></p>}
     <p className="console-muted mt-3" role="status">{saving ? "Saving product visibility…" : (account || invitation) ? "Changes save automatically to the same invitation and portal access. No new link or invitation is needed. Clients see updates when they open or refresh their portal." : "Choose products for a new invitation. You can change them here at any time, before or after the client joins, using the same link."}</p>
     {!account && !invitation && canManage && <button className="console-action console-action-primary mt-4" onClick={() => onInvite(products)}>Invite client with these products</button>}
   </div>;

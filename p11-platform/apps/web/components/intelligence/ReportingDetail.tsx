@@ -24,7 +24,7 @@ export function ReportingDetail({ measures, rates, attribution, spending }: {
     <p className="mt-2 text-sm text-gray-500">Leads first recorded in this period, with outcomes recorded through its end. Ratios compare separately recorded stage counts; they are not verified person-by-person transition rates. Recent cohorts have had less time to progress.</p>
     <dl className="mt-3 grid gap-3 sm:grid-cols-2">{rates.map(r => <div key={r.label} className="rounded-lg bg-stone-50 p-4 text-sm"><dt>{r.label}</dt><dd className="mt-1 font-medium">{r.ratio === null ? 'Unavailable' : `${(r.ratio * 100).toFixed(1)}%`} <span className="font-normal text-gray-500">({r.outcomes} / {r.starting})</span></dd></div>)}</dl>
     <h3 className="mt-6 font-medium">Recorded spending relative to outcomes</h3>
-    <p className="mt-2 text-sm text-gray-500">Period marketing spend divided by recorded inquiry-cohort outcomes. These are descriptive ratios, not attributed acquisition costs. Figures are withheld when marketing dates or measures are incomplete; complete dates do not prove every source is connected.</p>
+    <p className="mt-2 text-sm text-gray-500">Marketing spend for the period divided by the leads and tours recorded in it. These are simple ratios, not exact acquisition costs. Figures are hidden when dates or numbers are incomplete.</p>
     <dl className="mt-3 grid gap-3 sm:grid-cols-2">{spending.map(s => <div key={s.label} className="rounded-lg border p-4 text-sm"><dt>Spend per {s.label}</dt><dd>{s.value === null ? 'Unavailable' : new Intl.NumberFormat('en-US', {style:'currency',currency:'USD'}).format(s.value)}</dd></div>)}</dl>
     <h3 className="mt-6 font-medium">Marketing attribution</h3>
     {attribution.map((a, i) => <div key={i} className="mt-3 rounded-lg border p-4 text-sm">
@@ -33,6 +33,6 @@ export function ReportingDetail({ measures, rates, attribution, spending }: {
       <ul className="mt-2">{a.channels.map(c => <li key={c.channel}>{c.channel}: {c.leases} leases</li>)}</ul>
       <p className="mt-2 text-xs text-gray-500">Coverage of this reviewed source export only, not all real-world leases. Attribution describes a recorded connection, not proof of causation. Sources and models are not added together.</p>
     </div>)}
-    {!attribution.length && <p className="mt-2 text-sm text-gray-500">Lease attribution and cost per attributed lease are unavailable until leasing outcomes are reconciled with prospect and marketing records. An inquiry source or advertising conversion does not establish a signed lease. Unknown sources remain unknown.</p>}
+    {!attribution.length && <p className="mt-2 text-sm text-gray-500">Cost per lease isn’t available until signed leases are matched to their leads and marketing source. A lead source or ad conversion doesn’t mean a lease was signed.</p>}
   </>;
 }

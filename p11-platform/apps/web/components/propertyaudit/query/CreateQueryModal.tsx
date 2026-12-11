@@ -1,5 +1,6 @@
 'use client'
 
+import { notify } from '@/components/ui/AppDialogs'
 import { useEffect, useState } from 'react'
 import { X, Plus, Edit2 } from 'lucide-react'
 
@@ -75,7 +76,7 @@ export function CreateQueryModal({
       onClose()
     } catch (error) {
       console.error('Error saving query:', error)
-      alert('Failed to save query. Please try again.')
+      notify('Failed to save query. Please try again.')
     } finally {
       setIsSubmitting(false)
     }
@@ -92,10 +93,10 @@ export function CreateQueryModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-lg rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-xl">
+      <div className="w-full max-w-lg rounded-xl border border-gray-200 bg-white shadow-xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-700 p-4">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+        <div className="flex items-center justify-between border-b border-gray-200 p-4">
+          <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
             {isEditing ? (
               <Edit2 className="w-5 h-5 text-indigo-500" />
             ) : (
@@ -105,7 +106,7 @@ export function CreateQueryModal({
           </h2>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
+            className="p-1 rounded-lg hover:bg-gray-100"
           >
             <X className="w-5 h-5 text-gray-500" />
           </button>
@@ -115,14 +116,14 @@ export function CreateQueryModal({
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
           {/* Query Text */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-              Query Text
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">
+              Query text
             </label>
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="Enter your query..."
-              className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               rows={3}
               required
             />
@@ -131,8 +132,8 @@ export function CreateQueryModal({
           {/* Templates */}
           {propertyName && (
             <div>
-              <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">
-                Quick Templates
+              <label className="block text-xs font-medium text-gray-600 mb-1.5">
+                Quick templates
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {queryTemplates.map((template, idx) => (
@@ -143,7 +144,7 @@ export function CreateQueryModal({
                       setText(template.text)
                       setType(template.type)
                     }}
-                    className="rounded-md bg-gray-100 dark:bg-gray-700 px-2 py-1 text-xs hover:bg-gray-200 dark:hover:bg-gray-600"
+                    className="rounded-md bg-gray-100 px-2 py-1 text-xs hover:bg-gray-200"
                   >
                     {template.type}
                   </button>
@@ -154,13 +155,13 @@ export function CreateQueryModal({
 
           {/* Type */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-              Query Type
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">
+              Query type
             </label>
             <select
               value={type}
               onChange={(e) => setType(e.target.value as typeof type)}
-              className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <option value="branded">Branded - Direct brand queries</option>
               <option value="category">Category - General searches in your niche</option>
@@ -173,7 +174,7 @@ export function CreateQueryModal({
 
           {/* Weight Slider */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">
               Query Weight: <span className="font-semibold text-indigo-600">{weight.toFixed(1)}</span>
             </label>
             <input
@@ -193,7 +194,7 @@ export function CreateQueryModal({
 
           {/* Geographic Context */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">
               Geographic Context (optional)
             </label>
             <input
@@ -201,7 +202,7 @@ export function CreateQueryModal({
               value={geo}
               onChange={(e) => setGeo(e.target.value)}
               placeholder="e.g., San Francisco, CA"
-              className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -227,7 +228,7 @@ export function CreateQueryModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
+              className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg"
             >
               Cancel
             </button>

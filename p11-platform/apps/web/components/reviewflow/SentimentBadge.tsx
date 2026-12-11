@@ -29,7 +29,7 @@ export function SentimentBadge({
 
   if (isUrgent) {
     return (
-      <span className={`inline-flex items-center gap-1.5 rounded-full font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 ${sizeClasses[size]}`}>
+      <span className={`inline-flex items-center gap-1.5 rounded-full font-medium bg-red-100 text-red-700 ${sizeClasses[size]}`}>
         <AlertTriangle size={iconSizes[size]} />
         {showLabel && 'Urgent'}
       </span>
@@ -38,7 +38,7 @@ export function SentimentBadge({
 
   if (sentiment === 'positive') {
     return (
-      <span className={`inline-flex items-center gap-1.5 rounded-full font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ${sizeClasses[size]}`}>
+      <span className={`inline-flex items-center gap-1.5 rounded-full font-medium bg-emerald-100 text-emerald-700 ${sizeClasses[size]}`}>
         <Smile size={iconSizes[size]} />
         {showLabel && 'Positive'}
       </span>
@@ -47,7 +47,7 @@ export function SentimentBadge({
 
   if (sentiment === 'negative') {
     return (
-      <span className={`inline-flex items-center gap-1.5 rounded-full font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 ${sizeClasses[size]}`}>
+      <span className={`inline-flex items-center gap-1.5 rounded-full font-medium bg-red-100 text-red-700 ${sizeClasses[size]}`}>
         <Frown size={iconSizes[size]} />
         {showLabel && 'Negative'}
       </span>
@@ -55,7 +55,7 @@ export function SentimentBadge({
   }
 
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full font-medium bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300 ${sizeClasses[size]}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full font-medium bg-slate-100 text-slate-600 ${sizeClasses[size]}`}>
       {sentiment==='neutral'?<Meh size={iconSizes[size]} />:<CircleHelp size={iconSizes[size]} />}
       {showLabel && (sentiment==='neutral'?'Neutral':'Not classified')}
     </span>

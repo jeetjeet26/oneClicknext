@@ -395,14 +395,14 @@ export function SiteForgeAssetRoom({
                     {entry.usable}/{entry.required}
                   </span>
                 </div>
-                <div className="mt-1 text-[11px] text-gray-500">
+                <div className="mt-1 text-xs text-gray-500">
                   {entry.selected} selected · {entry.missing} missing
                 </div>
               </div>
             ))}
           </div>
           {coverage.missingShots.length > 0 ? (
-            <ul className="rounded-md bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+            <ul className="rounded-md bg-amber-50 px-4 py-3 text-xs text-amber-900">
               {coverage.missingShots.map((shot) => (
                 <li key={shot.role}>□ {shot.instruction}</li>
               ))}
@@ -411,7 +411,7 @@ export function SiteForgeAssetRoom({
         </div>
       ) : null}
 
-      <div className="grid gap-3 rounded-md bg-gray-50 p-3 dark:bg-gray-900 sm:grid-cols-[160px_1fr]">
+      <div className="grid gap-3 rounded-md bg-gray-50 p-3 sm:grid-cols-[160px_1fr]">
         <select
           value={uploadRole}
           onChange={(event) => setUploadRole(event.target.value as AssetRole)}
@@ -632,12 +632,12 @@ export function SiteForgeAssetRoom({
       </div>
 
       {error ? (
-        <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">
+        <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
           {error}
         </p>
       ) : null}
       {notice ? (
-        <p className="rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+        <p className="rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
           {notice}
         </p>
       ) : null}
@@ -669,7 +669,7 @@ export function SiteForgeAssetRoom({
           ))}
         </div>
       ) : (
-        <div className="rounded-md bg-gray-50 px-3 py-6 text-center text-xs text-gray-500 dark:bg-gray-900">
+        <div className="rounded-md bg-gray-50 px-3 py-6 text-center text-xs text-gray-500">
           No assets match this view.
         </div>
       )}
@@ -704,7 +704,7 @@ function AssetCard({
 
   return (
     <article className="overflow-hidden rounded-md border">
-      <div className="relative aspect-[4/3] bg-gray-100 dark:bg-gray-900">
+      <div className="relative aspect-[4/3] bg-gray-100">
         <Image
           src={asset.thumbnailUrl || asset.url}
           alt={asset.altText || ''}
@@ -722,14 +722,14 @@ function AssetCard({
             aria-label={`Select ${asset.filename}`}
           />
         </label>
-        <span className="absolute right-2 top-2 rounded bg-background/90 px-2 py-1 text-[10px] font-medium">
+        <span className="absolute right-2 top-2 rounded bg-background/90 px-2 py-1 text-xs font-medium">
           {asset.curationStatus.replace('_', ' ')}
         </span>
       </div>
       <div className="space-y-3 p-3 text-xs">
         <div>
           <div className="truncate font-medium">{asset.filename}</div>
-          <div className="mt-1 flex flex-wrap gap-1 text-[10px]">
+          <div className="mt-1 flex flex-wrap gap-1 text-xs">
             <span className={asset.usable ? 'text-emerald-700' : 'text-amber-700'}>
               {asset.usable ? 'Usable' : asset.blockers.join(' · ')}
             </span>

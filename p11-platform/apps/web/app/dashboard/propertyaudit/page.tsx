@@ -343,17 +343,17 @@ function PropertyAuditWorkspace() {
       </div>);
     }
     return (<div className="space-y-6">
-      {readError && <div role="alert" className="rounded-lg border border-amber-400 p-3 text-sm">{readError}. Previously loaded sections may be out of date. <button onClick={() => void fetchData()} className="underline">Reload audit results</button></div>}
+      {readError && <div role="alert" className="rounded-lg border border-amber-400 p-3 text-sm">{readError}. Previously loaded sections may be out of date. <button onClick={() => void fetchData()} className="underline" aria-label="Reload audit results">Refresh</button></div>}
       {readScope && <details className="text-xs text-gray-500"><summary>Measurement coverage</summary><p className="mt-2">{readScope}</p><p>Comparisons are withheld when captured questions, models or property context differ.</p>{coverage.map((item,index) => <p key={index}>{item.surface}: {item.retainedAnswers} retained answers / {item.capturedExecutions ?? 'unknown'} captured executions</p>)}</details>}
       {/* Header */}
       <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
             <Search className="w-7 h-7 text-indigo-500"/>
-            <span>PropertyAudit</span>
+            <span>Search and AI visibility</span>
           </h1>
-          <p className="text-gray-600 dark:text-gray-400 mt-1">
-            Generative Engine Optimization (GEO) - Track AI visibility
+          <p className="text-gray-600 mt-1">
+            PropertyAudit · Track how search and AI assistants describe this community
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -374,7 +374,7 @@ function PropertyAuditWorkspace() {
       {/* Run Status Indicator */}
       {currentProperty?.id && (<RunStatusIndicator propertyId={currentProperty.id} onRunCompleted={fetchData}/>)}
 
-      {runAuditError && (<div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-900/20 dark:text-red-300">
+      {runAuditError && (<div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {runAuditError}
         </div>)}
 
@@ -383,27 +383,27 @@ function PropertyAuditWorkspace() {
 
       {/* Score Overview Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-2">
             <span className="text-sm font-medium text-gray-500">Branded recognition</span>
             {score?.trend?.metric === 'citationQuality' ? null : score?.trend && <TrendIcon direction={score.trend.direction}/>}
           </div>
           {loading ? (<div className="h-12 bg-gray-200 rounded animate-pulse"/>) : score?.brandedRecognitionPct != null ? (<div className="flex items-baseline gap-2">
-              <span className="text-3xl font-bold text-gray-900 dark:text-white">
+              <span className="text-3xl font-bold text-gray-900">
                 {Math.round(score.brandedRecognitionPct)}%
               </span>
             </div>) : (<p className="text-gray-400 text-sm">No data yet</p>)}
           <p className="mt-2 text-xs text-gray-500">Named-prompt presence after collapsing repeats</p>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-2">
             <span className="text-sm font-medium text-gray-500">Discovery mention</span>
             {score?.trend?.metric === 'discoveryMentionPct' && <TrendIcon direction={score.trend.direction}/>}
           </div>
           {loading ? (<div className="h-12 bg-gray-200 rounded animate-pulse"/>) : score?.discoveryMentionPct != null ? (<div>
               <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-bold text-gray-900 dark:text-white">
+                <span className="text-3xl font-bold text-gray-900">
                   {Math.round(score.discoveryMentionPct)}%
                 </span>
                 {score.trend && score.trend.metric === 'discoveryMentionPct' && score.trend.changePercent !== 0 && (<span className={`text-xs ${score.trend.direction === 'up' ? 'text-green-600' : 'text-red-600'}`}>
@@ -414,7 +414,7 @@ function PropertyAuditWorkspace() {
           <p className="mt-2 text-xs text-gray-500">Category and local prompts, excluding generic city-wide queries</p>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-2">
             <span className="text-sm font-medium text-gray-500">Citation quality</span>
             <Eye className="w-4 h-4 text-gray-400"/>
@@ -430,11 +430,11 @@ function PropertyAuditWorkspace() {
             </div>) : (<p className="text-gray-400 text-sm">No data yet</p>)}
         </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-2">
             <span className="text-sm font-medium text-gray-500">Owned citations</span>
           </div>
-          {loading ? (<div className="h-12 bg-gray-200 rounded animate-pulse"/>) : score?.ownedCitationPct != null ? (<span className="text-3xl font-bold text-gray-900 dark:text-white">
+          {loading ? (<div className="h-12 bg-gray-200 rounded animate-pulse"/>) : score?.ownedCitationPct != null ? (<span className="text-3xl font-bold text-gray-900">
               {Math.round(score.ownedCitationPct)}%
             </span>) : (<p className="text-gray-400 text-sm">No data yet</p>)}
           <p className="mt-2 text-xs text-gray-500">Queries with a brand-domain citation</p>
@@ -442,14 +442,14 @@ function PropertyAuditWorkspace() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        {(score?.surfaceSummaries || []).map((surface) => (<div key={surface.surface} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+        {(score?.surfaceSummaries || []).map((surface) => (<div key={surface.surface} className="bg-white rounded-xl border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-2">
               <span className="text-sm font-medium text-gray-500">{surface.label}</span>
               {surface.surface === 'chatgpt' || surface.surface === 'perplexity' ? (<Sparkles className="w-4 h-4 text-green-500"/>) : (<Globe className="w-4 h-4 text-purple-500"/>)}
             </div>
             {loading ? (<div className="h-12 bg-gray-200 rounded animate-pulse"/>) : surface.measured ? (<div>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-bold text-gray-900 dark:text-white">
+                  <span className="text-3xl font-bold text-gray-900">
                     {surface.discoveryMentionPct != null ? `${Math.round(surface.discoveryMentionPct)}%` : '—'}
                   </span>
                   <span className="text-sm text-gray-500">
@@ -464,11 +464,9 @@ function PropertyAuditWorkspace() {
       </div>
 
       {/* Tabs */}
-      <div className="border-b border-gray-200 dark:border-gray-700">
-        <nav className="flex gap-6 overflow-x-auto">
-          {(['overview', 'queries', 'recommendations', 'insights', 'history'] as const).map((tab) => (<button key={tab} onClick={() => setActiveTab(tab)} className={`py-3 px-1 font-medium text-sm border-b-2 transition-colors capitalize ${activeTab === tab
-                ? 'border-indigo-500 text-indigo-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
+      <div>
+        <nav aria-label="Sections" className="workspace-tabs">
+          {(['overview', 'queries', 'recommendations', 'insights', 'history'] as const).map((tab) => (<button key={tab} onClick={() => setActiveTab(tab)} className="capitalize" aria-current={activeTab === tab ? 'page' : undefined}>
               {tab === 'queries' ? `Queries (${queries.length})` : tab}
             </button>))}
         </nav>
@@ -478,10 +476,10 @@ function PropertyAuditWorkspace() {
       <div>
         {/* Overview Tab */}
         {activeTab === 'overview' && (<div className="space-y-6">
-            {queries.length === 0 ? (<div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-8 text-center">
+            {queries.length === 0 ? (<div className="bg-white rounded-xl border border-gray-200 p-8 text-center">
                 <Search className="w-12 h-12 text-gray-300 mx-auto mb-4"/>
-                <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-                  No Query Panel Yet
+                <h3 className="text-lg font-medium text-gray-900 mb-2">
+                  No query panel yet
                 </h3>
                 <p className="text-gray-500 mb-4">
                   Review questions from your property data before activating future audit measurements.
@@ -505,9 +503,9 @@ function PropertyAuditWorkspace() {
                 })()}
 
                   {/* Query Type Performance */}
-                  <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-                    <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">
-                      Performance by Query Type
+                  <div className="bg-white rounded-xl border border-gray-200 p-6">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-4">
+                      Performance by query type
                     </h3>
                     <QueryTypeRings queries={queries}/>
                   </div>
@@ -517,17 +515,17 @@ function PropertyAuditWorkspace() {
                 </div>
 
                 {/* Trend Chart */}
-                {trendData.length > 1 && (<div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-                    <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">
-                      Score Trend
+                {trendData.length > 1 && (<div className="bg-white rounded-xl border border-gray-200 p-6">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-4">
+                      Score trend
                     </h3>
                     <p className="mb-3 text-xs text-gray-500">Completed, unarchived, non-synthetic runs since the start of the UTC month three months ago. Questions and models may differ; this chart alone does not establish improvement.</p><TrendChart points={trendData} height={200}/>
                   </div>)}
 
                 {/* Score Breakdown */}
-                {score?.breakdown && (<div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-                    <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">
-                      Score Breakdown
+                {score?.breakdown && (<div className="bg-white rounded-xl border border-gray-200 p-6">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-4">
+                      Score breakdown
                     </h3>
                     <div className="grid grid-cols-4 gap-4">
                       <div>
@@ -545,7 +543,7 @@ function PropertyAuditWorkspace() {
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-xs text-gray-500">
-                            Link Rank
+                            Link rank
                             <span className="text-gray-400 ml-1">(25% weight)</span>
                           </span>
                           <span className="text-sm font-medium">{Math.round(score.breakdown.link)}/100</span>
@@ -557,7 +555,7 @@ function PropertyAuditWorkspace() {
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-xs text-gray-500">
-                            Share of Voice
+                            Share of voice
                             <span className="text-gray-400 ml-1">(20% weight)</span>
                           </span>
                           <span className="text-sm font-medium">{Math.round(score.breakdown.sov)}/100</span>
@@ -584,7 +582,7 @@ function PropertyAuditWorkspace() {
           </div>)}
 
         {/* Queries and measured performance */}
-        {activeTab === 'queries' && <div className="space-y-6"><AuditQueryManager controller={audit}/><section className="space-y-3"><h3 className="font-semibold">Recent performance for unchanged active questions</h3><p className="text-sm text-gray-500">Measurements from the two latest completed, unarchived provider runs. Earlier wording is available in the captured run evidence.</p><QueryFilters queries={queries} onFilteredChange={setVisibleQueries}/><QueryTable key={currentProperty?.id} queries={visibleQueries} onExport={() => { setReportFormat('queries_csv'); setShowReportBuilder(true); }}/></section></div>}
+        {activeTab === 'queries' && <div className="space-y-6"><AuditQueryManager controller={audit}/><section className="space-y-3"><h3 className="font-semibold">Recent performance for unchanged active questions</h3><p className="text-sm text-gray-500">Results from the two most recent completed checks. Earlier question wording is saved with each check.</p><QueryFilters queries={queries} onFilteredChange={setVisibleQueries}/><QueryTable key={currentProperty?.id} queries={visibleQueries} onExport={() => { setReportFormat('queries_csv'); setShowReportBuilder(true); }}/></section></div>}
         {activeTab === 'recommendations' && <div className="space-y-6"><AuditRecommendationWork key={currentProperty.id+audit.actor} controller={audit}/><button className="rounded border px-3 py-2 text-sm" onClick={() => { setReportFormat('findings_csv'); setShowReportBuilder(true); }}>Export findings CSV</button><AuditReviewInventory controller={audit} kind="findings"/><AuditReviewInventory controller={audit} kind="recommendations"/></div>}
 
         {/* Insights Tab */}
