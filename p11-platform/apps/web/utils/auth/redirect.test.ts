@@ -3,7 +3,7 @@ import{accountAuthRedirect,localAuthRedirect}from'./redirect'
 
 const id = "1f2d3c44-5211-4111-8211-111111111111";
 it.each([
-  `/dashboard/leads?queue=new&propertyId=${id}`,
+  `/dashboard/leads?queue=new&propertyId=${id}&fromPortfolio=1`,
   "/dashboard/lumaleasing?tab=conversations&filter=needs-reply",
   `/dashboard/properties/new?resume=${id}`,
   `/dashboard/portfolio?source=campaigns&propertyId=${id}&days=30`,

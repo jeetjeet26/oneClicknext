@@ -1,5 +1,5 @@
 import { normalizeMarketingChannelId, getMarketingChannelLabel } from '@/utils/analytics/channel-identity'
-import { reportHref } from '@/utils/analytics/reporting-period'
+import { completedPeriod, reportHref } from '@/utils/analytics/reporting-period'
 import type { CommunityTransaction } from '@/utils/community-model'
 
 type Fact = {
@@ -43,6 +43,35 @@ export type CommunityRow = {
   newLeads: Counter | null
   replies: Counter | null
 }
+export type PortfolioSummary = {
+  communities: CommunityRow[]
+  period: Period
+  checkedAt: string
+  costPerMillionTokens: number | null
+}
+
+export function recentPortfolio(
+  previous: PortfolioSummary | null,
+  accessible: { id: string }[],
+  now = new Date(),
+) {
+  if (!previous?.communities.length || previous.period.end !== completedPeriod(30, now).end) return null
+  const age = now.getTime() - Date.parse(previous.checkedAt)
+  if (!(age >= 0 && age < 120_000)) return null
+  const ids = new Set(accessible.map((p) => p.id))
+  return ids.size === previous.communities.length && previous.communities.every((p) => ids.has(p.id))
+    ? previous
+    : null
+}
+
+export function portfolioDate(day: string, year = true) {
+  const date = new Date(day)
+  if (Number.isNaN(date.getTime())) return 'Date unavailable'
+  return date.toLocaleDateString('en-US', {
+    month: 'short', day: 'numeric', year: year ? 'numeric' : undefined, timeZone: 'UTC',
+  })
+}
+
 export const change = (row: CommunityRow) =>
   row.leads === null || row.previousLeads === null ? null : row.leads - row.previousLeads
 export const costPerLead = (row: CommunityRow) =>

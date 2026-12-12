@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { completedPeriod } from '@/utils/analytics/reporting-period'
-import { costPerLead, rankTasks, summarizeAds, tasksFor, type CommunityRow } from './attention'
+import { costPerLead, portfolioDate, rankTasks, recentPortfolio, summarizeAds, tasksFor, type CommunityRow } from './attention'
 
 const period = completedPeriod(30, new Date('2026-12-11T18:00:00Z'))
 const base: CommunityRow = {
@@ -25,6 +25,28 @@ const fact = {
   currency_code: 'USD',
   spend: 80,
 }
+describe('returning to portfolio tasks', () => {
+  const checkedAt = '2026-12-11T18:00:00Z'
+  const snapshot = { period, checkedAt, communities: [base], costPerMillionTokens: null }
+  it('only reuses a recent view for the same community list and reporting window', () => {
+    const now = new Date('2026-12-11T18:01:00Z')
+    expect(recentPortfolio(snapshot, [base], now)).toBe(snapshot)
+    expect(recentPortfolio(snapshot, [{id:'other'}], now)).toBeNull()
+    expect(recentPortfolio(snapshot, [base, {id:'other'}], now)).toBeNull()
+    expect(recentPortfolio(snapshot, [], now)).toBeNull()
+    expect(recentPortfolio({...snapshot, period: {...period, end:'2026-12-09'}}, [base], now)).toBeNull()
+  })
+  it('rejects expired, future or unverified data', () => {
+    expect(recentPortfolio(snapshot, [base], new Date('2026-12-11T18:02:00Z'))).toBeNull()
+    expect(recentPortfolio(snapshot, [base], new Date('2026-12-11T17:59:00Z'))).toBeNull()
+    expect(recentPortfolio({...snapshot, checkedAt: 'invalid'}, [base], new Date(checkedAt))).toBeNull()
+  })
+  it('distinguishes prior years and handles offsets at midnight in UTC', () => {
+    expect(portfolioDate('2025-12-10T04:19:00Z')).toBe('Dec 10, 2025')
+    expect(portfolioDate('2025-12-31T20:00:00-08:00')).toBe('Jan 1, 2026')
+    expect(portfolioDate('bad')).toBe('Date unavailable')
+  })
+})
 const link = {
   platform: 'meta_ads',
   account_id: '987',

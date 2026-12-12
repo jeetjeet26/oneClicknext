@@ -17,6 +17,7 @@ const recordId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 
 // Only restore each workflow's recognized filters on its own page.
 function isWorkflowParameter(path: string, key: string, value: string) {
+  if (key === "fromPortfolio") return path.startsWith("/dashboard") && value === "1";
   switch (path) {
     case "/dashboard/leads":
       return key === "queue" && value === "new";

@@ -1,4 +1,5 @@
 import {AccountPreferences} from '@/components/layout/AccountPreferences';
+import { PortfolioSession } from '@/app/dashboard/home/portfolio-session'
 import {appearanceValues} from '@/utils/account-settings/contracts';
 import { PropertyBoundary } from '@/components/layout/PropertyBoundary';
 import {ActivityRecorder} from '@/components/layout/ActivityRecorder';
@@ -58,7 +59,9 @@ export default async function DashboardLayout({
           <ActivityRecorder actorId={user.id}/>
           <main id="main-content" className="console-main relative min-h-0 min-w-0 flex-1 overflow-auto">
             <SectionTabs />
-            <PropertyBoundary>{children}</PropertyBoundary>
+            <PortfolioSession key={user.id + '.' + profile?.org_id}>
+              <PropertyBoundary>{children}</PropertyBoundary>
+            </PortfolioSession>
             <PropertySwitchOverlay />
           </main>
           <AppDialogHost />

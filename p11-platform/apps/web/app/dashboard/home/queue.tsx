@@ -18,6 +18,7 @@ import {
   coverageLabel,
   goalLabel,
   money,
+  portfolioDate,
   type CommunityRow,
   type Period,
   type Task,
@@ -34,8 +35,7 @@ const types: Record<TaskKind, string> = {
   decline: 'Performance',
 }
 export const taskId = (task: Task) => task.row.id + '.' + task.kind
-export const shortDate = (day: string) =>
-  new Date(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+const shortDate = (day: string) => portfolioDate(day, false)
 export function portfolioLink(path: string) {
   const [route, hash] = path.split('#')
   return route + (route.includes('?') ? '&' : '?') + 'fromPortfolio=1' + (hash ? '#' + hash : '')
@@ -51,13 +51,13 @@ export function SourceList({ row }: { row: CommunityRow }) {
           <div>
             <span className="font-medium">{s.label}</span>
             {s.lastSync && (
-              <span className="block text-xs text-muted-foreground">Last sync {shortDate(s.lastSync)} UTC</span>
+              <span className="block text-xs text-muted-foreground">Last sync {portfolioDate(s.lastSync)} UTC</span>
             )}
           </div>
           <div className="text-right tabular-nums">
             {s.days}/30 days
             <span className="block text-xs text-muted-foreground">
-              {s.failed ? 'Sync error' : s.lastDay ? 'Through ' + shortDate(s.lastDay) : 'No dates observed'}
+              {s.failed ? 'Sync error' : s.lastDay ? 'Through ' + portfolioDate(s.lastDay) : 'No dates observed'}
             </span>
           </div>
         </div>
@@ -105,8 +105,8 @@ function Evidence({ task, period, onLater }: { task: Task; period: Period; onLat
         <p className="mt-4 inline-flex items-center gap-2 text-sm">
           <CalendarClock size={16} />
           {task.since
-            ? 'Oldest record · ' +
-              new Date(task.since).toLocaleString('en-US', { timeZone: 'UTC', timeZoneName: 'short' })
+            ? 'Oldest record · ' + portfolioDate(task.since) + ' at ' +
+              new Date(task.since).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short' })
             : 'Current queue'}{' '}
         </p>
       ) : (
@@ -221,6 +221,8 @@ function Evidence({ task, period, onLater }: { task: Task; period: Period; onLat
 
 export function WorkQueue({
   tasks,
+  taskKind,
+  onKind,
   period,
   selected,
   onSelect,
@@ -233,6 +235,8 @@ export function WorkQueue({
   onShowAll,
 }: {
   tasks: Task[]
+  taskKind: string
+  onKind: (kind: string) => void
   period: Period
   selected: string
   onSelect: (id: string) => void
@@ -246,24 +250,44 @@ export function WorkQueue({
 }) {
   const visible = tasks.filter((task) => !later.includes(taskId(task)))
   const deferred = tasks.filter((task) => later.includes(taskId(task)))
-  const list = showLater ? deferred : visible
+  const available = showLater ? deferred : visible
+  const groups = (Object.keys(types) as TaskKind[]).map(kind => ({
+    kind, count: available.filter(t => t.kind === kind).length,
+  })).filter(group => group.count > 0)
+  const active = groups.some(group => group.kind === taskKind) ? taskKind : 'all'
+  const list = active === 'all' ? available : available.filter(t => t.kind === active)
   const current = list.find((task) => taskId(task) === selected) ?? list[0]
   function defer() {
     const key = taskId(current)
     onLater(showLater ? later.filter((id) => id !== key) : [...later, key])
-    if (showLater && list.length === 1) onShowLater(false)
+    if (showLater && available.length === 1) onShowLater(false)
+    if (list.length === 1) onKind('all')
     onSelect('')
   }
   return (
     <>
       <div className="pf-queue-bar">
-        <span role="status">
+        {groups.length > 1 && (
+          <select
+            aria-label="Filter portfolio tasks"
+            className="min-h-10 max-w-[65%] cursor-pointer rounded-lg border border-border bg-white px-2 text-sm text-foreground"
+            value={active}
+            onChange={(event) => onKind(event.target.value)}
+          >
+            <option value="all">All tasks ({available.length})</option>
+            {groups.map(({ kind, count }) => (
+              <option key={kind} value={kind}>{types[kind]} ({count})</option>
+            ))}
+          </select>
+        )}
+        <span role="status" className={groups.length > 1 ? 'sr-only' : undefined}>
           {list.length} {showLater ? 'set aside' : list.length === 1 ? 'item to check' : 'items to check'}
         </span>
         <button
           className="min-h-9 font-medium underline-offset-4 hover:underline"
           onClick={() => {
             onShowLater(!showLater)
+            onKind('all')
             onSelect('')
           }}
         >
@@ -304,10 +328,10 @@ export function WorkQueue({
                       <Icon size={17} aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap justify-between gap-x-1">
-                        <strong className="break-words">{task.row.name}</strong>
-                        <span className="text-xs text-muted-foreground">
-                          {task.since ? 'Since ' + shortDate(task.since) + ' UTC' : types[task.kind]}
+                      <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <strong className="min-w-0 [overflow-wrap:anywhere]">{task.row.name}</strong>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {task.since ? 'Oldest ' + portfolioDate(task.since) : types[task.kind]}
                         </span>
                       </span>
                       <span className="mt-1 block text-sm text-muted-foreground">{task.title}</span>

@@ -12,8 +12,58 @@ type Community = { id: string; name: string }
 export type PortfolioCommunity = CommunityRow
 
 const CONCURRENCY = 8
+const GROUP_SIZE = 75
+const PAGE_SIZE = 1000
+const MAX_BATCH_ROWS = 4000
 
-/** One row per community this person may read: new leads and ad spend for the last 30 days. */
+async function pooled<T, R>(items: T[], read: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await read(items[index])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, worker))
+  return results
+}
+
+type BatchRow = { property_id: string | null; id?: string; model_id?: string }
+type Page<T> = PromiseLike<{ data: T[] | null; count: number | null; error: unknown }>
+
+// Return a complete group for every authorized property, including known empty groups.
+// Any capped, changing or oversized source falls back to the existing per-property query.
+async function grouped<T extends BatchRow>(ids: string[], load: (from: number) => Page<T>) {
+  if (ids.length < 2) return null
+  const groups = new Map(ids.map((id) => [id, [] as T[]]))
+  const seen = new Set<string>()
+  let expected: number | undefined
+  for (let from = 0; from < MAX_BATCH_ROWS; from += PAGE_SIZE) {
+    const { data, count, error } = await load(from)
+    if (
+      error ||
+      !data ||
+      count == null ||
+      count > MAX_BATCH_ROWS ||
+      (expected != null && count !== expected) ||
+      data.length !== Math.min(PAGE_SIZE, count - from)
+    )
+      return null
+    expected = count
+    for (const row of data) {
+      const group = row.property_id && groups.get(row.property_id)
+      const key = row.id ?? row.model_id
+      if (!group || !key || seen.has(key)) return null
+      seen.add(key)
+      group.push(row)
+    }
+    if (seen.size === expected) return groups
+  }
+  return null
+}
+
+/** One row per community this person may read, with live work separate from the reporting window. */
 export async function GET() {
   try {
     const actor = await brainActor()
@@ -23,114 +73,195 @@ export async function GET() {
     })
     const supabase = createServiceClient()
     const period = completedPeriod()
-    const end = new Date(addUtcDays(period.end, 1))
-    const start = new Date(period.start)
-    const previousStart = new Date(period.priorStart)
-    const endDate = period.end
-    const ids = communities.map((community) => community.id)
-    const { data: details } = ids.length
-      ? await supabase.from('properties').select('id, address, settings, property_type').in('id', ids)
-      : { data: [] }
-    const metadata = new Map(
-      (details ?? []).map((row) => {
-        const settings = row.settings as { city?: unknown } | null
-        const address = row.address as { city?: unknown } | null
-        const city = settings?.city ?? address?.city
-        return [
-          row.id,
-          { city: typeof city === 'string' && city.trim() ? city : null, goal: communityModel(row).transaction },
-        ] as const
-      }),
-    )
+    const until = new Date(addUtcDays(period.end, 1)).toISOString()
+    const start = new Date(period.start).toISOString()
+    const prior = new Date(period.priorStart).toISOString()
 
-    // Actual assistant usage: one settled row per completed model call.
-    async function assistantUsage(propertyId: string): Promise<{ replies: number; tokens: number } | null> {
-      let replies = 0,
-        tokens = 0
-      for (let from = 0; from < 20000; from += 1000) {
-        const { data, error } = await supabase
+    async function assistantUsage(propertyId: string) {
+      let tokens = 0
+      let expected: number | undefined
+      for (let from = 0; from < 20000; from += PAGE_SIZE) {
+        const { data, count, error } = await supabase
           .from('luma_model_allowance_settlements')
-          .select('charged_units')
+          .select('charged_units', { count: 'exact' })
           .eq('property_id', propertyId)
-          .gte('created_at', start.toISOString())
-          .lt('created_at', end.toISOString())
+          .gte('created_at', start)
+          .lt('created_at', until)
           .order('created_at')
           .order('model_id')
-          .range(from, from + 999)
-        if (error) return null
-        replies += data.length
-        tokens += data.reduce((total, row) => total + Number(row.charged_units || 0), 0)
-        if (data.length < 1000) return { replies, tokens }
+          .range(from, from + PAGE_SIZE - 1)
+        if (
+          error ||
+          !data ||
+          count == null ||
+          count > 20000 ||
+          (expected != null && count !== expected) ||
+          data.length !== Math.min(PAGE_SIZE, count - from)
+        )
+          return null
+        expected = count
+        tokens += data.reduce((total, row) => total + Number(row.charged_units), 0)
+        if (from + data.length === count) return { replies: count, tokens }
       }
-      // Never report a partial page set as an exact usage total.
       return null
     }
 
-    async function summarize(community: Community): Promise<PortfolioCommunity> {
-      const [current, previous, facts, usage, links, newLeads, drafts] = await Promise.all([
-        supabase
-          .from('leads')
-          .select('*', { count: 'exact', head: true })
-          .eq('property_id', community.id)
-          .gte('created_at', start.toISOString())
-          .lt('created_at', end.toISOString()),
-        supabase
-          .from('leads')
-          .select('*', { count: 'exact', head: true })
-          .eq('property_id', community.id)
-          .gte('created_at', previousStart.toISOString())
-          .lt('created_at', start.toISOString()),
-        readMarketingFacts(supabase, {
-          propertyId: community.id,
-          startDate: start.toISOString().slice(0, 10),
-          endDate,
-        }).catch(() => null),
-        assistantUsage(community.id),
+    async function readGroup(group: Community[]) {
+      const ids = group.map((c) => c.id)
+      const details = supabase.from('properties').select('id, address, settings, property_type').in('id', ids)
+      const links = grouped(ids, (from) =>
         supabase
           .from('ad_account_connections')
-          .select('account_id, platform, is_active, last_error, error_count, last_synced_at', { count: 'exact' })
-          .eq('property_id', community.id)
-          .eq('is_active', true),
-        // Live work is separate from the completed reporting window. Never return contact data.
-        supabase
-          .from('leads')
-          .select('created_at', { count: 'exact' })
-          .eq('property_id', community.id)
-          .eq('status', 'new')
-          .order('created_at')
-          .limit(1),
-        supabase
-          .from('reviews')
-          .select('updated_at', { count: 'exact' })
-          .eq('property_id', community.id)
-          .eq('response_status', 'draft_ready')
-          .order('updated_at')
-          .limit(1),
+          .select('id,property_id,account_id,platform,is_active,last_error,error_count,last_synced_at', {
+            count: 'exact',
+          })
+          .in('property_id', ids)
+          .eq('is_active', true)
+          .order('property_id')
+          .order('id')
+          .range(from, from + PAGE_SIZE - 1),
+      )
+      // Retain guarded reconciliation reads, including CSV and historical accounts with no current link.
+      const ads = pooled(ids, async (propertyId) => {
+        const [facts, accounts] = await Promise.all([
+          readMarketingFacts(supabase, { propertyId, startDate: period.start, endDate: period.end }).catch(
+            () => null,
+          ),
+          links,
+        ])
+        if (accounts) return summarizeAds(facts, accounts.get(propertyId) ?? [])
+        const { data, error, count } = await supabase
+          .from('ad_account_connections')
+          .select('account_id,platform,is_active,last_error,error_count,last_synced_at', { count: 'exact' })
+          .eq('property_id', propertyId)
+          .eq('is_active', true)
+        return summarizeAds(facts, error || data?.length !== count ? null : data)
+      })
+      const [metadata, leads, usage, inbox, drafts, marketing] = await Promise.all([
+        details,
+        grouped(ids, (from) =>
+          supabase
+            .from('leads')
+            .select('id,property_id,created_at', { count: 'exact' })
+            .in('property_id', ids)
+            .gte('created_at', prior)
+            .lt('created_at', until)
+            .order('property_id')
+            .order('id')
+            .range(from, from + PAGE_SIZE - 1),
+        ),
+        grouped(ids, (from) =>
+          supabase
+            .from('luma_model_allowance_settlements')
+            .select('model_id,property_id,charged_units', { count: 'exact' })
+            .in('property_id', ids)
+            .gte('created_at', start)
+            .lt('created_at', until)
+            .order('property_id')
+            .order('model_id')
+            .range(from, from + PAGE_SIZE - 1),
+        ),
+        grouped(ids, (from) =>
+          supabase
+            .from('leads')
+            .select('id,property_id,created_at', { count: 'exact' })
+            .in('property_id', ids)
+            .eq('status', 'new')
+            .order('property_id')
+            .order('created_at')
+            .order('id')
+            .range(from, from + PAGE_SIZE - 1),
+        ),
+        grouped(ids, (from) =>
+          supabase
+            .from('reviews')
+            .select('id,property_id,updated_at', { count: 'exact' })
+            .in('property_id', ids)
+            .eq('response_status', 'draft_ready')
+            .order('property_id')
+            .order('updated_at')
+            .order('id')
+            .range(from, from + PAGE_SIZE - 1),
+        ),
+        ads,
       ])
-      return {
-        id: community.id,
-        name: community.name,
-        city: metadata.get(community.id)?.city ?? null,
-        goal: metadata.get(community.id)?.goal ?? 'unknown',
-        newLeads:
-          newLeads.error || newLeads.count == null
-            ? null
-            : { count: newLeads.count, oldest: newLeads.data?.[0]?.created_at ?? null },
-        replies:
-          drafts.error || drafts.count == null
-            ? null
-            : { count: drafts.count, oldest: drafts.data?.[0]?.updated_at ?? null },
-        leads: current.error ? null : (current.count ?? 0),
-        previousLeads: previous.error ? null : (previous.count ?? 0),
-        ...summarizeAds(facts, links.error || links.data?.length !== links.count ? null : links.data),
-        aiReplies: usage?.replies ?? null,
-        aiTokens: usage?.tokens ?? null,
-      }
+      const properties = new Map(metadata.data?.map((row) => [row.id, row]))
+      const byId = new Map(ids.map((id, index) => [id, marketing[index]]))
+      return pooled(group, async ({ id, name }): Promise<PortfolioCommunity> => {
+        const row = properties.get(id)
+        const settings = row?.settings as { city?: unknown } | null
+        const address = row?.address as { city?: unknown } | null
+        const city = settings?.city ?? address?.city
+        const observed = leads?.get(id)
+        const settled = usage?.get(id)
+        const waiting = inbox?.get(id)
+        const ready = drafts?.get(id)
+        async function leadCount(from: string, to: string) {
+          const { error, count } = await supabase
+            .from('leads')
+            .select('*', { count: 'exact', head: true })
+            .eq('property_id', id)
+            .gte('created_at', from)
+            .lt('created_at', to)
+          return error ? null : count
+        }
+        const [current, previous, calls, newLeads, replies] = await Promise.all([
+          observed
+            ? observed.filter((r) => r.created_at && Date.parse(r.created_at) >= Date.parse(start)).length
+            : leadCount(start, until),
+          observed
+            ? observed.filter((r) => r.created_at && Date.parse(r.created_at) < Date.parse(start)).length
+            : leadCount(prior, start),
+          settled
+            ? {
+                replies: settled.length,
+                tokens: settled.reduce((sum, item) => sum + Number(item.charged_units), 0),
+              }
+            : assistantUsage(id),
+          waiting
+            ? { count: waiting.length, oldest: waiting[0]?.created_at ?? null }
+            : supabase
+                .from('leads')
+                .select('created_at', { count: 'exact' })
+                .eq('property_id', id)
+                .eq('status', 'new')
+                .order('created_at')
+                .limit(1)
+                .then(({ data, count, error }) =>
+                  error || count == null ? null : { count, oldest: data?.[0]?.created_at ?? null },
+                ),
+          ready
+            ? { count: ready.length, oldest: ready[0]?.updated_at ?? null }
+            : supabase
+                .from('reviews')
+                .select('updated_at', { count: 'exact' })
+                .eq('property_id', id)
+                .eq('response_status', 'draft_ready')
+                .order('updated_at')
+                .limit(1)
+                .then(({ data, count, error }) =>
+                  error || count == null ? null : { count, oldest: data?.[0]?.updated_at ?? null },
+                ),
+        ])
+        return {
+          id,
+          name,
+          city: typeof city === 'string' && city.trim() ? city : null,
+          goal: row ? communityModel(row).transaction : 'unknown',
+          leads: current,
+          previousLeads: previous,
+          newLeads,
+          replies,
+          ...byId.get(id)!,
+          aiReplies: calls?.replies ?? null,
+          aiTokens: calls?.tokens ?? null,
+        }
+      })
     }
 
     const rows: PortfolioCommunity[] = []
-    for (let index = 0; index < communities.length; index += CONCURRENCY) {
-      rows.push(...(await Promise.all(communities.slice(index, index + CONCURRENCY).map(summarize))))
+    for (let index = 0; index < communities.length; index += GROUP_SIZE) {
+      rows.push(...(await readGroup(communities.slice(index, index + GROUP_SIZE))))
     }
     // Optional: dollars per million tokens, set by the agency. Without it, no cost is estimated.
     const rate = Number(process.env.AI_COST_PER_MILLION_TOKENS)

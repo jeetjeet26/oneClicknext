@@ -12,20 +12,23 @@ import {
   coverageLabel,
   goalLabel,
   money,
+  portfolioDate,
   rankTasks,
+  recentPortfolio,
   type CommunityRow as Row,
-  type Period,
+  type PortfolioSummary as Summary,
 } from '@/utils/portfolio/attention'
-import { portfolioLink, shortDate, SourceList, WorkQueue } from './queue'
+import { portfolioLink, SourceList, WorkQueue } from './queue'
+import { usePortfolioSession } from './portfolio-session'
 
 type SortKey = 'name' | 'leads' | 'change' | 'spend' | 'cpl' | 'ai'
 type Filter = 'all' | 'no-leads' | 'falling' | 'no-data'
 type View = 'queue' | 'table' | 'usage'
-type Summary = { communities: Row[]; period: Period; checkedAt: string; costPerMillionTokens: number | null }
 type Preferences = {
   view: View
   filter: Filter
   query: string
+  taskKind: string
   selected: string
   sort: SortKey
   descending: boolean
@@ -36,6 +39,7 @@ const initial: Preferences = {
   view: 'queue',
   filter: 'all',
   query: '',
+  taskKind: 'all',
   selected: '',
   sort: 'name',
   descending: false,
@@ -83,7 +87,8 @@ function stored(key: string): Preferences {
 }
 
 export default function PortfolioHomePage() {
-  const { currentProperty } = usePropertyContext()
+  const { currentProperty, properties, hasLoadedProperties, loadError } = usePropertyContext()
+  const [recent, remember] = usePortfolioSession()
   const actor = useAccountActor()
   const [key] = useState(() => 'p11.portfolio.v2.' + actor + '.' + new Date().toISOString().slice(0, 10))
   const [prefs, setPrefs] = useState(() => stored(key))
@@ -99,7 +104,9 @@ export default function PortfolioHomePage() {
     }
   }, [prefs, key])
   const { query, filter, view, sort, descending } = prefs
-  const [data, setData] = useState<Summary | null>(null)
+  const [data, setData] = useState<Summary | null>(() =>
+    actor && hasLoadedProperties && !loadError ? recentPortfolio(recent, properties) : null,
+  )
   const [refreshing, setRefreshing] = useState(true)
   const [error, setError] = useState('')
   const request = useRef<AbortController | null>(null)
@@ -111,19 +118,25 @@ export default function PortfolioHomePage() {
       const response = await fetch('/api/dashboard/portfolio', { cache: 'no-store', signal: controller.signal })
       const result = await response.json()
       if (!response.ok || !Array.isArray(result.communities)) throw Error(result.error || 'Portfolio unavailable.')
-      if (!controller.signal.aborted)
-        setData({
+      if (!controller.signal.aborted) {
+        const summary: Summary = {
           ...result,
           period: result.period ?? completedPeriod(),
           checkedAt: result.checkedAt ?? new Date().toISOString(),
-        })
+        }
+        setData(summary)
+        remember(summary)
+      }
     } catch (problem) {
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
+        remember(null)
+        setData(null)
         setError(problem instanceof Error ? problem.message : 'Portfolio unavailable.')
+      }
     } finally {
       if (!controller.signal.aborted) setRefreshing(false)
     }
-  }, [])
+  }, [remember])
   useEffect(() => {
     let mounted = true
     // Cancel a discarded mount before starting a second portfolio read.
@@ -160,7 +173,7 @@ export default function PortfolioHomePage() {
   }, [query, data, filter, sort, descending])
   const period = data?.period
   const periodLabel = period
-    ? shortDate(period.start) + ' – ' + shortDate(period.end) + ', ' + period.end.slice(0, 4) + ' UTC'
+    ? portfolioDate(period.start, period.start.slice(0, 4) !== period.end.slice(0, 4)) + ' – ' + portfolioDate(period.end) + ' UTC'
     : 'Last 30 completed days'
   function go(next: View) {
     update({
@@ -204,8 +217,8 @@ export default function PortfolioHomePage() {
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <span>{periodLabel}</span>
             {data && (
-              <span className="pf-time">
-                · Checked {new Date(data.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+              <span role="status" className={refreshing ? '' : 'pf-time'}>
+                · {refreshing ? 'Updating…' : 'Checked ' + new Date(data.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
               </span>
             )}
           </div>
@@ -231,7 +244,7 @@ export default function PortfolioHomePage() {
       </header>
       {error && (
         <div className="console-error" role="alert">
-          {error} {data && 'Showing the previous results.'}{' '}
+          {error}{' '}
           <button className="underline" onClick={retry}>
             Retry
           </button>
@@ -273,13 +286,15 @@ export default function PortfolioHomePage() {
                 placeholder="Community or city"
                 aria-label="Search communities"
                 value={query}
-                onChange={(e) => update({ query: e.target.value, selected: '' })}
+                onChange={(e) => update({ query: e.target.value, selected: '', taskKind: 'all' })}
               />
             </label>
           </div>
           {view === 'queue' ? (
             <WorkQueue
               tasks={tasks}
+              taskKind={prefs.taskKind}
+              onKind={(taskKind) => update({ taskKind, selected: '' })}
               period={period}
               selected={prefs.selected}
               onSelect={(id) => update({ selected: id })}
