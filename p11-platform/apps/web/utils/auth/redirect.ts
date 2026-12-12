@@ -13,6 +13,28 @@ const permitted = new Set([
   "batchId", "status", "sentiment", "sort", "type", "platform",
 ]);
 
+const recordId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+
+// Only restore each workflow's recognized filters on its own page.
+function isWorkflowParameter(path: string, key: string, value: string) {
+  switch (path) {
+    case "/dashboard/leads":
+      return key === "queue" && value === "new";
+    case "/dashboard/lumaleasing":
+      return key === "filter" && value === "needs-reply";
+    case "/dashboard/properties/new":
+      return key === "resume" && recordId.test(value);
+    case "/dashboard/portfolio":
+      return key === "source" && value === "campaigns";
+    case "/dashboard/community":
+      if (key === "sourceView") return ["text", "websites", "files", "uses"].includes(value);
+      if (key === "reviewMaterial" && value === "all") return true;
+      return ["knowledgeExtraction", "reviewMaterial", "reviewVersion"].includes(key) && recordId.test(value);
+    default:
+      return false;
+  }
+}
+
 export function localAuthRedirect(value: string | null) {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return staffLanding;
   try {
@@ -23,7 +45,8 @@ export function localAuthRedirect(value: string | null) {
     if (!/^\/(dashboard|client|book-tour|lumaleasing)(\/|$)/.test(path)) return staffLanding;
     const query = new URLSearchParams();
     for (const [key, val] of url.searchParams) {
-      if (permitted.has(key) && val.length <= 200 && !query.has(key)) query.set(key, val);
+      if (val.length > 200 || query.has(key)) continue;
+      if (permitted.has(key) || isWorkflowParameter(path, key, val)) query.set(key, val);
     }
     return path + (query.size ? "?" + query.toString() : "");
   } catch {
