@@ -24,6 +24,16 @@ export function normalizeMarketingChannelId(channel: string | null | undefined):
   return MARKETING_CHANNEL_ALIASES[normalized] || normalized
 }
 
+// Provider APIs and saved account pickers use different display formats for
+// the same identifier. Keep the original value for provider calls and writes.
+export function reportingAccountId(channel: string | null, id: string | null) {
+  if (!id) return id
+  const platform = normalizeMarketingChannelId(channel)
+  if (platform === 'google_ads' && /^\d{3}-\d{3}-\d{4}$/.test(id)) return id.replaceAll('-', '')
+  if (platform === 'meta_ads' && /^act_\d+$/.test(id)) return id.slice(4)
+  return id
+}
+
 export function normalizeMarketingChannels(channels: readonly string[] | null | undefined): string[] {
   const values = Array.isArray(channels) ? channels : []
   const deduped = new Set<string>()

@@ -1,5 +1,5 @@
 'use client'
-import { nextImportCheck } from '@/utils/analytics/import-status'
+import { accountCoverage, nextImportCheck, type recentImportIssues } from '@/utils/analytics/import-status'
 import { formatWhen } from '@/utils/format/display'
 import type { BiReport } from '@/utils/analytics/report-data'
 import { confirmAction } from '@/components/ui/AppDialogs'
@@ -158,7 +158,8 @@ function GoogleAgencyStatus() {
   return <p><span role="status">{status}</span> · <Link href="/dashboard/settings/advertising" className="underline">Review authorization</Link></p>
 }
 
-export function AdAccountConnections({ propertyId, propertyName, onChanged, coverage }: {
+export function AdAccountConnections({ propertyId, propertyName, onChanged, coverage, issues }: {
+  issues?: ReturnType<typeof recentImportIssues>
   propertyId: string
   propertyName: string
   onChanged?: () => void
@@ -276,14 +277,24 @@ export function AdAccountConnections({ propertyId, propertyName, onChanged, cove
     {!list && !error && <p role="status" className="text-sm">Loading saved connections…</p>}
     {list && platforms.map(platform => {
       const connections = list.connections.filter(connection => connection.platform === platform.id)
+      const issue = issues?.find(item => item.channel === platform.id)
       return <div key={platform.id} className="space-y-3 rounded-lg border p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="font-medium">{platform.label}</h4>
           {list.canLink && !connections.length && picker !== platform.id && <button type="button" className={outlineButton} disabled={editing} onClick={() => setPicker(platform.id)}>Link {platform.label} account</button>}
         </div>
+        {issue && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          <strong>{platform.label} import {issue.partial ? 'partly completed' : 'failed'} · {formatWhen(issue.createdAt)}</strong>
+          {issue.reauthorize && <p className="my-1">
+            The import requested a new Google Ads authorization.{' '}
+            {list.canLink ? <Link href="/dashboard/settings/advertising" className="underline">Review agency authorization</Link>
+              : 'Ask a platform operator to review the agency connection.'}
+          </p>}
+          <a href="#import-history" className="block underline">Check the affected accounts in import history</a>
+        </div>}
         {connections.length ? <ul className="space-y-2">
           {connections.map(connection => {
-            const observation = coverage?.accounts.find(item => item.channel === connection.platform && item.account === connection.account_id)
+            const observation = coverage && accountCoverage(coverage.accounts, connection.platform, connection.account_id)
             return <li key={connection.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 p-3 text-sm">
             <div>
               <p className="font-medium">{connection.account_name || `Account ${connection.account_id}`}</p>

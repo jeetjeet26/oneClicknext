@@ -1,5 +1,6 @@
 'use client';
 import { ReportPagination } from '@/components/charts/ReportPagination'
+import { recentImportIssues } from '@/utils/analytics/import-status'
 import { useSearchParams } from 'next/navigation'
 import { AdAccountConnections } from '@/components/settings/AdAccountConnections'
 import { readReportScope, reportHref } from '@/utils/analytics/reporting-period'
@@ -244,7 +245,7 @@ function PropertyPipelines({ propertyId, propertyName }: {
     <p className="text-sm text-muted-foreground">All linked accounts · {start} to {end} UTC. Missing rows can reflect a reporting gap or no activity.</p>
     {!coverage && <p role="status" className="text-sm">Checking saved days…</p>}
     {coverage?.error && <p role="alert" className="text-sm">{coverage.error}</p>}
-    <AdAccountConnections propertyId={propertyId} propertyName={propertyName} coverage={coverage?.coverage}
+    <AdAccountConnections propertyId={propertyId} propertyName={propertyName} coverage={coverage?.coverage} issues={recentImportIssues(list)}
       onChanged={()=>{
         setSelection([]);
         setRefresh(value => value + 1);

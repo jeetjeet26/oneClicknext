@@ -70,3 +70,16 @@ describe('matching account coverage', () => {
     expect(report.coverage.accounts[1]).toMatchObject({days:0,previousDays:2})
   })
 })
+
+it('counts a day once across equivalent provider account formats', () => {
+  const rows = [
+    fact({source_account_id:'123-456-7890'}),
+    fact({source_account_id:'1234567890'}),
+    fact({source_account_id:'1234567890', date:'2026-08-04'}),
+    fact({source_account_id:'1234567890', channel_id:'meta_ads'}),
+  ]
+  const coverage = buildBiReport(source(rows)).coverage
+  expect(coverage.accounts).toHaveLength(2)
+  expect(coverage.accounts.find(row => row.channel === 'google_ads')).toMatchObject({days:2, records:3})
+  expect(coverage.accounts.find(row => row.channel === 'meta_ads')).toMatchObject({days:1, records:1})
+})

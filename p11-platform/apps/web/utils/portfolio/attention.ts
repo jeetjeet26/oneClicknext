@@ -1,4 +1,4 @@
-import { normalizeMarketingChannelId, getMarketingChannelLabel } from '@/utils/analytics/channel-identity'
+import { normalizeMarketingChannelId, getMarketingChannelLabel, reportingAccountId } from '@/utils/analytics/channel-identity'
 import { completedPeriod, reportHref } from '@/utils/analytics/reporting-period'
 import type { CommunityTransaction } from '@/utils/community-model'
 
@@ -119,8 +119,7 @@ export function summarizeAds(
   const bySource = new Map<string, Bucket>()
   function source(channel: string | null, id: string | null) {
     const platform = normalizeMarketingChannelId(channel)
-    const normalized = platform === 'meta_ads' ? id?.replace(/^act_/, '')
-      : platform === 'google_ads' ? id?.replace(/-/g, '') : id
+    const normalized = reportingAccountId(platform, id)
     const key = JSON.stringify([platform, normalized])
     const bucket = bySource.get(key) ?? { channel: platform, dates: new Set<string>(), account: null }
     bySource.set(key, bucket)

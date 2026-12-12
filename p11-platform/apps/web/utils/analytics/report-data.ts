@@ -1,6 +1,6 @@
 import { addDays, eachDayOfInterval, format, parseISO } from 'date-fns';
 import { campaignIdentity, formatConversions } from './marketing-fact';
-import { normalizeMarketingChannelId, getMarketingChannelLabel } from './channel-identity';
+import { normalizeMarketingChannelId, getMarketingChannelLabel, reportingAccountId } from './channel-identity';
 import type { BiFilters } from './report-contracts';
 import { DAY_MS } from './reporting-period';
 import type { ExportData } from '@/utils/export';
@@ -81,7 +81,7 @@ export function buildBiReport(source: BiSource) {
     const { startDate, endDate, compare } = source.filters
     const requestedDays = (Date.parse(endDate) - Date.parse(startDate)) / DAY_MS + 1
     const prior = source.previousPeriod
-    const sourceKey = (row: BiFact) => JSON.stringify([normalizeMarketingChannelId(row.channel_id), row.source_account_id])
+    const sourceKey = (row: BiFact) => JSON.stringify([normalizeMarketingChannelId(row.channel_id), reportingAccountId(row.channel_id, row.source_account_id)])
     const recordsByAccount = new Map(groups(source.currentRows, sourceKey))
     const priorByAccount = new Map(groups(source.previousRows, sourceKey))
     // Use the union of source identities, never the union of dates as evidence of completeness.
