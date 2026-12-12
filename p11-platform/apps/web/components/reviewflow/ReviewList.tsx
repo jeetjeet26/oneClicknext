@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Search, Filter, RefreshCw, Loader2 } from 'lucide-react'
 import { ReviewCard } from './ReviewCard'
 import { PlatformIcon } from './PlatformIcon'
@@ -26,6 +27,8 @@ interface Review {
 
 interface ReviewListProps {
   propertyId: string
+  refreshKey?: number
+  updatedReview?: Review | null
   onSelectReview?: (review: Review) => void
   onGenerateResponse?: (reviewId: string) => void
 }
@@ -39,22 +42,52 @@ type FilterOption = {
 const PAGE_SIZE = 25
 
 export function ReviewList(props:ReviewListProps){return <ReviewListWorkspace key={props.propertyId} {...props}/>}
-function ReviewListWorkspace({ propertyId, onSelectReview, onGenerateResponse }: ReviewListProps) {
+function ReviewListWorkspace({ propertyId, updatedReview, refreshKey, onSelectReview, onGenerateResponse }: ReviewListProps) {
   const [reviews, setReviews] = useState<Review[]>([])
   const [total, setTotal] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [filters, setFilters] = useState<FilterOption>({})
-  const [showFilters, setShowFilters] = useState(false)
-
-  const [error,setError]=useState(''),[search,setSearch]=useState('')
+  const query = useSearchParams()
+  const [searchQuery, setSearchQuery] = useState(() => (query.get('search') || '').slice(0,200))
+  const [filters, setFilters] = useState<FilterOption>(() => ({
+    platform: query.get('platform') || undefined,
+    sentiment: query.get('sentiment') || undefined,
+    status: query.get('status') === 'draft' ? 'draft_ready' : query.get('status') || undefined,
+  }))
+  const [showFilters, setShowFilters] = useState(Object.values(filters).some(Boolean))
+  const [error,setError]=useState(''),[search,setSearch]=useState(searchQuery)
+  const initialCount = Math.min(200, Math.max(PAGE_SIZE, Math.floor(Number(query.get('shown')) || PAGE_SIZE)))
+  const loaded = useRef(initialCount)
+  const filterToken = JSON.stringify([propertyId,search,filters])
+  const lastFilter = useRef(filterToken)
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    for(const [name,value] of Object.entries({...filters,search,shown:String(reviews.length || loaded.current)})) {
+      if(value) url.searchParams.set(name, value)
+      else url.searchParams.delete(name)
+    }
+    for(const key of ['platform','sentiment','status'] as const) if(!filters[key]) url.searchParams.delete(key)
+    window.history.replaceState(null,'',url)
+  }, [filters,search,reviews.length])
+  useEffect(() => {
+    if (!updatedReview) return
+    queueMicrotask(()=>setReviews(rows => rows.map(row => row.id === updatedReview.id ? updatedReview : row)))
+  }, [updatedReview])
   const request=useRef<AbortController|null>(null)
-  const params=useCallback((offset:number)=>{const q=new URLSearchParams({propertyId,limit:String(PAGE_SIZE),offset:String(offset)});if(filters.platform)q.set('platform',filters.platform);if(filters.sentiment)q.set('sentiment',filters.sentiment);if(filters.status)q.set('status',filters.status);if(search)q.set('search',search);return q},[propertyId,filters,search])
-  const fetchReviews=useCallback(async()=>{request.current?.abort();const c=new AbortController();request.current=c;setLoading(true);setLoadingMore(false);setError('');setReviews([]);setTotal(null);try{const r=await fetch(`/api/reviewflow/reviews?${params(0)}`,{cache:'no-store',signal:AbortSignal.any([c.signal,AbortSignal.timeout(20000)])});const body=await r.json();if(!r.ok)throw new Error(body.error||'Reviews could not be loaded.');if(!c.signal.aborted){setReviews(body.reviews);setTotal(body.total)}}catch(e){if(!c.signal.aborted)setError(e instanceof Error?e.message:'Reviews could not be loaded.')}finally{if(!c.signal.aborted)setLoading(false)}},[params])
+  const params=useCallback((offset:number)=>{const q=new URLSearchParams({propertyId,limit:String(offset ? PAGE_SIZE : Math.min(200,loaded.current)),offset:String(offset)});if(filters.platform)q.set('platform',filters.platform);if(filters.sentiment)q.set('sentiment',filters.sentiment);if(filters.status)q.set('status',filters.status);if(search)q.set('search',search);return q},[propertyId,filters,search])
+  const fetchReviews=useCallback(async()=>{request.current?.abort();const c=new AbortController();request.current=c;setLoading(true);setLoadingMore(false);setError('');try{const r=await fetch(`/api/reviewflow/reviews?${params(0)}`,{cache:'no-store',signal:AbortSignal.any([c.signal,AbortSignal.timeout(20000)])});const body=await r.json();if(!r.ok)throw new Error(body.error||'Reviews could not be loaded.');if(!c.signal.aborted){setReviews(body.reviews);setTotal(body.total)}}catch(e){if(!c.signal.aborted)setError(e instanceof Error?e.message:'Reviews could not be loaded.')}finally{if(!c.signal.aborted)setLoading(false)}},[params])
   const loadMore=async()=>{if(loadingMore)return;request.current?.abort();const c=new AbortController();request.current=c;setLoadingMore(true);setError('');try{const r=await fetch(`/api/reviewflow/reviews?${params(reviews.length)}`,{cache:'no-store',signal:AbortSignal.any([c.signal,AbortSignal.timeout(20000)])});const body=await r.json();if(!r.ok)throw new Error(body.error||'More reviews could not be loaded.');if(!c.signal.aborted){setReviews(previous=>[...previous,...body.reviews.filter((r:Review)=>!previous.some(p=>p.id===r.id))]);setTotal(body.total)}}catch(e){if(!c.signal.aborted)setError(e instanceof Error?e.message:'More reviews could not be loaded.')}finally{if(!c.signal.aborted)setLoadingMore(false)}}
   useEffect(()=>{const timer=setTimeout(()=>setSearch(searchQuery.trim()),250);return()=>clearTimeout(timer)},[searchQuery])
-  useEffect(()=>{void fetchReviews();return()=>request.current?.abort()},[fetchReviews])
+  useEffect(()=>{
+    let disposed=false
+    queueMicrotask(()=>{
+      if(disposed)return
+      if (lastFilter.current !== filterToken) {loaded.current = PAGE_SIZE; lastFilter.current = filterToken; setReviews([])}
+      void fetchReviews()
+    })
+    return()=>{disposed=true; request.current?.abort()}
+  },[fetchReviews,filterToken,refreshKey])
+  useEffect(() => {if (reviews.length) loaded.current = Math.max(reviews.length, PAGE_SIZE)}, [reviews.length])
   const hasMore=total!==null&&reviews.length<total,filteredReviews=reviews
 
   const platforms = ['google', 'yelp', 'apartments_com', 'facebook', 'other']
@@ -63,14 +96,15 @@ function ReviewListWorkspace({ propertyId, onSelectReview, onGenerateResponse }:
     { value: 'pending', label: 'Needs response' },
     { value: 'draft_ready', label: 'Draft ready' },
     { value: 'approved', label: 'Approved' },
-    { value: 'posted', label: 'Responded' }
+    { value: 'posted', label: 'Responded' },
+    { value: 'skipped', label: 'Skipped' }
   ]
 
   return (
     <section aria-label="Property reviews" className="space-y-4">
       {/* Search and Filters */}
-      <div className="flex items-center gap-4">
-        <div className="flex-1 relative">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-40 flex-1 relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"

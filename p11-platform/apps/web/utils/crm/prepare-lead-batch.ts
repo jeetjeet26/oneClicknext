@@ -14,9 +14,9 @@ const reasons: Record<string, string> = {
   cancelled: 'This sync was stopped.',
 }
 
-// One user click authorizes the selected leads. Keep the same saved selection until
+// A reviewed page selection stays bound to the saved manifest until
 // approval is confirmed, including after a lost response or page reload.
-export async function syncLeadBatch(propertyId: string, leadIds: string[]): Promise<LeadSyncResult> {
+export async function syncLeadBatch(propertyId: string, leadIds: string[], verifyDestination?: () => Promise<void>): Promise<LeadSyncResult> {
   const ids = [...leadIds].sort()
   const request = await savedCRMRequest('lead-sync', { action: 'prepare', propertyId, leadIds: ids })
   const post = async (body: Record<string, unknown>) => crmResponse(await fetch('/api/crm/batches', {
@@ -44,6 +44,8 @@ export async function syncLeadBatch(propertyId: string, leadIds: string[]): Prom
     const approval = await savedCRMRequest('lead-sync-approve', {
       action: 'approve', propertyId, batchId: batch.batchId, manifestHash: batch.manifestHash,
     })
+    // Check the reviewed account after preparing the batch and immediately before approval.
+    await verifyDestination?.()
     const approved = await post(approval.body)
     if (approved.batchId !== batch.batchId || !['applied', 'replayed', 'already_recorded'].includes(approved.state)) {
       throw new Error('The sync result could not be confirmed. Try Sync to CRM again to check the same request.')

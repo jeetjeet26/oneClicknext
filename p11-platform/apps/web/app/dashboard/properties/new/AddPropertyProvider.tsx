@@ -1,8 +1,9 @@
 'use client'
 
+import {useUnsavedChanges} from '@/utils/use-unsaved-changes'
 import {emptyIntake,type SetupIntake} from '@/utils/property-setup/intake'
 
-import { createContext, useContext, useState, useCallback, useEffect, useRef, ReactNode } from 'react'
+import { createContext, useContext, useState, useCallback, useRef, ReactNode } from 'react'
 import {readPropertyDraft,savePropertyDraft} from '@/utils/property-setup/draft-client'
 import {snapshotFromForm,formFromSnapshot} from '@/utils/property-setup/form'
 import type {SetupSnapshot}from '@/utils/property-setup/contracts'
@@ -273,7 +274,7 @@ export function AddPropertyProvider({ children, initialData, propertyId }: AddPr
   const [savedForm,setSavedForm]=useState('')
   const savingDraft=useRef(false)
   const dirty=!!createdPropertyId&&step!=='complete'&&JSON.stringify(formData)!==savedForm
-  useEffect(()=>{if(!dirty)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty])
+  useUnsavedChanges(dirty || (!createdPropertyId && !!formData.community.name.trim()))
   async function restoreDraft(id:string,latestHash:string){
     const result=await readPropertyDraft(id)
     setDraftRevision(result.revision)

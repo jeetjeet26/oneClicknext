@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import {PublicationResults} from '@/components/forgestudio/PublicationResults'
+import { PublicationResults } from '@/components/forgestudio/PublicationResults'
 import { useSearchParams } from 'next/navigation'
 import { usePropertyContext } from '@/components/layout/PropertyContext'
 import {
@@ -9,18 +9,9 @@ import {
   ForgeStudioConfig,
   SocialConnections,
   CampaignWorkspace,
-  PublicationCalendar
+  PublicationCalendar,
 } from '@/components/forgestudio'
-import {
-  Sparkles,
-  Image as ImageIcon,
-  Calendar,
-  Settings,
-  RefreshCw,
-  ShieldCheck,
-  Link2,
-  Megaphone
-} from 'lucide-react'
+import { Sparkles, Image as ImageIcon, Calendar, Settings, ShieldCheck, Link2, Megaphone } from 'lucide-react'
 
 type TabId = 'campaigns' | 'assets' | 'schedule' | 'results' | 'connections' | 'settings'
 
@@ -29,19 +20,25 @@ const TAB_IDS: TabId[] = ['campaigns', 'assets', 'schedule', 'results', 'connect
 export default function ForgeStudioPage() {
   const { currentProperty } = usePropertyContext()
   const searchParams = useSearchParams()
-  const routeKey=searchParams.toString()
-  const candidateAsset=searchParams.get('assetId')||''
-  const initialAssetId=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(candidateAsset)?candidateAsset:undefined
-  const candidateBrief=searchParams.get('briefId')||''
-  const initialBriefId=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(candidateBrief)?candidateBrief:undefined
-  const requestedTab=searchParams.get('tab')
-  const routeTab=TAB_IDS.includes(requestedTab as TabId)?requestedTab as TabId:'campaigns'
-  const [selectedTab,setSelectedTab]=useState<{route:string;tab:TabId}|null>(null)
-  const activeTab=selectedTab?.route===routeKey?selectedTab.tab:routeTab
-  const setActiveTab=(tab:TabId)=>setSelectedTab({route:routeKey,tab})
-  const [refreshKey, setRefreshKey] = useState(0)
-
-
+  const routeKey = searchParams.toString()
+  const candidateAsset = searchParams.get('assetId') || ''
+  const initialAssetId = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
+    candidateAsset,
+  )
+    ? candidateAsset
+    : undefined
+  const candidateBrief = searchParams.get('briefId') || ''
+  const initialBriefId = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
+    candidateBrief,
+  )
+    ? candidateBrief
+    : undefined
+  const requestedTab = searchParams.get('tab')
+  const routeTab = TAB_IDS.includes(requestedTab as TabId) ? (requestedTab as TabId) : 'campaigns'
+  const [scheduleDraft, setScheduleDraft] = useState(false)
+  const [selectedTab, setSelectedTab] = useState<{ route: string; tab: TabId } | null>(null)
+  const activeTab = selectedTab?.route === routeKey ? selectedTab.tab : routeTab
+  const setActiveTab = (tab: TabId) => setSelectedTab({ route: routeKey, tab })
 
   const tabs = [
     { id: 'campaigns' as TabId, label: 'Campaigns', icon: Megaphone },
@@ -49,7 +46,7 @@ export default function ForgeStudioPage() {
     { id: 'schedule' as TabId, label: 'Schedule', icon: Calendar },
     { id: 'results' as TabId, label: 'Results', icon: ShieldCheck },
     { id: 'connections' as TabId, label: 'Connections', icon: Link2 },
-    { id: 'settings' as TabId, label: 'Settings', icon: Settings }
+    { id: 'settings' as TabId, label: 'Settings', icon: Settings },
   ]
 
   return (
@@ -68,54 +65,6 @@ export default function ForgeStudioPage() {
               ForgeStudio AI · Create, review and publish content for {currentProperty.name}
             </p>
           </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setRefreshKey(prev => prev + 1)}
-            className="flex items-center gap-2 px-4 py-2 border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Refresh
-          </button>
-        </div>
-      </div>
-
-      {/* Feature Highlights */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="console-panel p-5">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="p-2 bg-[#eef3f4] text-[#567985] rounded-lg">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <h3 className="font-semibold">Content built around your property</h3>
-          </div>
-          <p className="text-sm text-slate-500 leading-relaxed">
-            Channel-specific copy generated only from your property facts, brand system, and assets
-          </p>
-        </div>
-
-        <div className="console-panel p-5">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="p-2 bg-[#eef3f4] text-[#567985] rounded-lg">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <h3 className="font-semibold">Review before publishing</h3>
-          </div>
-          <p className="text-sm text-slate-500 leading-relaxed">
-            Nothing is scheduled or posted until you approve the exact revision
-          </p>
-        </div>
-
-        <div className="console-panel p-5">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="p-2 bg-[#eef3f4] text-[#567985] rounded-lg">
-              <Calendar className="w-5 h-5" />
-            </div>
-            <h3 className="font-semibold">A clear publishing schedule</h3>
-          </div>
-          <p className="text-sm text-slate-500 leading-relaxed">
-            Scheduled posts keep their approved content, saved results, and recovery history
-          </p>
         </div>
       </div>
 
@@ -139,19 +88,32 @@ export default function ForgeStudioPage() {
       </div>
 
       {/* Tab Content */}
-      {activeTab === 'campaigns' && (
-        <CampaignWorkspace initialBriefId={initialBriefId} key={`${currentProperty.id}:${initialAssetId??''}`} propertyId={currentProperty.id} initialAssetId={initialAssetId} />
+      <div hidden={activeTab !== 'campaigns'}>
+        <CampaignWorkspace
+          active={activeTab === 'campaigns'}
+          onConnections={() => setActiveTab('connections')}
+          initialBriefId={initialBriefId}
+          key={`${currentProperty.id}:${initialAssetId ?? ''}`}
+          propertyId={currentProperty.id}
+          initialAssetId={initialAssetId}
+        />
+      </div>
+
+      {activeTab === 'assets' && <AssetGallery key={currentProperty.id} propertyId={currentProperty.id} />}
+
+      {(activeTab === 'schedule' || scheduleDraft) && (
+        <div hidden={activeTab !== 'schedule'}>
+          <PublicationCalendar
+            key={currentProperty.id}
+            propertyId={currentProperty.id}
+            onDraft={setScheduleDraft}
+          />
+        </div>
       )}
 
-      {activeTab === 'assets' && (
-        <AssetGallery key={currentProperty.id} propertyId={currentProperty.id} />
+      {activeTab === 'results' && (
+        <PublicationResults key={currentProperty.id} propertyId={currentProperty.id} />
       )}
-
-      {activeTab === 'schedule' && (
-        <PublicationCalendar key={currentProperty.id} propertyId={currentProperty.id} refreshTrigger={refreshKey} />
-      )}
-
-      {activeTab === 'results' && <PublicationResults key={currentProperty.id} propertyId={currentProperty.id}/>}
 
       {activeTab === 'connections' && (
         <SocialConnections key={currentProperty.id} propertyId={currentProperty.id} />

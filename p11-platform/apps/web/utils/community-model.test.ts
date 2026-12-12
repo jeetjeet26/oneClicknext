@@ -13,3 +13,10 @@ describe('community transaction', () => {
     expect(communityModel({property_type:'single_family',settings:{onboarding:{transaction:'for_sale'}},operatingModel:'rental'}).transaction).toBe('for_sale')
   })
 })
+
+it('keeps missing or explicitly unknown purpose neutral and preserves a verified vertical', () => {
+  expect(communityModel({}).transaction).toBe('unknown')
+  expect(communityModel({property_type: 'unrecognized'}).priceBasis).toBe('unconfirmed')
+  expect(communityModel({property_type: 'single_family', settings: {onboarding: {transaction: ''}}}).source).toBe('unknown')
+  expect(communityModel({property_type: 'single_family', settings: {onboarding: {transaction: ''}}, operating_model: 'rental'}).source).toBe('vertical_profile')
+})

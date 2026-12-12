@@ -36,7 +36,7 @@ export default function ForgotPasswordPage() {
             </h3>
             <p className="mt-3 text-slate-600">
               If an account exists with that email, we&apos;ve sent you a
-              password reset link.
+              password reset link. Open it in this browser.
             </p>
             <div className="mt-8">
               <Link
@@ -65,7 +65,7 @@ export default function ForgotPasswordPage() {
           Reset your password
         </h2>
         <p className="mt-2 text-center text-sm text-slate-600">
-          Enter your email and we&apos;ll send you a reset link
+          Enter your email and we&apos;ll send you a reset link. Open it in this same browser on this device.
         </p>
       </div>
 

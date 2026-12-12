@@ -1,0 +1,42 @@
+.workspace {
+  container-type: inline-size;
+  min-width: 0;
+}
+.workspace .layout {
+  grid-template-columns: minmax(245px, 32%) minmax(0, 1fr);
+}
+.workspace .back {
+  display: none;
+}
+.workspace .layout section {
+  overflow-wrap: anywhere;
+}
+.workspace .layout li {
+  min-width: 0;
+}
+@container (max-width:720px) {
+  .workspace .layout {
+    display: block;
+    min-height: 0;
+  }
+  .workspace .layout[data-open='true'] .list,
+  .workspace .layout[data-open='false'] .thread {
+    display: none;
+  }
+  .workspace .layout .list {
+    border-right: 0;
+  }
+  .workspace .list ul {
+    max-height: 60dvh;
+  }
+  .workspace .back {
+    display: inline-flex;
+    margin: 12px 12px 0;
+  }
+  .workspace .thread section {
+    padding: 14px;
+  }
+  .workspace .thread textarea {
+    font-size: 16px;
+  }
+}

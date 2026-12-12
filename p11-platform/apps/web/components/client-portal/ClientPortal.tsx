@@ -1,5 +1,7 @@
 "use client";
-import { clientPortalHref } from "@/utils/client-portal/navigation";
+import { tracksLeases } from "@/utils/delivery/outcome-scope";
+import { portalProducts, type PortalProduct } from "@/utils/client-portal/products";
+import { clientPortalHref, propertyDestination } from "@/utils/client-portal/navigation";
 import { ClientProgress } from "./ClientProgress";
 import { FunnelSummary } from "./FunnelSummary";
 import { ClientPortalHeader } from "./ClientPortalHeader";
@@ -71,14 +73,14 @@ function download(report: ClientReport) {
     ["Source records", report.records],
     ["Client summary", report.summary],
     ["Next steps", report.nextSteps],
-    [
+    ...(report.outcomeScope === "rental" ? [[
       "Reported cohort applications",
       report.evidence?.funnel.applications ?? "Unavailable",
     ],
-    ["Reported cohort leases", report.evidence?.funnel.leases ?? "Unavailable"],
+    ["Reported cohort leases", report.evidence?.funnel.leases ?? "Unavailable"]] : [["Bookings", report.evidence?.funnel.booked ?? "Unavailable"]]),
     [
       "Note",
-      "Reported conversions are platform-attributed actions, not verified leases.",
+      "Reported conversions are actions attributed by marketing platforms. Business outcomes are tracked separately.",
     ],
   ];
   const csv = rows
@@ -236,12 +238,44 @@ function Trend({ data }: { data: PortalData }) {
     </section>
   );
 }
-export function ClientPortal({ view }: { view: string }) {
+function CoveragePanel({ data }: { data: PortalData }) {
+  const rows = data.coverage ?? [];
+  const missing = (row: PortalData["coverage"][number]) =>
+    !row.sources?.length || row.sources.some(source => source.days < row.requestedDays);
+  const gaps = rows.filter(missing);
+  const sorted = [...gaps, ...rows.filter(row => !missing(row))];
+  function coverage(row: PortalData["coverage"][number]) {
+    return <div key={row.propertyId} className="mt-2 break-words">
+      <strong>{row.propertyName}</strong>
+      {row.sources?.length ? row.sources.map((source, i) => {
+        const sameChannel = row.sources.filter(s => s.channel === source.channel);
+        const account = sameChannel.length > 1 ? " · account " + (sameChannel.indexOf(source) + 1) : "";
+        return <p key={i} className={source.days < row.requestedDays ? "text-amber-900" : "text-slate-600"}>
+          {getMarketingChannelLabel(source.channel)}{account} · {source.latestDate ? "latest record " + date(source.latestDate) : "no records"} · {source.days}/{row.requestedDays} dates
+        </p>;
+      }) : <p className="text-slate-600">No marketing records for this period</p>}
+    </div>;
+  }
+  return <section className="mb-5 rounded-xl border border-slate-200 bg-white p-4 text-sm">
+    <h2 className="font-semibold">Marketing data · {date(data.period.start)} – {date(data.period.end)}</h2>
+    {!!gaps.length && <p className="mt-2 text-amber-900">
+      {rows.length === 1 ? "This property has missing dates." : `Marketing dates are missing for ${gaps.length} of ${rows.length} properties.`} Totals may be incomplete. P11 can check the source connections.
+    </p>}
+    {sorted.slice(0, 3).map(coverage)}
+    {sorted.length > 3 && <details className="mt-3">
+      <summary className="cursor-pointer underline">Show coverage for {sorted.length - 3} more {sorted.length === 4 ? "property" : "properties"}</summary>
+      {sorted.slice(3).map(coverage)}
+    </details>}
+    <p className="mt-2 text-xs text-slate-600">Dates count stored records. Providers can still send updates for those dates.</p>
+  </section>;
+}
+
+export function ClientPortal({ view, products }: { view: string; products: PortalProduct[] }) {
   const params = useSearchParams(),
     path = usePathname(),
     router = useRouter(),
     property = params.get("propertyId") ?? "",
-    days = params.get("days") ?? "30",
+    days = ["7","30","90"].includes(params.get("days") ?? "") ? params.get("days")! : "30",
     offset = params.get("reportOffset") ?? "0";
   const [navigating, startNavigation] = useTransition();
   const [revision, setRevision] = useState(0);
@@ -296,6 +330,11 @@ export function ClientPortal({ view }: { view: string }) {
   );
   const title = titles[view],
     current = data?.properties.find((p) => p.id === property);
+  const shared = data?.products ?? products;
+  const hasReports = shared.includes("reporting");
+  const hasChat = (id:string) => id ? !!data?.chatbotProperties?.includes(id) : !!data?.hasLumaLeasing;
+  const showPeriod = hasReports && (view === "overview" || view === "performance");
+  const available = portalProducts.filter(p => shared.includes(p.id) && (p.id !== "lumaleasing" || hasChat(property)));
   return (
     <div className="console-shell portal-shell min-h-dvh">
       <a
@@ -305,10 +344,10 @@ export function ClientPortal({ view }: { view: string }) {
         Skip to content
       </a>
       <ClientPortalHeader
-        products={data?.products ?? []}
+        products={shared}
         view={view}
         name={data?.name}
-        hasConversations={!!data?.hasLumaLeasing}
+        hasConversations={!!data && hasChat(property)}
         href={target}
       />
       <main id="client-content" className="portal-main">
@@ -318,7 +357,7 @@ export function ClientPortal({ view }: { view: string }) {
               {current?.name ?? "Your portfolio"}
             </p>
             <h1>{title.title}</h1>
-            <p>{title.description}</p>
+            <p>{!hasReports && view === "overview" ? "Choose a shared product or view your properties." : title.description}</p>
           </div>
           <div className="portal-filters">
             <label>
@@ -343,7 +382,7 @@ export function ClientPortal({ view }: { view: string }) {
               </select>
               <ChevronDown size={12} aria-hidden="true" />
             </label>
-            {view !== "properties" && (
+            {showPeriod && (
               <label>
                 <CalendarDays size={15} aria-hidden="true" />
                 <select
@@ -356,9 +395,9 @@ export function ClientPortal({ view }: { view: string }) {
                     )
                   }
                 >
-                  <option value="7">Last 7 days</option>
-                  <option value="30">Last 30 days</option>
-                  <option value="90">Last 90 days</option>
+                  <option value="7">Last 7 completed days</option>
+                  <option value="30">Last 30 completed days</option>
+                  <option value="90">Last 90 completed days</option>
                 </select>
                 <ChevronDown size={12} aria-hidden="true" />
               </label>
@@ -403,9 +442,12 @@ export function ClientPortal({ view }: { view: string }) {
         ) : (
           data && (
             <>
-              {view !== "properties" && data.products && !data.products.includes("reporting") ? (
-                <section className="console-panel p-6"><h2 className="text-xl font-semibold">Your client workspace</h2><p className="console-muted mt-2">Use the navigation above to explore the products your team has shared with you.</p></section>
-              ) : !data.properties.length ? (
+              {!hasReports && <section className="console-panel mb-5 p-6">
+                <h2 className="text-xl font-semibold">{current?.name ?? "Your shared pages"}</h2>
+                {available.length > 0 ? <div className="mt-4 flex flex-wrap gap-3">{available.map(p => <Link className="console-action" key={p.id} href={target(p.href)}>{p.id === "marketvision" ? "Market" : p.id === "reviewflow" ? "Reviews" : "Conversations"}</Link>)}</div>
+                  : <p className="console-muted mt-2">Your team has shared property information only.</p>}
+              </section>}
+              {!data.properties.length ? (
                 <section className="console-panel console-empty">
                   <Building2 size={32} />
                   <strong>Your workspace is ready</strong>
@@ -416,11 +458,12 @@ export function ClientPortal({ view }: { view: string }) {
                 </section>
               ) : (
                 <>
-                  {!!data.incompleteMarketingRows && <div role="status" className="console-panel mb-5 p-5 text-sm">Some marketing records have missing measures. Results exclude {data.incompleteMarketingRows} incomplete records and may understate activity. Missing values have not been counted as zero.</div>}
+                  {showPeriod && <CoveragePanel data={data} />}
+                  {showPeriod && !!data.incompleteMarketingRows && <div role="status" className="console-panel mb-5 p-5 text-sm">Some marketing records have missing measures. Results exclude {data.incompleteMarketingRows} incomplete records and may understate activity. Missing values have not been counted as zero.</div>}
                   {view === "performance" && (
                     <ClientProgress data={data} />
                   )}
-                  {["overview", "performance"].includes(view) && (
+                  {showPeriod && (
                     <div className="console-overview-metrics grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
                       {[
                         {
@@ -430,10 +473,10 @@ export function ClientPortal({ view }: { view: string }) {
                           note: "New inquiries in this period",
                         },
                         {
-                          label: "Tours",
+                          label: tracksLeases(data.outcomeScope) ? "Tours" : data.outcomeScope === "for_sale" ? "Appointments" : "Bookings",
                           value: count(data.tours),
                           icon: CalendarDays,
-                          note: "Inquiries that booked a tour",
+                          note: "Inquiries with a booking",
                         },
                         {
                           label: "Marketing spend",
@@ -541,7 +584,7 @@ export function ClientPortal({ view }: { view: string }) {
                       </section>
                     </div>
                   )}
-                  {view === "overview" && <section className="console-panel mt-6 flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6"><div><h2 className="text-lg font-semibold">Understand your results</h2><p className="mt-1 text-sm text-slate-600">See trends, data coverage and reviewed next steps.</p></div><div className="flex flex-wrap gap-3"><Link className="console-action-primary" href={target('/client/performance')}>View results</Link><Link className="console-action" href={target('/client/insights')}>What changed?</Link></div></section>}
+                  {hasReports && view === "overview" && <section className="console-panel mt-6 flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6"><div><h2 className="text-lg font-semibold">Understand your results</h2><p className="mt-1 text-sm text-slate-600">See trends, data coverage and reviewed next steps.</p></div><div className="flex flex-wrap gap-3"><Link className="console-action-primary" href={target('/client/performance')}>View results</Link><Link className="console-action" href={target('/client/insights')}>What changed?</Link></div></section>}
                   {["overview", "properties"].includes(view) && (
                     <section className="mt-6 console-panel">
                       <div className="console-panel-heading">
@@ -575,7 +618,7 @@ export function ClientPortal({ view }: { view: string }) {
                           .map((p, i) => (
                             <Link
                               key={p.id}
-                              href={target("/client/performance", {
+                              href={target(propertyDestination(shared,hasChat(p.id)), {
                                 propertyId: p.id,
                               })}
                               className="portal-property-row"
@@ -618,7 +661,7 @@ export function ClientPortal({ view }: { view: string }) {
                       </div>
                     </section>
                   )}
-                  {["overview", "reports"].includes(view) && (
+                  {hasReports && ["overview", "reports"].includes(view) && (
                     <section className="mt-6 console-panel">
                       <div className="console-panel-heading">
                         <div>
@@ -649,7 +692,7 @@ export function ClientPortal({ view }: { view: string }) {
                                 <tr>
                                   <th>Report</th>
                                   <th className="hidden sm:table-cell">
-                                    Period
+                                    Published
                                   </th>
                                   <th>
                                     <span className="sr-only">Open report</span>
@@ -675,12 +718,13 @@ export function ClientPortal({ view }: { view: string }) {
                                             <p className="mt-1 text-xs text-slate-400">
                                               {report.propertyName}
                                             </p>
+                                            <p className="mt-1 text-xs text-slate-600">{date(report.start)} – {date(report.end)}</p>
+                                            <p className="mt-1 text-xs text-slate-600 sm:hidden">Published {new Date(report.createdAt).toLocaleDateString("en-US")}</p>
                                           </div>
                                         </div>
                                       </td>
                                       <td className="hidden sm:table-cell text-xs!">
-                                        {date(report.start)} –{" "}
-                                        {date(report.end)}
+                                        {new Date(report.createdAt).toLocaleDateString("en-US")}
                                       </td>
                                       <td className="text-right">
                                         <button
@@ -752,7 +796,7 @@ export function ClientPortal({ view }: { view: string }) {
               <footer className="portal-footer">
                 <span>P11 · Real estate marketing. Amplified.</span>
                 <span>
-                  Updated{" "}
+                  Page loaded{" "}
                   {new Date(data.updatedAt).toLocaleTimeString("en-US", {
                     hour: "numeric",
                     minute: "2-digit",
@@ -831,7 +875,7 @@ function ReportDialog({
         </div>
         <div className="p-6">
           <p className="text-xs text-slate-500">
-            {date(report.start)} – {date(report.end)}
+            {date(report.start)} – {date(report.end)} · Published {new Date(report.createdAt).toLocaleDateString("en-US")}
           </p>
           <div className="my-6 grid grid-cols-2 gap-5">
             {[
@@ -860,7 +904,7 @@ function ReportDialog({
           <p className="text-xs leading-relaxed text-slate-500">
             These figures are from this saved report. Reported conversions are
             actions attributed by marketing platforms, and do not represent
-            verified leases.{" "}
+            verified business outcomes.{" "}
             {report.records === 0
               ? "No marketing source records were available for this report."
               : ""}
@@ -877,6 +921,7 @@ function ReportDialog({
             {report.evidence && (
               <div className="mt-5">
                 <FunnelSummary
+                  scope={report.outcomeScope}
                   current={report.evidence.funnel}
                   previous={report.evidence.previousFunnel}
                 />
@@ -898,7 +943,7 @@ function ReportDialog({
             onClick={() => download(report)}
           >
             <ArrowDownToLine size={15} />
-            Download summary
+            Download summary (CSV)
           </button>
         </div>
       </section>

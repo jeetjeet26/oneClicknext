@@ -35,3 +35,10 @@ it('rejects an unexpected selection',async()=>{
 it('does not acknowledge an ambiguous prepare success',async()=>{
  responses({message:'OK'});await expect(syncLeadBatch(property,['a'])).rejects.toThrow('could not be confirmed');expect(d.ack).not.toHaveBeenCalled()
 })
+
+it('holds a prepared page when the reviewed destination changed before approval',async()=>{
+ const send=responses({batchId:batch},snapshot())
+ await expect(syncLeadBatch(property,['a'],async()=>{throw new Error('Different destination')})).rejects.toThrow('Different destination')
+ expect(send).toHaveBeenCalledTimes(2)
+ expect(d.ack).not.toHaveBeenCalled()
+})

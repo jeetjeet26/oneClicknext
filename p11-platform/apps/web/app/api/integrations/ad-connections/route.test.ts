@@ -45,11 +45,13 @@ describe('property-scoped advertising connections', () => {
   const from = vi.fn()
   const filters: [string, string][] = []
   let role: string
+  let connection: Record<string,unknown>
 
   beforeEach(() => {
     vi.resetAllMocks()
     filters.length = 0
     role = 'admin'
+    connection = { property_id:propertyId }
     readPropertyMock.mockResolvedValue({ authorized: true })
     managePropertyMock.mockResolvedValue({ authorized: true })
     authGetUserMock.mockResolvedValue({ data: { user: { id: actorId } }, error: null })
@@ -59,7 +61,7 @@ describe('property-scoped advertising connections', () => {
         select: () => query,
         eq: (column: string, value: string) => { filters.push([column, value]); return query },
         single: async () => ({ data: { org_id: 'p11', role } }),
-        order: async () => ({ data: table === 'ad_account_connections' ? [{ property_id: propertyId }] : [] }),
+        order: async () => ({ data: table === 'ad_account_connections' ? [connection] : [] }),
       }
       return query
     })
@@ -80,6 +82,13 @@ describe('property-scoped advertising connections', () => {
     } finally {
       vi.unstubAllEnvs()
     }
+  })
+
+  it('returns only the campaign count and never passes provider metadata to the browser', async () => {
+    connection = { property_id:propertyId, platform:'meta_ads', platform_metadata:{campaign_ids:['311','488'], token:'private'} }
+    const {GET} = await import('./route')
+    const response = await GET(request())
+    expect((await response.json()).connections).toEqual([{ property_id:propertyId, platform:'meta_ads', campaign_scope:'2 selected campaigns' }])
   })
 
   it('lets authorized viewers read saved links without offering discovery or edits', async () => {

@@ -15,3 +15,15 @@ describe('client reporting navigation', () => {
     expect(params.get('days')).toBe('30')
   })
 })
+
+import { propertyDestination } from "./navigation";
+it("opens only an assigned product with a property detail fallback", () => {
+  expect(propertyDestination(["reviewflow"], false)).toBe("/client/reviewflow");
+  expect(propertyDestination(["marketvision"], false)).toBe("/client/marketvision");
+  expect(propertyDestination(["lumaleasing"], false)).toBe("/client/properties");
+  expect(propertyDestination([], false)).toBe("/client/properties");
+  expect(propertyDestination(["reporting"], false)).toBe("/client/performance");
+});
+it("preserves community across products and resets pagination", () => {
+  expect(clientPortalHref("/client/reviewflow", new URLSearchParams("propertyId=quiet&days=7&productPage=5"))).toBe("/client/reviewflow?propertyId=quiet&days=7");
+});

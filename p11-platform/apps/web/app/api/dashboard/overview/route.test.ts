@@ -24,7 +24,7 @@ vi.mock('@/utils/services/auth-guard', () => ({
  */
 function chainResolving(result: unknown) {
   const chain: Record<string, unknown> = {}
-  for (const method of ['select', 'eq', 'gte', 'lte', 'lt', 'order', 'limit', 'not', 'in']) {
+  for (const method of ['select', 'eq', 'gte', 'lte', 'lt', 'order', 'range', 'limit', 'not', 'in']) {
     chain[method] = vi.fn(() => chain)
   }
   chain.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
@@ -55,6 +55,14 @@ function mockServiceClientWithQueues(queues: Record<string, unknown[]>) {
 
 function daysAgoIso(days: number) {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
+}
+
+function dailyFacts(first: number, spend: number) {
+  return Array.from({ length: 30 }, (_, index) => ({
+    id: String(index), campaign_id: 'one', campaign_name: 'Campaign', channel_id: 'google_ads',
+    source_account_id: '1234567890', currency_code: 'USD', date: daysAgoIso(first + index).slice(0, 10),
+    spend: index ? 0 : spend, clicks: index ? 0 : 50, conversions: index ? 0 : 5, impressions: index ? 0 : 2000,
+  }))
 }
 
 describe('dashboard overview route auth', () => {
@@ -144,8 +152,8 @@ describe('dashboard overview metrics', () => {
   it('computes cost per lead and spend change when ad data exists', async () => {
     mockServiceClientWithQueues({
       fact_marketing_performance: [
-        { data: [{ spend: 100, clicks: 40, conversions: 4, impressions: 1000 }, { spend: 200, clicks: 10, conversions: 1, impressions: 1000 }] },
-        { data: [{ spend: 100, clicks: 25, conversions: 2, impressions: 500 }] },
+        { data: dailyFacts(1, 300) },
+        { data: dailyFacts(31, 100) },
       ],
       leads: [{ count: 10 }, { count: 5 }, { data: [] }],
       messages: [{ data: [] }, { data: [] }],
@@ -171,6 +179,24 @@ describe('dashboard overview metrics', () => {
     expect(json.metrics.aiResponseRate.value).toBeNull()
     expect(json.summary.ctr).toBe(2.5)
   })
+  it('does not compare an account missing an observed date or invent a baseline', async () => {
+    mockServiceClientWithQueues({
+      fact_marketing_performance: [
+        { data: [...dailyFacts(1, 300), { ...dailyFacts(1, 30)[0], channel_id: 'meta_ads' }] },
+        { data: dailyFacts(31, 100) },
+      ],
+      leads: [{ count: 10 }, { count: 0 }, { data: [] }],
+      messages: [{ data: [] }, { data: [] }], documents: [{ count: 0 }],
+    })
+    const { GET } = await import('./route')
+    const response = await GET(new Request('http://localhost/api/dashboard/overview?propertyId=property-1') as NextRequest)
+    const data = await response.json()
+    expect(data.period).toMatchObject({ start: daysAgoIso(30).slice(0, 10), end: daysAgoIso(1).slice(0, 10) })
+    expect(data.coverage).toMatchObject({ observedDays: 30, complete: false, comparable: false })
+    expect(data.metrics.costPerLead.value).toBeNull()
+    expect(data.metrics.totalSpend.change).toBeNull()
+    expect(data.metrics.totalLeads.change).toBeNull()
+  })
   it('does not turn unavailable marketing sources into zero totals', async () => {
     mockServiceClientWithQueues({fact_marketing_performance:[{error:{code:'57014',message:'Source unavailable'}},{data:[]}]})
     const {GET}=await import('./route')
@@ -179,4 +205,19 @@ describe('dashboard overview metrics', () => {
     expect(await response.json()).not.toHaveProperty('metrics')
   })
 
+})
+
+it('counts replies on the following page and uses a percentage-point difference', async () => {
+  const message = (day:number,role:string) => ({conversation_id:'1',role,created_at:daysAgoIso(day)})
+  mockServiceClientWithQueues({
+    fact_marketing_performance:[{data:[]},{data:[]}],
+    leads:[{count:0},{count:0},{data:[]}], documents:[{count:0}],
+    messages:[
+      {count:5, data:[message(50,'user'),message(49,'assistant'),message(48,'user'),message(20,'user')]},
+      {data:[message(19,'assistant')]}, {data:[]},
+    ],
+  })
+  const {GET}=await import('./route')
+  const response=await GET(new Request('http://localhost/api/dashboard/overview?propertyId=property-1') as NextRequest)
+  expect((await response.json()).metrics.aiResponseRate).toMatchObject({value:100,change:50,messagesComplete:true})
 })

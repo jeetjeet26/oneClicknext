@@ -1,4 +1,5 @@
 "use client";
+import {reportOutcomeScope, tracksLeases} from "@/utils/delivery/outcome-scope";
 import {
   useEffect,
   useState,
@@ -14,6 +15,8 @@ import {
   type OutcomeInput,
   type DeliveryReport,
 } from "@/utils/delivery/contracts";
+import { usePropertyContext } from "@/components/layout/PropertyContext";
+import { reportAudience, reportReview } from "@/utils/delivery/review";
 import { parseOutcomeCsv } from "@/utils/delivery/model";
 import { buildBiReport, type BiReport } from "@/utils/analytics/report-data";
 import { button, primary, field, panel, type Save } from "./styles";
@@ -52,6 +55,9 @@ function Empty({ children }: { children: ReactNode }) {
     </p>
   );
 }
+function stageLabels(scope: ReturnType<typeof reportOutcomeScope>) {
+  return tracksLeases(scope) ? stages : {...stages,booked:"Appointment booked",attended:"Appointment attended"};
+}
 export function OutcomesPanel({
   data,
   disabled,
@@ -59,20 +65,22 @@ export function OutcomesPanel({
   search,
   setSearch,
 }: Props & { search: string; setSearch: (s: string) => void }) {
+  const { currentProperty } = usePropertyContext();
+  const scope = reportOutcomeScope(currentProperty.model);
   const [preview, setPreview] = useState<OutcomeInput[]>([]),
     [csvError, setCsvError] = useState("");
   function template() {
     const csv =
       "lead_id,stage,occurred_on,reference\n" +
       (data.leads[0]
-        ? `${data.leads[0].id},application,${today()},Replace with your source reference\n`
+        ? `${data.leads[0].id},booked,${today()},Replace with your source reference\n`
         : "");
     const url = URL.createObjectURL(
       new Blob([csv], { type: "text/csv;charset=utf-8" }),
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "leasing-outcomes-template.csv";
+    a.download = "inquiry-outcomes-template.csv";
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -80,12 +88,13 @@ export function OutcomesPanel({
     <div className="space-y-5">
       <div className="grid gap-5 lg:grid-cols-2">
         <section className={panel}>
-          <h2 className="text-lg font-medium">Record a leasing outcome</h2>
+          <h2 className="text-lg font-medium">Record an inquiry outcome</h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
             Choose the existing inquiry and cite your source. Repeat records are
             checked before saving. This does not change lead status or trigger a
             follow-up.
           </p>
+          {scope === "other" && currentProperty.model && ["unknown","legacy_property_type"].includes(currentProperty.model.source) && <p className="mt-2 text-sm">To use leasing stages, confirm the business model in <a className="underline" href={`/dashboard/properties/${currentProperty.id}/edit`}>community setup</a>.</p>}
           <form
             className="my-4 flex items-end gap-2"
             onSubmit={(e) => {
@@ -136,7 +145,9 @@ export function OutcomesPanel({
                 try {
                   if (file.size > 65536)
                     throw Error("Use a file smaller than 64 KB.");
-                  setPreview(parseOutcomeCsv(await file.text()));
+                  const rows = parseOutcomeCsv(await file.text());
+                  if (!tracksLeases(scope) && rows.some(r => r.stage === "application" || r.stage === "lease")) throw Error("Applications and leases require a rental or commercial lease community. Use booked or attended for appointments.");
+                  setPreview(rows);
                 } catch (err) {
                   setCsvError(
                     err instanceof Error ? err.message : "Check the file.",
@@ -172,7 +183,7 @@ export function OutcomesPanel({
                           {data.leads.find((l) => l.id === r.leadId)?.name ??
                             r.leadId}
                         </td>
-                        <td>{stages[r.stage]}</td>
+                        <td>{stageLabels(scope)[r.stage]}</td>
                         <td>{r.occurredOn}</td>
                         <td>{r.reference}</td>
                       </tr>
@@ -199,7 +210,7 @@ export function OutcomesPanel({
       </h2>
       {!data.outcomes.length && (
         <Empty>
-          No staff-reported outcomes on this page. Native tour bookings are
+          No staff-reported outcomes on this page. Existing bookings are
           already included in the cohort above.
         </Empty>
       )}
@@ -207,7 +218,7 @@ export function OutcomesPanel({
         <article className={panel} key={o.id}>
           <div className="flex flex-wrap justify-between gap-2">
             <h3 className="font-medium">
-              {o.lead_name || "Inquiry"} · {stages[o.stage]}
+              {o.lead_name || "Inquiry"} · {stageLabels(scope)[o.stage]}
             </h3>
             <span className="text-xs text-slate-500">
               {o.state === "withdrawn" ? "Withdrawn · " : ""}
@@ -272,6 +283,8 @@ function OutcomeForm({
   save,
   item,
 }: Props & { item?: Outcome }) {
+  const {currentProperty} = usePropertyContext();
+  const scope = reportOutcomeScope(currentProperty.model);
   return (
     <form
       className="mt-4 space-y-4"
@@ -315,7 +328,7 @@ function OutcomeForm({
             </Label>
             <Label text="Outcome">
               <select className={field} name="stage">
-                {Object.entries(stages).map(([id, label]) => (
+                {Object.entries(stageLabels(scope)).filter(([id]) => tracksLeases(scope) || id === "booked" || id === "attended").map(([id, label]) => (
                   <option value={id} key={id}>
                     {label}
                   </option>
@@ -339,7 +352,7 @@ function OutcomeForm({
             className={field}
             name="reference"
             defaultValue={item?.reference ?? ""}
-            placeholder="For example: reviewed CRM record or leasing report"
+            placeholder="For example: reviewed CRM record or visit log"
             minLength={3}
             maxLength={500}
             required
@@ -368,7 +381,9 @@ function OutcomeForm({
     </form>
   );
 }
-export function ReportsPanel({ data, disabled, save }: Props) {
+type RevisionEditor = { editing: string | null; setEditing: (id: string | null) => void };
+export function ReportsPanel({ data, disabled: locked, save, editing, setEditing }: Props & RevisionEditor) {
+  const disabled = locked || !!editing;
   const prior = new Date(data.funnel.end + "T12:00:00Z");
   prior.setUTCDate(1);
   prior.setUTCMonth(prior.getUTCMonth() - 1);
@@ -379,7 +394,7 @@ export function ReportsPanel({ data, disabled, save }: Props) {
           A monthly report, ready for review
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
-          A draft captures recorded marketing results, leasing outcomes and
+          A draft captures recorded marketing results, inquiry outcomes and
           goals. Add a plain-language explanation and summarize relevant work
           from Basecamp, then review and publish the report to assigned clients.
         </p>
@@ -447,7 +462,9 @@ export function ReportsPanel({ data, disabled, save }: Props) {
           key={r.id + ":" + r.revision}
           data={data}
           report={r}
-          disabled={disabled}
+          editing={editing}
+          setEditing={setEditing}
+          disabled={locked || (!!editing && editing !== r.id)}
           save={save}
         />
       ))}
@@ -459,7 +476,33 @@ function ReportCard({
   report: r,
   disabled,
   save,
-}: Props & { report: DeliveryReport }) {
+  editing,
+  setEditing,
+}: Props & RevisionEditor & { report: DeliveryReport }) {
+  const { currentProperty } = usePropertyContext();
+  const [summary, setSummary] = useState(r.summary);
+  const [nextSteps, setNextSteps] = useState(r.next_steps);
+  const [audience, setAudience] = useState<ReturnType<typeof reportAudience> | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [audienceError, setAudienceError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [withdraw, setWithdraw] = useState(false);
+  const editable = r.state !== "published" && (r.state !== "approved" || editing === r.id);
+  function reset() {
+    setSummary(r.summary); setNextSteps(r.next_steps); setEditing(null); setReviewing(false);
+  }
+  useEffect(() => {
+    if (!reviewing) return;
+    const controller = new AbortController();
+    void fetch("/api/client-portal/access", { cache: "no-store", signal: controller.signal })
+      .then(async response => {
+        const roster = await response.json();
+        if (!response.ok || roster.state !== "ready" || !roster.properties.some((p: {id: string}) => p.id === data.propertyId))
+          throw Error("Audience unavailable. Retry the review.");
+        if (!controller.signal.aborted) setAudience(reportAudience(roster, data.propertyId));
+      }).catch(() => { if (!controller.signal.aborted) setAudienceError("Audience unavailable. Retry the review."); });
+    return () => controller.abort();
+  }, [reviewing, data.propertyId]);
   const [preview, setPreview] = useState<BiReport | null>(null),
     [error, setError] = useState("");
   useEffect(() => {
@@ -474,16 +517,25 @@ function ReportCard({
         if (
           !response.ok ||
           d.propertyId !== data.propertyId ||
-          d.report?.revision !== r.revision
+          d.report?.id !== r.id ||
+          d.report.state !== r.state ||
+          d.report.revision !== r.revision ||
+          d.report.summary !== r.summary ||
+          d.report.next_steps !== r.next_steps
         )
           throw Error(d.error || "Report changed. Refresh before review.");
-        setPreview(buildBiReport(d.source));
+        if (!controller.signal.aborted) setPreview(buildBiReport(d.source));
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [data.propertyId, r.id, r.revision]);
+  }, [data.propertyId, r.id, r.state, r.revision, r.summary, r.next_steps, attempt]);
+  const { dirty, valid, next } = reportReview(r, summary, nextSteps, !!preview);
+  const canTransition = !disabled && !editing && !!next && !!audience && reviewing;
+  function review() {
+    setAudience(null); setAudienceError(""); setReviewing(true); setWithdraw(false);
+  }
   return (
     <article className={panel}>
       <div className="flex justify-between gap-3">
@@ -504,7 +556,7 @@ function ReportCard({
       </p>
       {error && (
         <p role="alert" className="mt-3 text-sm text-amber-900">
-          {error}
+          {error} <button className="underline" onClick={() => { setError(""); setAttempt(n => n + 1); }}>Retry evidence</button>
         </p>
       )}
       {preview ? (
@@ -537,11 +589,7 @@ function ReportCard({
               Source coverage and previous period
             </summary>
             <p className="my-2 text-xs text-slate-500">
-              {preview.comparison?.previousPeriod?.start}–
-              {preview.comparison?.previousPeriod?.end}:{" "}
-              {preview.comparison?.totals.clicks ?? 0} clicks. Missing dates and
-              conversions do not establish complete provider or leasing
-              coverage.
+              {preview.comparison ? `${preview.comparison.previousPeriod?.start} – ${preview.comparison.previousPeriod?.end} · ${preview.comparison.totals.clicks} clicks` : "Previous period unavailable."} Only recorded dates are included.
             </p>
             {preview.coverage.sources.map((s, i) => (
               <p className="my-1" key={i}>
@@ -550,12 +598,12 @@ function ReportCard({
             ))}
           </details>
         </>
-      ) : (
-        <p className="my-5 text-sm text-slate-500">
+      ) : error ? null : (
+        <p role="status" className="my-5 text-sm text-slate-500">
           Loading saved report evidence…
         </p>
       )}
-      <FunnelSummary
+      <FunnelSummary scope={reportOutcomeScope(currentProperty.model)}
         current={r.evidence.funnel}
         previous={r.evidence.previousFunnel}
       />
@@ -577,7 +625,7 @@ function ReportCard({
             .join(" · ")}
         </p>
       )}
-      {r.state === "published" ? (
+      {!editable ? (
         <>
           <p className="whitespace-pre-wrap text-sm leading-6">{r.summary}</p>
           <p className="mt-3 whitespace-pre-wrap text-sm leading-6">
@@ -589,13 +637,13 @@ function ReportCard({
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            const f = new FormData(e.currentTarget);
+            if (disabled || !valid || (!dirty && r.state !== "withdrawn")) return;
             void save({
               operation: "report_edit",
               targetId: r.id,
               revision: r.revision,
-              summary: value(f, "summary"),
-              nextSteps: value(f, "nextSteps"),
+              summary,
+              nextSteps,
             });
           }}
         >
@@ -604,7 +652,8 @@ function ReportCard({
               className={field}
               rows={4}
               name="summary"
-              defaultValue={r.summary}
+              value={summary}
+              onChange={e => { setSummary(e.target.value); setEditing(r.id); setReviewing(false); }}
               minLength={10}
               maxLength={4000}
               required
@@ -616,86 +665,67 @@ function ReportCard({
               className={field}
               rows={2}
               name="nextSteps"
-              defaultValue={r.next_steps}
+              value={nextSteps}
+              onChange={e => { setNextSteps(e.target.value); setEditing(r.id); setReviewing(false); }}
               minLength={3}
               maxLength={2000}
               required
               disabled={disabled}
             />
           </Label>
-          <button className={button} disabled={disabled}>
-            Save report narrative
-          </button>
+          {editing === r.id && <p role="status" className="text-sm text-amber-900">
+            {dirty ? "Unsaved changes. Save a draft and review it again before approval." : "Editing this revision. Discard to return to the saved version."}
+            {!valid && " Enter at least 10 characters for the summary and 3 for next steps."}
+          </p>}
+          <div className="flex flex-wrap gap-3">
+            <button className={primary} disabled={disabled || !valid || (!dirty && r.state !== "withdrawn")}>
+              {r.state === "draft" ? "Save report narrative" : "Save new draft for approval"}
+            </button>
+            {editing === r.id && <button type="button" className={button} disabled={disabled} onClick={reset}>Discard edits</button>}
+          </div>
         </form>
       )}
       <div className="mt-5 flex flex-wrap gap-3 border-t border-slate-100 pt-4">
-        {r.state === "draft" && (
-          <button
-            className={primary}
-            disabled={disabled || !preview || r.summary.length < 10}
-            onClick={() =>
-              void save({
-                operation: "report_transition",
-                targetId: r.id,
-                revision: r.revision,
-                status: "approved",
-              })
-            }
-          >
-            Approve this version
-          </button>
-        )}
-        {r.state === "approved" && (
-          <button
-            className={primary}
-            disabled={disabled || !preview}
-            onClick={() =>
-              void save({
-                operation: "report_transition",
-                targetId: r.id,
-                revision: r.revision,
-                status: "published",
-              })
-            }
-          >
-            Publish to assigned clients
-          </button>
-        )}
-        {["approved", "published"].includes(r.state) && (
-          <button
-            className={button}
-            disabled={disabled}
-            onClick={() =>
-              void save({
-                operation: "report_transition",
-                targetId: r.id,
-                revision: r.revision,
-                status: "withdrawn",
-              })
-            }
-          >
-            Withdraw report
-          </button>
-        )}
-        {["draft", "withdrawn"].includes(r.state) && (
-          <button
-            className={button}
-            disabled={disabled}
-            onClick={() =>
-              void save({
-                operation: "report_refresh",
-                targetId: r.id,
-                revision: r.revision,
-              })
-            }
-          >
+        {next && !reviewing && !editing && !withdraw && <button className={primary} disabled={disabled} onClick={review}>
+          {next === "approved" ? "Review for approval" : "Review for publication"}
+        </button>}
+        {r.state === "approved" && !editable && !withdraw && !reviewing &&
+          <button className={button} disabled={disabled} onClick={() => setEditing(r.id)}>Create revision</button>}
+        {["approved", "published"].includes(r.state) && !editing && !reviewing && !withdraw &&
+          <button className={button} disabled={disabled} onClick={() => setWithdraw(true)}>Withdraw report</button>}
+        {["draft", "withdrawn"].includes(r.state) && !reviewing && (
+          <button className={button} disabled={disabled || !!editing || dirty}
+            onClick={() => void save({ operation: "report_refresh", targetId: r.id, revision: r.revision })}>
             Refresh captured results
           </button>
         )}
       </div>
+      {withdraw && <div className="rounded-lg border p-4 text-sm">
+        <p>Withdraw revision {r.revision} for {currentProperty.name}? This removes it from the portal and requires a new approval before republishing.</p>
+        <button className={button + " mt-3 mr-2"} disabled={disabled} onClick={() => setWithdraw(false)}>Keep report</button>
+        <button className={button + " text-red-800!"} disabled={disabled || !!editing} onClick={() => void save({operation: "report_transition", targetId: r.id, revision: r.revision, status: "withdrawn"})}>Confirm withdrawal</button>
+      </div>}
+      {reviewing && next && preview && <section aria-label="Client report preview" className="space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-5 text-sm">
+        <h4 className="text-base font-semibold">{currentProperty.name} · Revision {r.revision}</h4>
+        <p>{date(preview.dateRange.start)} – {date(preview.dateRange.end)}</p>
+        <p className="font-semibold">What this means for your property</p>
+        <p className="whitespace-pre-wrap break-words">{r.summary}</p>
+        <p className="font-semibold">Next steps</p>
+        <p className="whitespace-pre-wrap break-words">{r.next_steps}</p>
+        <h5 className="font-semibold">Clients with reporting access</h5>
+        {audienceError ? <p role="alert">{audienceError}</p> : audience ? audience.length ?
+          <ul>{audience.map(a => <li className="break-words" key={a.id}>{a.name} · {a.email}</li>)}</ul>
+          : <p>No current clients have reporting access to this property.</p> : <p role="status">Checking client access…</p>}
+        <p>{next === "approved" ? "Approval keeps this report private. Publication is a separate step." : "This report will appear in the portal for current and future clients with reporting access to this property. No email will be sent."}</p>
+        <div className="flex flex-wrap gap-2">
+          <button className={button} disabled={disabled} onClick={() => setReviewing(false)}>Back to report</button>
+          <button className={primary} disabled={!canTransition} onClick={() => {
+            if (canTransition) void save({operation: "report_transition", targetId: r.id, revision: r.revision, status: next});
+          }}>{next === "approved" ? "Approve" : "Publish"} revision {r.revision}</button>
+        </div>
+      </section>}
       <p className="mt-3 text-xs text-slate-500">
-        Only published reports appear in the client portal. Editing or
-        refreshing a draft requires a new approval.
+        Clients see published reports only. Saving a revision or refreshing results requires a new approval.
       </p>
     </article>
   );

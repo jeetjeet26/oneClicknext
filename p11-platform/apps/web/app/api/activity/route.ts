@@ -31,13 +31,15 @@ export async function POST(request:NextRequest) {
   return NextResponse.json(result)
  }catch{return NextResponse.json({error:'The activity record is unconfirmed. Retry the same observation.'},{status:503})}
 }
-const filters=z.object({propertyId:databaseId,product:z.string().refine(v=>v in PRODUCT_LABELS).optional(),evidence:z.enum(['browser_observed','server_confirmed']).optional(),before:z.string().datetime({offset:true}).optional(),beforeId:z.string().uuid().optional()}).refine(v=>!!v.before===!!v.beforeId)
+const filters=z.object({propertyId:databaseId,eventId:databaseId.optional(),phase:z.enum(['succeeded','failed','observed']).optional(),product:z.string().refine(v=>v in PRODUCT_LABELS).optional(),evidence:z.enum(['browser_observed','server_confirmed']).optional(),before:z.string().datetime({offset:true}).optional(),beforeId:z.string().uuid().optional()}).refine(v=>!!v.before===!!v.beforeId)
 export async function GET(request:NextRequest) {
  try {
   const parsed=filters.safeParse(Object.fromEntries(request.nextUrl.searchParams))
   if(!parsed.success)return NextResponse.json({error:'Invalid activity filters'},{status:400})
   const f=parsed.data,access=await authorize(f.propertyId);if(access.response)return access.response
   let q=access.db!.from('shared_action_events').select('id,episode_id,actor_id,service_principal,product,action,evidence,phase,request,before_state,after_state,result,created_at,shared_job_ref,shared_attempt_ref,context_snapshot_ref').eq('property_id',f.propertyId).eq('org_id',access.orgId!)
+  if(f.eventId)q=q.eq('id',f.eventId)
+  if(f.phase)q=q.eq('phase',f.phase)
   if(f.product)q=q.eq('product',f.product)
   if(f.evidence)q=q.eq('evidence',f.evidence)
   if(f.before)q=q.or(`created_at.lt.${f.before},and(created_at.eq.${f.before},id.lt.${f.beforeId})`)

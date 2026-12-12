@@ -15,7 +15,6 @@ ArrowUpRight,
 Bot,
 Calendar,
 CheckCircle,
-Clock,
 Eye,
 Link,
 MessageSquare,
@@ -37,6 +36,8 @@ interface WidgetStats {
   asOf: string;
   complete: true;
   toursBooked: number;
+  cancelledTours?: number|null;
+  waitingHandoffs?: number|null;
   avgResponseTime: null;
   conversionRate: number|null;
 }
@@ -67,11 +68,14 @@ export default function LumaLeasingPage() {
 
 function LumaLeasingWorkspace() {
   const { currentProperty } = usePropertyContext();
-  const [activeTab, setActiveTab] = useState<'overview' | 'conversations' | 'integrations' | 'config'>('overview');
+  const [params]=useState(()=>new URLSearchParams(typeof window==='undefined'?'':window.location.search))
+  const requested=params.get('conversation')
+  const initialConversation=requested&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requested)?requested:null
+  const [activeTab, setActiveTab] = useState<'overview' | 'conversations' | 'integrations' | 'config'>(params.has('success')||params.has('error')?'integrations':initialConversation||params.get('tab')==='conversations'?'conversations':'overview');
+  const [waiting,setWaiting]=useState(params.get('filter')==='needs-reply')
   const [previewRequested,setPreviewRequested] = useState(false);
-  const [connectionError,setConnectionError] = useState<string|null>(null);
-  const [selectedConversation,setSelectedConversation]=useState<string|null>(null);
-  useEffect(() => {const params=new URLSearchParams(window.location.search);if(params.has('success') || params.has('error')) setActiveTab('integrations');else if(params.get('tab')==='conversations')setActiveTab('conversations');const requested=params.get('conversation');if(requested&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requested)){setSelectedConversation(requested);setActiveTab('conversations')};setConnectionError(params.get('error'))}, []);
+  const [connectionError,setConnectionError] = useState<string|null>(params.get('error'));
+  const [selectedConversation,setSelectedConversation]=useState<string|null>(initialConversation);
   const [stats, setStats] = useState<WidgetStats | null>(null);
   const [conversations, setConversations] = useState<RecentConversation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -81,7 +85,6 @@ function LumaLeasingWorkspace() {
   useEffect(() => {
     const controller = new AbortController()
     let active = true
-    setLoading(true);setLoadError(false);setStats(null);setConversations([])
     const load = async () => {
       try {
         const response=await fetch(`/api/lumaleasing/admin/stats?propertyId=${currentProperty.id}`,{signal:controller.signal,cache:'no-store'});
@@ -128,7 +131,7 @@ function LumaLeasingWorkspace() {
             <button
               key={id}
               aria-pressed={activeTab === id}
-              onClick={() => {setPreviewRequested(false);setActiveTab(id as typeof activeTab)}}
+              onClick={() => {setPreviewRequested(false);setWaiting(false);setSelectedConversation(null);setActiveTab(id as typeof activeTab)}}
 
             >
               <Icon className="w-4 h-4" />
@@ -144,7 +147,7 @@ function LumaLeasingWorkspace() {
       </>}
       {activeTab === 'overview' && loading && <p role="status" className="text-sm text-muted-foreground">Loading conversation records…</p>}
       {activeTab === 'overview' && loadError && <div role="alert" className="rounded-xl border border-amber-200 p-4 text-sm text-amber-800">
-        Conversation records could not be loaded. <button type="button" className="underline" onClick={()=>setRevision(value=>value+1)}>Try again</button>
+        Conversation records could not be loaded. <button type="button" className="underline" onClick={()=>{setLoading(true);setLoadError(false);setRevision(value=>value+1)}}>Try again</button>
       </div>}
       {/* Content */}
       {activeTab === 'overview' && !loading && !loadError && stats && (
@@ -158,17 +161,17 @@ function LumaLeasingWorkspace() {
               icon={Eye}
             />
             <StatCard
-              label="Leads captured"
+              label="Unique leads linked"
               value={stats.uniqueLeads}
               icon={Users}
             />
             <StatCard
-              label="Tours booked (including cancelled)"
-              value={stats.toursBooked}
+              label={stats.cancelledTours==null?'Bookings including cancellations':'Bookings excluding cancellations'}
+              value={stats.cancelledTours==null?stats.toursBooked:stats.toursBooked-stats.cancelledTours}
               icon={Calendar}
             />
             <StatCard
-              label="Sessions that became leads"
+              label={stats.linkedSessions+" of "+stats.totalSessions+" sessions linked to leads, including repeat visits"}
               value={stats.conversionRate===null?'No sessions':`${stats.conversionRate}%`}
               icon={TrendingUp}
             />
@@ -197,7 +200,7 @@ function LumaLeasingWorkspace() {
               ) : (
                 <div className="space-y-3">
                   {conversations.slice(0, 5).map((conv) => (
-                    <button key={conv.id} type="button" aria-label={`Open recent conversation: ${conv.lead_name||conv.lead_email||'Anonymous visitor'}`} onClick={()=>{setSelectedConversation(conv.id);setActiveTab('conversations')}} className="w-full text-left flex items-center gap-3 p-3 rounded-lg hover:bg-muted transition-colors">
+                    <button key={conv.id} type="button" aria-label={`Open recent conversation: ${conv.lead_name||conv.lead_email||'Anonymous visitor'}`} onClick={()=>{setWaiting(false);setSelectedConversation(conv.id);setActiveTab('conversations')}} className="w-full text-left flex items-center gap-3 p-3 rounded-lg hover:bg-muted transition-colors">
                       <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
                         conv.is_human_mode 
                           ? 'bg-amber-100 text-amber-600' 
@@ -230,32 +233,11 @@ function LumaLeasingWorkspace() {
               <h3 className="font-semibold text-foreground mb-4">Performance</h3>
               
               <div className="space-y-4">
-                <div className="flex items-center justify-between p-4 bg-muted rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <Clock className="w-5 h-5 text-slate-400" />
-                    <div>
-                      <p className="text-sm font-medium text-foreground">Response timing</p>
-                      <p className="text-xs text-muted-foreground">Separate assistant timing is not measured</p>
-                    </div>
-                  </div>
-                  <p className="text-lg font-semibold text-foreground">
-                    Not measured
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-between p-4 bg-muted rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <CheckCircle className="w-5 h-5 text-muted-foreground" />
-                    <div>
-                      <p className="text-sm font-medium text-foreground">Session lead link rate</p>
-                      <p className="text-xs text-muted-foreground">Sessions linked to a lead; repeat sessions count</p>
-                    </div>
-                  </div>
-                  <p className={stats.conversionRate === null ? "text-right text-sm text-muted-foreground" : "text-right text-lg font-semibold text-foreground"}>
-                    {stats.conversionRate===null?'No sessions':`${stats.conversionRate}%`}
-                  </p>
-                </div>
-
+                <button className="flex w-full items-center justify-between gap-3 rounded-lg bg-muted p-4 text-left" onClick={()=>{setWaiting(true);setSelectedConversation(null);setActiveTab('conversations')}}>
+                  <span><strong className="text-sm">Unanswered team chats</strong><span className="block text-xs underline">Open all unanswered conversations</span></span>
+                  <span className="font-semibold">{stats.waitingHandoffs??'Unknown'}</span>
+                </button>
+                <div className="flex items-center justify-between gap-3 rounded-lg bg-muted p-4 text-sm"><span>Cancelled bookings</span><strong>{stats.cancelledTours??'Unknown'}</strong></div>
                 <div className="flex items-center justify-between p-4 bg-muted rounded-lg">
                   <div className="flex items-center gap-3">
                     <Calendar className="w-5 h-5 text-muted-foreground" />
@@ -274,7 +256,7 @@ function LumaLeasingWorkspace() {
         </div>
       )}
 
-      {activeTab === 'conversations' && <LumaConversationInbox propertyId={currentProperty.id} initialConversationId={selectedConversation}/> }
+      {activeTab === 'conversations' && <LumaConversationInbox initialWaiting={waiting} propertyId={currentProperty.id} initialConversationId={selectedConversation}/> }
 
       {activeTab === 'integrations' && (
         <IntegrationsPanel propertyId={currentProperty.id} />
@@ -326,10 +308,12 @@ function IntegrationsPanel({ propertyId }: { propertyId: string }) {
   const [revision, setRevision] = useState(0);
   const [statusLoading, setStatusLoading] = useState(true);
   const [statusErrors, setStatusErrors] = useState({calendar: '', email: ''});
+  function refreshConnections(){
+    setStatusLoading(true);setCalendarStatus(null);setEmailStatus(null);
+    setStatusErrors({calendar: '', email: ''});setRevision(value=>value+1)
+  }
   useEffect(() => {
     const controller = new AbortController();
-    setStatusLoading(true);setCalendarStatus(null);setEmailStatus(null);
-    setStatusErrors({calendar: '', email: ''});
     const load = async (kind: 'calendar' | 'email') => {
       try {
         const response = await fetch(`/api/lumaleasing/${kind}/status?propertyId=${propertyId}`, {signal: controller.signal, cache: 'no-store'});
@@ -406,7 +390,7 @@ function IntegrationsPanel({ propertyId }: { propertyId: string }) {
                   <h4 className="font-semibold text-foreground">{card.title}</h4>
                   <p className="text-sm text-muted-foreground mt-1">{card.description}</p>
                   {statusLoading && <p role="status" className="mt-3 text-sm text-muted-foreground">Loading connection status…</p>}
-                  {statusError && <div role="alert" className="mt-3 text-sm text-red-700"><p>{statusError}</p><button type="button" onClick={() => setRevision(value => value + 1)} className="mt-2 underline">Retry {card.title} status</button></div>}
+                  {statusError && <div role="alert" className="mt-3 text-sm text-red-700"><p>{statusError}</p><button type="button" onClick={refreshConnections} className="mt-2 underline">Retry {card.title} status</button></div>}
                   {matchesConnectedProvider && (
                     <div className={`mt-3 rounded-lg border px-3 py-2 text-sm ${
                       isHealthy
@@ -431,7 +415,7 @@ function IntegrationsPanel({ propertyId }: { propertyId: string }) {
                   )}
                 </div>
               </div>
-              {needsSetup && <div className="mt-4"><PropertyTimezoneSetup key={propertyId} propertyId={propertyId} onSaved={() => setRevision(value => value + 1)}/></div>}
+              {needsSetup && <div className="mt-4"><PropertyTimezoneSetup key={propertyId} propertyId={propertyId} onSaved={refreshConnections}/></div>}
               {card.capability === 'calendar' && matchesConnectedProvider && calendarStatus?.timezone && <p className="mt-3 text-sm text-muted-foreground">Tour timezone: {calendarStatus.timezone}</p>}
               <div className="flex flex-wrap gap-2 mt-5">
                 <button

@@ -35,6 +35,7 @@ export function confirmAction(message: string, confirmLabel = 'Confirm'): Promis
 export function AppDialogHost() {
   const queue = useSyncExternalStore(subscribe, () => entries, () => serverSnapshot)
   const current = queue[0]
+  const cancel = useRef<HTMLButtonElement>(null)
   const primary = useRef<HTMLButtonElement>(null)
   const restore = useRef<HTMLElement | null>(null)
 
@@ -46,7 +47,8 @@ export function AppDialogHost() {
   useEffect(() => {
     if (!current) { restore.current?.focus(); restore.current = null; return }
     if (!restore.current) restore.current = document.activeElement as HTMLElement | null
-    primary.current?.focus()
+    if (current.kind === 'confirm') cancel.current?.focus()
+    else primary.current?.focus()
   }, [current])
 
   if (!current) return null
@@ -62,11 +64,11 @@ export function AppDialogHost() {
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
         }
       }}>
-      <section role="alertdialog" aria-modal="true" aria-label={current.kind === 'confirm' ? 'Confirm' : 'Notice'}
-        className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xl">
-        <p className="whitespace-pre-wrap text-base leading-relaxed">{current.message}</p>
-        <div className="mt-6 flex justify-end gap-2">
-          {current.kind === 'confirm' && <button type="button" className="console-action" onClick={() => close(false)}>Cancel</button>}
+      <section role="alertdialog" aria-describedby="console-dialog-body" aria-modal="true" aria-label={current.kind === 'confirm' ? 'Confirm' : 'Notice'}
+        className="max-h-[90dvh] overflow-y-auto w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xl">
+        <p id="console-dialog-body" className="break-words whitespace-pre-wrap text-base leading-relaxed">{current.message}</p>
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
+          {current.kind === 'confirm' && <button ref={cancel} type="button" className="console-action" onClick={() => close(false)}>Cancel</button>}
           <button ref={primary} type="button" className="console-action console-action-primary" onClick={() => close(true)}>
             {current.kind === 'confirm' ? current.confirmLabel : 'OK'}
           </button>

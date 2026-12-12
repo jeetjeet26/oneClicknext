@@ -1,4 +1,7 @@
 'use client'
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog'
+import { DISCOVERY_COMPARISON_PREFIX } from '@/utils/marketvision/discovery-contracts'
+import type { IdentityPreview } from '@/utils/marketvision/identity'
 import { DecisionNote } from '@/components/ui/decision-note'
 
 import { useState, useEffect } from 'react'
@@ -44,6 +47,7 @@ interface CompetitorFormProps {
   onClose: () => void
   isEdit?: boolean
   forSale?: boolean
+  allowRent?: boolean
 }
 
 // Fallback amenities if API fails
@@ -63,7 +67,8 @@ export function CompetitorForm({
   onSubmit, 
   onClose,
   isEdit = false,
-  forSale = false
+  forSale = false,
+  allowRent = !forSale
 }: CompetitorFormProps) {
   const [formData, setFormData] = useState<CompetitorFormData>({
     reason: '',
@@ -73,7 +78,7 @@ export function CompetitorForm({
     phone: initialData?.phone || '',
     unitsCount: initialData?.unitsCount?.toString() || '',
     yearBuilt: initialData?.yearBuilt?.toString() || '',
-    propertyType: initialData?.propertyType || 'multifamily',
+    propertyType: initialData?.propertyType || '',
     amenities: initialData?.amenities || [],
     notes: initialData?.notes || '',
     units: initialData?.units || []
@@ -81,6 +86,36 @@ export function CompetitorForm({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showUnits, setShowUnits] = useState(formData.units.length > 0)
+
+  const [preview, setPreview] = useState<IdentityPreview | null>(null)
+  const [matches, setMatches] = useState<Array<{url:string; title:string}>>([])
+  const [looking, setLooking] = useState(false)
+  const [manual,setManual] = useState(isEdit)
+  async function identify(url=formData.websiteUrl) {
+    setError(null)
+    setMatches([])
+    setPreview(null)
+    setLooking(true)
+    try {
+      const response = await fetch('/api/marketvision/identity',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        signal:AbortSignal.timeout(55000),
+        body:JSON.stringify({propertyId,name:formData.name,address:formData.address,website:url.trim()})
+      })
+      const result=await response.json()
+      if(!response.ok) throw new Error(result.error || 'Check the website or enter details manually.')
+      if (result.matches) {
+        setMatches(result.matches)
+        if(!result.matches.length) setError('No matches found. Try a different name or paste the community website.')
+        return
+      }
+      const item=result.preview as IdentityPreview
+      setPreview(item)
+      setFormData(old=>({...old, name:formData.name.trim() || item.name, websiteUrl:item.website, propertyType:item.propertyType || ''}))
+      setManual(true)
+    } catch(error) {setError(error instanceof Error ? error.message : 'Search unavailable. Enter the details manually.')}
+    finally {setLooking(false)}
+  }
 
   // Dynamic amenities from scraped data
   const [amenitiesOptions, setAmenitiesOptions] = useState<string[]>(FALLBACK_AMENITIES)
@@ -111,6 +146,13 @@ export function CompetitorForm({
   }, [propertyId])
 
   const handleChange = (field: keyof CompetitorFormData, value: string | string[]) => {
+    if (!isEdit && ['name','address','websiteUrl','propertyType'].includes(field)) {
+      setPreview(null)
+      setMatches([])
+      if (field === 'websiteUrl' && preview) {
+        setFormData(prev=>({...prev, name:'',propertyType:''}))
+      }
+    }
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
@@ -159,6 +201,12 @@ export function CompetitorForm({
     e.preventDefault()
 
 
+    if (looking || loading) return
+    if (!manual && !isEdit) return identify()
+    if(!formData.propertyType) {
+      setError('Choose the physical type. We could not confirm it from the listing.')
+      return
+    }
     if (!formData.name.trim()) {
       setError('Competitor name is required')
       return
@@ -168,7 +216,8 @@ export function CompetitorForm({
     setError(null)
 
     try {
-      await onSubmit(formData)
+      const summary=preview?.quote ? DISCOVERY_COMPARISON_PREFIX+preview.basis+' Offering: '+preview.transaction.replaceAll('_',' ')+'. Source: '+preview.website+' · '+preview.quote.replace(/\s+/g,' ') : ''
+      await onSubmit({...formData,notes:[summary,formData.notes].filter(Boolean).join('\n')})
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save competitor')
@@ -178,7 +227,7 @@ export function CompetitorForm({
   }
 
   return (
-    <div role="dialog" aria-label={isEdit ? 'Edit competitor' : 'Add competitor'} className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <WorkspaceDialog label={isEdit ? 'Edit competitor' : 'Add competitor'} onDismiss={()=>{if(!loading)onClose()}} className="m-auto w-[96vw] max-w-2xl rounded-xl">
       <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
@@ -188,7 +237,7 @@ export function CompetitorForm({
           </h2>
           <button
             aria-label="Close competitor form"
-            onClick={onClose}
+            disabled={loading} onClick={onClose}
             className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
           >
             <X className="w-5 h-5" />
@@ -197,42 +246,16 @@ export function CompetitorForm({
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="overflow-y-auto max-h-[calc(90vh-140px)]">
-          <fieldset disabled={loading} className="min-w-0 p-6 space-y-6">
+          <fieldset disabled={loading||looking} className="min-w-0 p-6 space-y-6">
             {error && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
+              <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
                 {error}
               </div>
             )}
 
-            {/* Basic Info */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {!isEdit && <p className="text-sm text-slate-600">Paste the community website or enter its name and city. Check the match before saving. A lookup reads public information without adding a competitor.</p>}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Property Name *
-                </label>
-                <input
-                  type="text"
-                  aria-label="Property name" value={formData.name}
-                  onChange={(e) => handleChange('name', e.target.value)}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
-                  placeholder="e.g., The Residences at Downtown"
-                />
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Address
-                </label>
-                <input
-                  type="text"
-                  aria-label="Address" value={formData.address}
-                  onChange={(e) => handleChange('address', e.target.value)}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
-                  placeholder="123 Main St, City, State 12345"
-                />
-              </div>
-
-              <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Website
                 </label>
@@ -245,6 +268,57 @@ export function CompetitorForm({
                 />
               </div>
 
+              <div className="md:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Community name
+                </label>
+                <input
+                  type="text"
+                  aria-label="Property name" value={formData.name}
+                  onChange={(e) => handleChange('name', e.target.value)}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                  placeholder="e.g., The Residences at Downtown"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  City or address
+                </label>
+                <input
+                  type="text"
+                  aria-label="Address" value={formData.address}
+                  onChange={(e) => handleChange('address', e.target.value)}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                  placeholder="123 Main St, City, State 12345"
+                />
+              </div>
+
+            </div>
+            {!isEdit && <div className="space-y-3">
+              {manual && <button type="button" onClick={()=>void identify()} className="rounded-lg border px-4 py-2 text-sm font-semibold">{looking?'Checking listing…':'Check listing again'}</button>}
+              {!manual && <button type="button" className="ml-3 text-sm underline" onClick={()=>setManual(true)}>Enter manually</button>}
+              {matches.length>0 && <div className="space-y-2"><p>Choose the community’s own page to check.</p>{matches.map(match=><button type="button" key={match.url} className="block w-full rounded-lg border p-3 text-left text-sm" onClick={()=>void identify(match.url)}>{match.title}<span className="block break-all text-xs">{match.url}</span></button>)}</div>}
+              {preview && <div role="status" className="space-y-2 rounded-lg bg-indigo-50 p-4 text-sm"><strong>{preview.name} · {preview.transaction.replaceAll('_',' ')}</strong><p>{preview.basis}</p>{preview.quote&&<blockquote>“{preview.quote}”</blockquote>}<a className="underline" href={preview.website} target="_blank" rel="noreferrer">Check source page</a></div>}
+            </div>}
+            {manual && <>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Property type
+                </label>
+                <select aria-label="Property type"
+                  value={formData.propertyType}
+                  onChange={(e) => handleChange('propertyType', e.target.value)}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                >
+                  <option value="">Choose a physical type</option>
+                  {PROPERTY_TYPE_OPTIONS.map(type => (
+                    <option key={type.value} value={type.value}>{type.label}</option>
+                  ))}
+                </select>
+              </div>
+            <details open={isEdit}><summary className="cursor-pointer py-3 font-medium">Additional details and corrections</summary>
+            <div className="grid grid-cols-1 gap-4 py-3 md:grid-cols-2">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Phone
@@ -284,20 +358,6 @@ export function CompetitorForm({
                 />
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Property type
-                </label>
-                <select
-                  value={formData.propertyType}
-                  onChange={(e) => handleChange('propertyType', e.target.value)}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
-                >
-                  {PROPERTY_TYPE_OPTIONS.map(type => (
-                    <option key={type.value} value={type.value}>{type.label}</option>
-                  ))}
-                </select>
-              </div>
             </div>
 
             {/* Amenities */}
@@ -340,7 +400,7 @@ export function CompetitorForm({
             </div>
 
             {forSale && <p className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900">Home plans, homesite prices, HOA costs and incentives are collected with their sources in Competitive insights after the competitor is saved.</p>}
-            {!isEdit && !forSale && <>
+            {!isEdit && allowRent && (!preview || preview.transaction==='rental') && <>
             {/* Unit Pricing */}
             <div>
               <div className="flex items-center justify-between mb-3">
@@ -481,28 +541,30 @@ export function CompetitorForm({
                 placeholder="Any additional notes about this competitor..."
               />
             </div>
+            </details>
+            </>}
           </fieldset>
 
           {/* Footer */}
           <div className="px-6 py-4 border-t border-gray-200 flex items-center justify-end gap-3">
             <button
               type="button"
-              onClick={onClose}
+              disabled={loading} onClick={onClose}
               className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading||looking}
               className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors disabled:opacity-50"
             >
-              {loading ? 'Saving...' : isEdit ? 'Save Changes' : 'Add Competitor'}
+              {loading ? 'Saving...' : isEdit ? 'Save Changes' : looking ? 'Checking listing…' : manual ? 'Save competitor' : 'Check listing'}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </WorkspaceDialog>
   )
 }
 

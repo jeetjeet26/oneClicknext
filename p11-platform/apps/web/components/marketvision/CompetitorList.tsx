@@ -10,17 +10,18 @@ import { CompetitorProfileContent, money, profileDate, safeWebsite } from './Com
 import { CompetitorDiscovery } from './CompetitorDiscovery'
 import { CompetitorProfileComparison } from './CompetitorProfileComparison'
 import { SalePriceEvidence } from './MarketSalePricing'
-import { isForSaleResidentialType } from '@/utils/property-types'
+import type { CommunityModel } from '@/utils/community-model'
 import Link from 'next/link'
 
 interface CompetitorListProps {
   propertyId: string | undefined
+  model?: CommunityModel
   onAddClick: () => void
   onEditClick: (competitor: CompetitorProfile) => void
   onViewClick: (competitor: CompetitorProfile) => void
   onRefresh?: () => void
 }
-export function CompetitorList({propertyId, onAddClick, onEditClick, onViewClick}: CompetitorListProps) {
+export function CompetitorList({propertyId, model, onAddClick, onEditClick, onViewClick}: CompetitorListProps) {
   const {data, loading, error, refresh} = useCompetitorProfiles(propertyId)
   const [discoverOpen, setDiscoverOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -54,6 +55,8 @@ export function CompetitorList({propertyId, onAddClick, onEditClick, onViewClick
       }
     } finally { scrapeLock.current = false; setScraping(false) }
   }
+  const rental = model ? model.transaction==='rental' : !data?.subject.forSale
+  const sale = model ? model.transaction==='for_sale' : !!data?.subject.forSale
   const competitors = data?.competitors ?? []
   const active = competitors.filter(c => c.isActive)
   const visible = competitors.filter(c => (showInactive || c.isActive) && profileText(c).includes(search.trim().toLowerCase()))
@@ -71,7 +74,7 @@ export function CompetitorList({propertyId, onAddClick, onEditClick, onViewClick
   return <section aria-label="Competitor profiles" className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div><h2 className="text-xl font-semibold">Your competitive set</h2><p className="mt-1 text-sm text-slate-500">{loading ? 'Loading profiles…' : `${active.length} active competitors · ${competitors.length - active.length} archived`} · pricing, positioning, amenities and saved research</p></div>
-      <div className="flex flex-wrap gap-2"><button onClick={() => setDiscoverOpen(v => !v)} aria-expanded={discoverOpen} className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-800">{discoverOpen ? 'Hide nearby search' : 'Find competitors nearby'}</button><Link href="/dashboard/marketvision?tab=insights" className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm text-indigo-800">Research all pages and plans</Link>{!data?.subject.forSale && <button onClick={() => void scrape(active)} disabled={scraping || loading || !!error || !active.length} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm disabled:opacity-40">{scraping ? 'Requesting scrapes…' : 'Scrape all'}</button>}<button onClick={() => setCompare(v => !v)} disabled={!comparison.length} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm disabled:opacity-40">{compare ? 'Hide comparison' : `Compare selected (${comparison.length}/4)`}</button><button onClick={onAddClick} className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground"><Plus className="h-4 w-4" />Add competitor</button></div>
+      <div className="flex flex-wrap gap-2"><button onClick={() => setDiscoverOpen(v => !v)} aria-expanded={discoverOpen} className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-800">{discoverOpen ? 'Hide nearby search' : 'Find competitors nearby'}</button><Link href={'/dashboard/marketvision?tab=insights&propertyId='+propertyId} className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm text-indigo-800">View research and plans</Link>{rental && <button onClick={() => void scrape(active)} disabled={scraping || loading || !!error || !active.length} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm disabled:opacity-40">{scraping ? 'Requesting scrapes…' : 'Scrape all'}</button>}<button onClick={() => setCompare(v => !v)} disabled={!comparison.length} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm disabled:opacity-40">{compare ? 'Hide comparison' : `Compare selected (${comparison.length}/4)`}</button><button onClick={onAddClick} className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground"><Plus className="h-4 w-4" />Add competitor</button></div>
     </div>
     {discoverOpen && <CompetitorDiscovery key={propertyId} propertyId={propertyId} onAdded={refresh}/>}
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
@@ -79,25 +82,26 @@ export function CompetitorList({propertyId, onAddClick, onEditClick, onViewClick
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} />Show archived</label>
       <button aria-label="Reload competitors" disabled={loading || saving} onClick={refresh} className="rounded-lg border border-slate-200 p-2 disabled:opacity-40"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></button>
     </div>
-    <p className="text-sm text-slate-500">Insights collects plans, pricing, features and source evidence across multiple pages. {!data?.subject.forSale && <>Scrape now fetches one saved website page, or the Apartments.com listing if no website is saved. Scrape all includes every active competitor, even when filtered. Review fetched pages in the full profile before applying prices. Keep this page open while requests are submitted.</>}</p>
+    <p className="text-sm text-slate-500">Insights collects plans, pricing, features and source evidence across multiple pages. {rental && <>Scrape now fetches one saved website page, or the Apartments.com listing if no website is saved. Scrape all includes every active competitor, even when filtered. Review fetched pages in the full profile before applying prices. Keep this page open while requests are submitted.</>}</p>
     {(error || saveError) && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">{error || saveError}</p>}
     {data?.warnings.map(w => <p role="status" key={w} className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{w}</p>)}
     {decision && <section aria-label="Review competitor status" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"><p>{decision.isActive ? 'Archive' : 'Restore'} {decision.name}? Saved units and history will be retained.</p><DecisionNote><label className="block text-sm">Note (optional)<textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={2000} className="block w-full rounded border p-2" /></label></DecisionNote><button disabled={saving} onClick={toggleActive} className="rounded border px-3 py-2 disabled:opacity-50">{saving ? 'Saving…' : decision.isActive ? 'Archive competitor' : 'Restore competitor'}</button> <button disabled={saving} onClick={() => setDecision(null)}>Cancel</button></section>}
-    {compare && data && comparison.length > 0 && <CompetitorProfileComparison subject={data.subject} competitors={comparison} />}
+    {compare && data && comparison.length > 0 && <CompetitorProfileComparison propertyId={propertyId} rental={rental} subject={{...data.subject,forSale:sale}} competitors={comparison} />}
     {loading ? <p role="status" className="p-8 text-center text-slate-500">Loading competitor profiles and saved intelligence…</p> : !error && visible.length === 0 ? <div className="rounded-xl border border-slate-200 bg-white p-8 text-center"><Building2 className="mx-auto mb-3 h-8 w-8 text-slate-400" /><p>{search ? 'No saved profiles match your search.' : 'No competitors in this view.'}</p>{!search && <button onClick={onAddClick} className="mt-3 text-indigo-700 underline">Add a competitor</button>}</div> : <div className="grid items-start gap-5 xl:grid-cols-2">
       {visible.map(c => {
         const rents = rentSummary((c.units ?? []).filter(u => !c.withheldUnitIds?.includes(u.id)))
         const url = safeWebsite(c.websiteUrl)
         const fit = discoveryComparison(c.notes)
-        const showSalePrice = c.research ? c.research.transaction==='for_sale' : Boolean(c.salePrice) || (data?.subject.forSale && isForSaleResidentialType(c.propertyType))
+        const showSalePrice = sale && (!c.research || c.research.transaction==='for_sale')
+        const showRent = rental && (!c.research || c.research.transaction==='rental')
         return <article key={c.id} aria-label={`${c.name} profile`} className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-sm">
           <div className="border-b border-slate-200 bg-slate-50/60 p-5"><div className="flex items-start justify-between gap-3"><div><h3 className="text-lg font-semibold"><button onClick={() => onViewClick(c)} className="text-left hover:text-indigo-700">{c.name}</button></h3><p className="mt-1 text-sm text-slate-500">{c.address || 'Address not recorded'}</p></div>{!c.isActive ? <span className="rounded-full bg-slate-200 px-2 py-1 text-xs">Archived</span> : <label className="flex shrink-0 items-center gap-2 text-xs"><input type="checkbox" aria-label={`Compare ${c.name}`} checked={comparison.some(item=>item.id===c.id)} disabled={!comparison.some(item=>item.id===c.id) && comparison.length >= 4} onChange={e => setSelected(old => e.target.checked ? [...old, c.id] : old.filter(id => id !== c.id))} />Compare</label>}</div>
-          {showSalePrice ? <div className="mt-4"><p className="text-xs text-slate-500">Advertised starting sale price</p><SalePriceEvidence price={c.salePrice}/></div> : <>
+          {showSalePrice ? <div className="mt-4"><p className="text-xs text-slate-500">Advertised starting sale price</p><SalePriceEvidence price={c.salePrice}/></div> : !showRent ? <p className="mt-4 text-sm">Review the source terms before comparing this offering. <Link className="underline" href={'/dashboard/marketvision?tab=insights&propertyId='+propertyId}>View evidence</Link></p> : <>
             <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2"><div><p className="text-xl font-semibold">{c.scopeNotes.length ? 'Scope needs review' : money(rents.mean)}</p><p className="text-xs text-slate-500">{c.scopeNotes.length ? 'Prices withheld from comparison' : 'Mean saved starting rent'}</p></div><div><p className="text-xl font-semibold">{rents.priced}<span className="text-sm font-normal text-slate-500"> / {c.units?.length ?? 0}</span></p><p className="text-xs text-slate-500">Plans with usable prices</p></div></div>
             <p className="mt-3 text-xs text-slate-500">Last saved price observation: {profileDate((c.units ?? []).map(u => u.lastUpdatedAt).filter(Boolean).sort().at(-1))}</p>{Boolean(c.withheldUnitIds?.length) && <p className="mt-2 text-xs text-amber-800">Some prices are withheld pending a price-history check. Open the profile to review saved values.</p>}
           </>}</div>
           <div className="p-5">{fit && <div className="mb-4 rounded-lg bg-indigo-50 p-3 text-sm"><h4 className="font-semibold text-indigo-900">Competitive fit from discovery</h4><p className="mt-1">{fit}</p></div>}<CompetitorProfileContent profile={c} compact /></div>
-          <div className="flex flex-wrap items-center gap-4 border-t border-slate-200 p-4 text-sm"><button onClick={() => onViewClick(c)} className="rounded-lg bg-primary px-3 py-2 font-medium text-primary-foreground">View full profile</button>{c.isActive && !data?.subject.forSale && <button onClick={() => void scrape([c])} disabled={scraping || saving} className="rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-40">Scrape now</button>}{url && <a href={url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-slate-600">Website<ExternalLink className="h-3.5 w-3.5" /></a>}<details className="ml-auto"><summary aria-label={`Actions for ${c.name}`} className="cursor-pointer text-slate-500">Manage</summary><div className="mt-2 flex gap-4"><button onClick={() => onEditClick(c)} className="underline">Edit</button><button disabled={saving} onClick={() => {setDecision(c); setReason('')}} className="underline">{c.isActive ? 'Archive' : 'Restore'}</button></div></details></div>
+          <div className="flex flex-wrap items-center gap-4 border-t border-slate-200 p-4 text-sm"><button onClick={() => onViewClick(c)} className="rounded-lg bg-primary px-3 py-2 font-medium text-primary-foreground">View full profile</button>{c.isActive && rental && <button onClick={() => void scrape([c])} disabled={scraping || saving} className="rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-40">Scrape now</button>}{url && <a href={url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-slate-600">Website<ExternalLink className="h-3.5 w-3.5" /></a>}<details className="ml-auto"><summary aria-label={`Actions for ${c.name}`} className="cursor-pointer text-slate-500">Manage</summary><div className="mt-2 flex gap-4"><button onClick={() => onEditClick(c)} className="underline">Edit</button><button disabled={saving} onClick={() => {setDecision(c); setReason('')}} className="underline">{c.isActive ? 'Archive' : 'Restore'}</button></div></details></div>
           {scrapeMessages[`${propertyId}:${c.id}`] && <p role="status" className="border-t px-4 py-3 text-sm">{scrapeMessages[`${propertyId}:${c.id}`]}</p>}
         </article>
       })}

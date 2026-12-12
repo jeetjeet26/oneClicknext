@@ -1,4 +1,5 @@
 "use client";
+import {getSurfaceLabel} from '@/utils/propertyaudit/types'
 import { humanize } from '@/utils/format/display'
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { auditReportId, type AuditReportOptions } from '@/utils/propertyaudit/report-contracts';
@@ -16,8 +17,11 @@ async function response(res: Response) {
         throw new Error(data.error || 'Report unavailable.');
     return data as Row;
 }
-export function RetainedAuditReports({ propertyId, runId, batchId, initialFormat = 'html' }: {
+export type ReportRun={id:string;modelName:string;surface:string;startedAt:string;queryCount:number;status:string;retained?:number}
+export function RetainedAuditReports({ propertyId, runId, batchId,runs=[],onSource,initialFormat = 'html' }: {
     propertyId: string;
+    runs?:ReportRun[];
+    onSource?:(id:string)=>void;
     runId?: string | null;
     batchId?: string | null;
     initialFormat?: AuditReportOptions['format'];
@@ -28,18 +32,23 @@ export function RetainedAuditReports({ propertyId, runId, batchId, initialFormat
     } | null>(null), [version, setVersion] = useState(0);
     const [options, setOptions] = useState<AuditReportOptions>({ format: initialFormat, template: 'comprehensive', sections: [...sections], ...(batchId ? { batchId } : runId ? { runId } : {}) });
     const alive = useRef(true), detailSequence = useRef(0), historyHash = useRef<string | undefined>(undefined), pendingRef = useRef(pending), key = `p11-audit-report:${propertyId}`;
-    pendingRef.current = pending;
     useEffect(() => {
         alive.current = true;
+        let disposed=false
+        queueMicrotask(()=>{
+        if(disposed)return
         try {
             const v = JSON.parse(sessionStorage.getItem(key) || 'null');
-            if (v && auditReportId.safeParse(v.id).success && auditReportId.safeParse(v.actor).success)
-                setPending(v);
+            if (v && auditReportId.safeParse(v.id).success && auditReportId.safeParse(v.actor).success) {
+                pendingRef.current = v
+                setPending(v)
+            }
         }
         catch {
             setError('Saved report recovery is unavailable in this browser. Keep this page open while working.');
         }
-        return () => { alive.current = false; detailSequence.current++; };
+        })
+        return () => { disposed=true;alive.current = false; };
     }, [key]);
     useEffect(() => {
         const abort = new AbortController();
@@ -193,12 +202,24 @@ export function RetainedAuditReports({ propertyId, runId, batchId, initialFormat
   {error && <p role="alert" className="rounded border border-red-300 p-3 text-sm text-red-700">{error}</p>}
   {notice && <p role="status" className="rounded border p-3 text-sm">{notice}</p>}
   {pending && !busy && <div className="rounded border border-amber-300 p-3 space-y-2"><p className="text-sm">An earlier report request needs confirmation. Check it before starting another.</p><div className="flex flex-wrap gap-2"><button className={button} disabled={!canDecide} onClick={() => void recover()} aria-label="Check saved report">Check</button><button className={button} disabled={!canDecide} onClick={() => void decide('cancel', pending.id)}>Cancel pending report</button></div></div>}
+  {isReport && <section aria-label="Report preview" className="rounded-lg border bg-slate-50 p-4">
+    <h3 className="font-semibold">{options.batchId?'Batch preview':options.runId?'Run preview':'Report preview'}</h3>
+    {runs.length ? <>
+      <p className="my-1 text-sm">{runs.filter(run=>run.status==='completed').length} of {runs.length} models completed · {options.sections.map(value=>humanize(value)).join(', ')}</p>
+      {runs.map(run=><div key={run.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-sm">
+        <div><strong>{getSurfaceLabel(run.surface)} · {run.modelName}</strong>
+        <div>{friendlyDate(run.startedAt)} · {run.queryCount} questions · {humanize(run.status)}{run.retained!==undefined?' · '+run.retained+' retained answers':''}</div></div>
+        {onSource&&<button disabled={busy||!!pending} className={button} onClick={()=>onSource(run.id)}>View source run</button>}
+      </div>)}
+      <p className="text-xs text-slate-600">Includes current findings and retained measurement evidence. Incomplete runs do not count as missing mentions.</p>
+    </>:<p className="text-sm">Open a completed run in History to export its saved results.</p>}
+  </section>}
   <fieldset disabled={busy || !!pending} className="space-y-3 rounded border p-4"><legend className="px-2 font-semibold">New kept report</legend>
    <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Output format<select aria-label="Report output format" className={field} value={options.format} onChange={e => setOptions(v => ({ ...v, format: e.target.value as AuditReportOptions['format'] }))}>{Object.entries(formats).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
     {isReport && <label className="text-sm">Report style<select aria-label="Report style" className={field} value={options.template} onChange={e => setOptions(v => ({ ...v, template: e.target.value as AuditReportOptions['template'], sections: presets[e.target.value as AuditReportOptions['template']] }))}><option value="comprehensive">Comprehensive audit</option><option value="executive">Executive brief</option><option value="competitive">Competitive evidence</option><option value="progress">Progress review</option></select></label>}</div>
-   {isReport ? <><p className="text-sm">Scope: {options.batchId ? 'the selected audit batch' : options.runId ? 'the selected measurement run' : 'the latest completed, unarchived provider batch'}. All source runs and incomplete coverage are retained.</p><div className="flex flex-wrap gap-3">{sections.map(s => <label key={s} className="text-sm capitalize"><input type="checkbox" checked={options.sections.includes(s)} disabled={s === 'summary'} onChange={() => setOptions(v => ({ ...v, sections: v.sections.includes(s) ? v.sections.filter(x => x !== s) : [...v.sections, s] }))}/> {s}</label>)}</div></> : <p className="text-sm">{options.format === 'queries_csv' ? 'Exports every active question with its saved revision and recent measurements for unchanged wording. Screen filters do not limit this complete inventory.' : 'Exports the complete retained findings inventory. Reported fixes are staff reports.'}</p>}
+   {isReport ? <><div className="flex flex-wrap gap-3">{sections.map(s => <label key={s} className="text-sm capitalize"><input type="checkbox" checked={options.sections.includes(s)} disabled={s === 'summary'} onChange={() => setOptions(v => ({ ...v, sections: v.sections.includes(s) ? v.sections.filter(x => x !== s) : [...v.sections, s] }))}/> {s}</label>)}</div></> : <p className="text-sm">{options.format === 'queries_csv' ? 'Exports every active question with its saved revision and recent measurements for unchanged wording. Screen filters do not limit this complete inventory.' : 'Exports the complete retained findings inventory. Reported fixes are staff reports.'}</p>}
    {options.format === 'findings_csv' && <label className="block text-sm"><input type="checkbox" checked={options.includeFixed !== false} onChange={e => setOptions(v => ({ ...v, includeFixed: e.target.checked }))}/> Include staff-reported fixed findings</label>}
-   <button className={button} disabled={!actor || busy || !!pending} onClick={() => void decide('prepare')}>{busy ? 'Saving…' : 'Save report'}</button>
+   <button className={button} disabled={!actor || busy || !!pending || (isReport&&!runs.length)} onClick={() => void decide('prepare')}>{busy ? 'Saving…' : 'Save report'}</button>
   </fieldset>
   <div className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Saved reports ({String(history?.count ?? '…')})</h3><button className={button} disabled={busy} onClick={() => { setError(''); refresh(); }} aria-label="Refresh reports">Refresh</button></div>
    {reportRows(history?.items).map(item => <button key={String(item.id)} className="block w-full rounded border p-3 text-left text-sm break-words hover:bg-gray-50" onClick={() => { setError(''); void loadDetail(String(item.id)).catch(e => setError(e.message)); }}><span className="font-medium">{formats[reportRow(item.options).format as AuditReportOptions['format']] || 'Cancelled request'}</span> · {String(item.state)}<br />{friendlyDate(item.created_at)}<span className="block text-xs text-gray-500">{item.actor_id === actor ? 'Requested by you' : 'Requested by another team member'}</span></button>)}
@@ -208,6 +229,10 @@ export function RetainedAuditReports({ propertyId, runId, batchId, initialFormat
   {detail && <section aria-label="Selected saved report" className="rounded border p-4 space-y-3 break-words"><h3 className="font-semibold">Saved report detail</h3><p className="text-sm">{formats[reportRow(r.options).format as AuditReportOptions['format']] || 'Cancelled request'} · {String(r.state)} · Captured {friendlyDate(r.created_at)}</p>
    {r.state === 'ready' && <button className={button} disabled={busy || !actor} onClick={() => void download()}>Download saved report</button>}
    {r.state === 'prepared' && detail.canResume === true && <div className="flex gap-2"><button className={button} disabled={!canDecide || !!pending && pending.id !== r.id} onClick={() => void decide('resume', String(r.id))}>Resume rendering saved source</button><button className={button} disabled={!canDecide || !!pending && pending.id !== r.id} onClick={() => void decide('cancel', String(r.id))}>Cancel rendering</button></div>}
+   {onSource && reportRows(reportRow(r.source).runs).map(entry=>{
+     const run=reportRow(entry.run)
+     return auditReportId.safeParse(run.id).success?<button className={button} disabled={busy||!!pending} key={String(run.id)} onClick={()=>onSource(String(run.id))}>View {getSurfaceLabel(String(run.surface))} source run · {friendlyDate(run.started_at)}</button>:null
+   })}
    {Boolean(r.source_hash) && <details><summary className="cursor-pointer text-sm">Captured source details</summary><p className="text-xs mt-2">Source {String(r.source_hash)} · Artifact {String(r.artifact_hash || 'not prepared')}</p><p className="text-sm mt-2">{reportRows(reportRow(r.source).runs).length} selected runs, {reportRows(reportRow(r.source).queries).length} active questions, {reportRows(reportRow(r.source).findings).length} current findings.</p><pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(r.source, null, 2)}</pre></details>}
    <h4 className="font-medium text-sm">Download history</h4>{reportRows(detail.observations).length ? reportRows(detail.observations).map(o => <p key={String(o.id)} className="text-xs">{friendlyDate(o.created_at)} · {o.outcome === 'prepared' ? 'Prepared; browser outcome unknown' : humanize(String(o.outcome))} · {o.actor_id === actor ? 'You' : 'Another team member'}</p>) : <p className="text-sm text-gray-500">No download preparation recorded.</p>}
   </section>}

@@ -24,11 +24,12 @@ beforeEach(() => {
   m.model.mockResolvedValue({ summary: 'No supported recommendations', recommendations: [], model: 'test-model', withheldCount: 0 })
   m.save.mockImplementation(async (_actor: string, input: { payload: unknown; key: string }) => ({ document: { id: 'saved', key: input.key, payload: input.payload } }))
 })
-it('keeps campaign identity, previous-period baselines, knowledge and sale model in one property scope', async () => {
+it('keeps campaign identity, knowledge and sale model but withholds a partial previous period', async () => {
   const { input } = await recommendationContext('actor', propertyId, '2026-10-01', '2026-10-31')
   expect(input.property).toMatchObject({ id: propertyId, name: 'Cayman', model: { transaction: 'for_sale' } })
   const campaign = input.sources.find(s => s.id.startsWith('campaign:'))
-  expect(campaign?.data).toMatchObject({ current: { campaign_id: '42', source_account_id: '1234567890', spend: 100 }, previous: { spend: 80 } })
+  expect(campaign?.data).toMatchObject({ current: { campaign_id: '42', source_account_id: '1234567890', spend: 100 }, previous: null })
+  expect(input.sources.find(s => s.id === 'marketing:coverage')?.data).toMatchObject({ comparisonAllowed: false })
   expect(m.portfolio).toHaveBeenCalledWith('2026-10-01', '2026-10-31', false, propertyId)
   expect(m.current).toHaveBeenCalledWith(expect.objectContaining({ id: 'scope' }), propertyId)
 })
@@ -77,4 +78,13 @@ it('reports model validation failures as analysis errors rather than blaming val
     expect(m.save).not.toHaveBeenCalled()
     expect(log).toHaveBeenCalledWith('AI recommendation analysis failed', expect.objectContaining({ stage: 'model', type: 'ZodError' }))
   } finally { log.mockRestore() }
+})
+
+it('supplies previous values only when the filtered account has both reporting periods', async () => {
+  const segment = {channel:'google_ads', account:row.source_account_id}
+  m.facts.mockResolvedValueOnce([row]).mockResolvedValueOnce([{ ...row, date: '2026-10-03', spend: 80 }])
+  const { input } = await recommendationContext('actor', propertyId, '2026-10-04', '2026-10-04', segment)
+  expect(input.sources.find(s => s.id.startsWith('campaign:'))?.data).toMatchObject({previous:{ spend:80 }})
+  expect(input.sources.find(s => s.id === 'marketing:coverage')?.data).toMatchObject({ comparisonAllowed: true, segment })
+  expect(m.facts.mock.calls.every(([, filters])=>filters.sourceAccountId===row.source_account_id)).toBe(true)
 })

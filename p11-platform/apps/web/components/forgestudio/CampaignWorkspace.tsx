@@ -22,6 +22,8 @@ interface PackageSummary {
 }
 
 interface CampaignWorkspaceProps {
+  active?:boolean
+  onConnections?:()=>void
   propertyId: string
   initialAssetId?:string
   initialBriefId?:string
@@ -36,7 +38,12 @@ const PACKAGE_STATUS: Record<string, { label: string; className: string; icon: t
   archived: { label: 'Archived', className: 'bg-slate-100 text-slate-500', icon: XCircle },
 }
 
-export function CampaignWorkspace({ propertyId,initialAssetId,initialBriefId }: CampaignWorkspaceProps) {
+export function CampaignWorkspace({ active=true,onConnections,propertyId,initialAssetId,initialBriefId }: CampaignWorkspaceProps) {
+  const [building,setBuilding] = useState(Boolean(initialAssetId))
+  const [drafts,setDrafts] = useState<string[]>([])
+  const onDraft = useCallback((id:string, dirty:boolean) => {
+    setDrafts(ids => ids.includes(id) === dirty ? ids : dirty ? [...ids,id] : ids.filter(other=>other!==id))
+  },[])
   const controller=useRef<AbortController|null>(null)
   const [generationRefresh,setGenerationRefresh]=useState(0)
   const [error,setError]=useState<string|null>(null)
@@ -60,34 +67,41 @@ export function CampaignWorkspace({ propertyId,initialAssetId,initialBriefId }: 
   }, [propertyId])
 
   useEffect(() => {
-    void load();return()=>controller.current?.abort()
+    const task = window.setTimeout(()=>void load(), 0)
+    return()=>{window.clearTimeout(task);controller.current?.abort()}
   }, [load])
 
   return (
     <div className="space-y-6">
       {initialBriefId&&<SavedDraft key={`${propertyId}:${initialBriefId}`} propertyId={propertyId} briefId={initialBriefId} onRequestChanged={()=>setGenerationRefresh(v=>v+1)} onGenerated={({packageId})=>{void load();setOpenPackageId(packageId)}}/>}
-      <BriefBuilder initialAssetId={initialAssetId}
-        propertyId={propertyId}
-        onRequestChanged={()=>setGenerationRefresh(value=>value+1)}
-        onGenerated={({ packageId }) => {
-          load()
-          setOpenPackageId(packageId)
-        }}
-      />
-
-      <GenerationRequests key={propertyId} propertyId={propertyId} refreshKey={generationRefresh} onGenerated={({packageId})=>{void load();setOpenPackageId(packageId)}}/>
-
       <div>
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-lg font-semibold text-slate-900">Campaigns</h3>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div><h2 className="text-lg font-semibold text-slate-900">Campaigns</h2>
+            {!loading && !error && <p className="text-sm text-slate-600">{packages.filter(pkg=>pkg.currentRevision?.approval_status==='pending').length} awaiting review · {packages.length} recent campaigns</p>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="console-action console-action-primary" aria-controls="campaign-brief" aria-expanded={building} onClick={()=>setBuilding(v=>!v)}>{building?'Hide brief':'New brief'}</button>
           <button
             onClick={load}
             className="flex items-center gap-2 px-3 py-1.5 text-sm text-slate-600 hover:text-slate-900"
           >
             <RefreshCw className="w-4 h-4" /> Reload saved campaigns
           </button>
+          </div>
         </div>
+        {drafts.map(id=><button type="button" className="mb-3 block w-full rounded-lg border border-amber-200 bg-amber-50 p-3 text-left text-sm text-amber-900" key={id} onClick={()=>setOpenPackageId(id)}>Resume unsaved edits · {packages.find(pkg=>pkg.id===id)?.concept_summary || 'Campaign revision'}</button>)}
+        <div id="campaign-brief" hidden={!building} className="mb-5">
+      <BriefBuilder active={active && building} onConnections={onConnections} initialAssetId={initialAssetId}
+        propertyId={propertyId}
+        onRequestChanged={()=>setGenerationRefresh(value=>value+1)}
+        onGenerated={({ packageId }) => {
+          setBuilding(false)
+          void load()
+          setOpenPackageId(packageId)
+        }}
+      />
 
+        </div>
         {error&&<p role="alert" className="mb-3 rounded-lg border border-amber-300 p-3 text-sm">{error} Use Reload saved campaigns to recover.</p>}
         {loading ? (
           <div className="flex items-center justify-center py-10">
@@ -95,12 +109,11 @@ export function CampaignWorkspace({ propertyId,initialAssetId,initialBriefId }: 
           </div>
         ) : error ? null : packages.length === 0 ? (
           <p className="text-sm text-slate-500 bg-slate-50 rounded-xl p-6 text-center">
-            No campaigns yet — write a brief above to generate your first coordinated,
-            channel-specific drafts.
+            Choose New brief to draft your first campaign. You can connect accounts later, before scheduling.
           </p>
         ) : (
           <div className="space-y-3">
-            {packages.map((pkg) => {
+            {[...packages].sort((a,b)=>Number(b.currentRevision?.approval_status==='pending')-Number(a.currentRevision?.approval_status==='pending')).map((pkg) => {
               const status = PACKAGE_STATUS[pkg.status] ?? PACKAGE_STATUS.draft
               const StatusIcon = status.icon
               const publishedCount = pkg.publications.filter(
@@ -117,7 +130,7 @@ export function CampaignWorkspace({ propertyId,initialAssetId,initialBriefId }: 
                       <p className="text-sm font-medium text-slate-900 truncate">
                         {pkg.concept_summary || 'Untitled concept'}
                       </p>
-                      <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
+                      <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-500">
                         <span>
                           Rev {pkg.currentRevision?.revision_number ?? '—'} ·{' '}
                           {pkg.currentRevision?.approval_status ?? 'none'}
@@ -147,14 +160,16 @@ export function CampaignWorkspace({ propertyId,initialAssetId,initialBriefId }: 
         )}
       </div>
 
-      {openPackageId && (
-        <ReviewStudio key={openPackageId}
+      <GenerationRequests key={propertyId} propertyId={propertyId} refreshKey={generationRefresh} onGenerated={({packageId})=>{void load();setOpenPackageId(packageId)}}/>
+
+      {Array.from(new Set([...drafts,...(openPackageId?[openPackageId]:[])])).map(id=>(
+        <ReviewStudio key={id} open={active && id===openPackageId} onDraft={onDraft}
           propertyId={propertyId}
-          packageId={openPackageId}
+          packageId={id}
           onClose={() => setOpenPackageId(null)}
           onChanged={load}
         />
-      )}
+      ))}
     </div>
   )
 }

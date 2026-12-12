@@ -1,4 +1,6 @@
 'use client'
+import { completedPeriod, DAY_MS, reportHref, type ReportScope } from '@/utils/analytics/reporting-period'
+import { selectedSegment, describeSegment } from '@/utils/analytics/report-segment'
 import { formatWhen } from '@/utils/format/display'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -7,26 +9,51 @@ import type { Document } from '@/utils/intelligence/contracts'
 import { aiRecommendationGeneration } from '@/utils/intelligence/recommendation-contracts'
 
 function defaultPeriod(days = 30) {
-  const end = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
-  return { start: new Date(Date.parse(end) - (days - 1) * 86400000).toISOString().slice(0, 10), end }
+  const {start, end} = completedPeriod(days)
+  return { start, end }
+}
+
+type Saved = ReturnType<typeof aiRecommendationGeneration.parse>
+function campaignEvidenceHref(propertyId: string, saved: Saved, data: unknown) {
+  const scope = { propertyId, start: saved.start, end: saved.end, ...saved.segment }
+  if (data && typeof data === 'object' && 'current' in data) {
+    const campaign = data.current as Record<string, unknown> | null
+    if (typeof campaign?.campaign_id === 'string' && typeof campaign.channel === 'string') {
+      const account = typeof campaign.source_account_id === 'string' ? campaign.source_account_id : ''
+      return reportHref('campaigns', { ...scope, channel: campaign.channel, account }) +
+        '&campaignId=' + encodeURIComponent(campaign.campaign_id)
+    }
+  }
+  return reportHref('campaigns', scope)
 }
 const input = 'mt-1 rounded-lg border border-gray-300 bg-white p-2 text-sm'
 
-export function AIRecommendations({ propertyId, propertyName, documents, canManage, onChanged }: {
-  propertyId: string; propertyName: string; documents: Document[]; canManage: boolean; onChanged: () => Promise<void>;
+export function AIRecommendations({ propertyId, propertyName, reportScope, documents, canManage, onChanged }: {
+  propertyId: string; propertyName: string; reportScope?: ReportScope; documents: Document[]; canManage: boolean; onChanged: () => Promise<void>;
 }) {
   const reports = documents.flatMap(document => {
     if (document.kind !== 'recommendation' || ['withdrawn', 'dismissed'].includes(document.status)) return []
     const parsed = aiRecommendationGeneration.safeParse((document.payload as Record<string, unknown>).generation)
     return parsed.success ? [{ document, generation: parsed.data }] : []
   }).sort((a, b) => b.generation.generatedAt.localeCompare(a.generation.generatedAt))
-  const [period, setPeriod] = useState(defaultPeriod)
-  const [preset, setPreset] = useState('30')
+  const segment = selectedSegment(reportScope)
+  const [period, updatePeriod] = useState(() => reportScope ? { start: reportScope.start, end: reportScope.end } : defaultPeriod())
+  const [preset, setPreset] = useState(() => [30, 90, 180].find(n => {
+    const {start, end} = defaultPeriod(n)
+    return period.start === start && period.end === end
+  })?.toString() ?? 'custom')
+  const isValid = (value: typeof period) => !!value.start && !!value.end && value.start <= value.end &&
+    value.end <= defaultPeriod().end && Date.parse(value.end) - Date.parse(value.start) <= 365 * DAY_MS
+  const setPeriod = (value: typeof period) => {
+    updatePeriod(value)
+    setSelected('')
+    setNotice('')
+    if (reportScope && isValid(value)) window.history.replaceState(null, '', reportHref('decisions', {...reportScope, ...value}))
+  }
   const [selected, setSelected] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const attempted = useRef(false)
   const mounted = useRef(true)
   const request = useRef(0)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
@@ -37,7 +64,7 @@ export function AIRecommendations({ propertyId, propertyName, documents, canMana
     try {
       const response = await fetch('/api/intelligence/recommendations', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ propertyId, ...period }),
+        body: JSON.stringify({ propertyId, ...period, segment }),
       })
       const body = await response.json()
       if (!response.ok) throw new Error(body.error || 'AI recommendations could not be generated.')
@@ -49,13 +76,10 @@ export function AIRecommendations({ propertyId, propertyName, documents, canMana
     } catch (failure) {
       if (current()) setError(failure instanceof Error ? failure.message : 'AI recommendations could not be generated.')
     } finally { if (current()) setBusy(false) }
-  }, [propertyId, period, onChanged])
-  useEffect(() => {
-    if (reports.length || !canManage || attempted.current) return
-    attempted.current = true
-    void generate()
-  }, [reports.length, canManage, generate])
-  const report = reports.find(item => item.document.id === selected) ?? reports[0]
+  }, [propertyId, period, onChanged, segment])
+  const matches = (saved: Saved) => saved.start === period.start && saved.end === period.end &&
+    saved.segment?.channel === segment?.channel && saved.segment?.account === segment?.account
+  const report = reports.find(item => item.document.id === selected) ?? reports.find(item => matches(item.generation)) ?? reports[0]
   const generation = report?.generation
   return <div className="space-y-6">
     <section className="console-panel p-6">
@@ -65,16 +89,19 @@ export function AIRecommendations({ propertyId, propertyName, documents, canMana
           <h2 className="mt-1 text-xl font-semibold">Recommendations for {propertyName}</h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">Prioritized actions based on campaign performance, community knowledge and market research. Each suggestion explains what to change, why, and how to measure it.</p>
         </div>
-        {canManage && <button className="console-action-primary" disabled={busy || !period.start || !period.end || period.start > period.end} onClick={() => void generate()}>{busy ? 'Analyzing community data…' : generation ? 'Refresh AI recommendations' : 'Generate AI recommendations'}</button>}
+        {canManage && <button className="console-action-primary" disabled={busy || !isValid(period)} onClick={() => void generate()}>{busy ? 'Analyzing community data…' : generation && matches(generation) ? 'Refresh AI recommendations' : 'Generate AI recommendations'}</button>}
       </div>
       {canManage && <fieldset disabled={busy} className="mt-5 flex flex-wrap items-end gap-3">
         <label className="flex flex-col text-sm">Reporting period<select className={input} value={preset} onChange={event => {
           setPreset(event.target.value)
           if (event.target.value !== 'custom') setPeriod(defaultPeriod(Number(event.target.value)))
         }}><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="180">Last 180 days</option><option value="custom">Custom dates</option></select></label>
-        <label className="flex flex-col text-sm">Start date<input className={input} type="date" value={period.start} max={period.end} onChange={event => { setPreset('custom'); setPeriod(value => ({ ...value, start: event.target.value })) }} /></label>
-        <label className="flex flex-col text-sm">End date<input className={input} type="date" value={period.end} min={period.start} max={defaultPeriod().end} onChange={event => { setPreset('custom'); setPeriod(value => ({ ...value, end: event.target.value })) }} /></label>
+        <label className="flex flex-col text-sm">Start date<input className={input} type="date" value={period.start} max={period.end} onChange={event => { setPreset('custom'); setPeriod({ ...period, start: event.target.value }) }} /></label>
+        <label className="flex flex-col text-sm">End date<input className={input} type="date" value={period.end} min={period.start} max={defaultPeriod().end} onChange={event => { setPreset('custom'); setPeriod({ ...period, end: event.target.value }) }} /></label>
       </fieldset>}
+      <p className="mt-3 text-sm">Campaigns · {describeSegment(segment)} · Completed UTC dates</p>
+      {segment && reportScope && <Link className="text-sm underline" href={reportHref('decisions', {...reportScope, ...period, channel: 'all', account: 'all'})}>Include all campaigns</Link>}
+      {canManage && !isValid(period) && <p className="mt-3 text-sm text-amber-900" role="alert">Choose up to 366 days ending yesterday or earlier. Today is still in progress.</p>}
       {busy && <p role="status" className="mt-4 text-sm text-gray-600">Comparing campaigns and checking the data. Your saved analysis is still available below.</p>}
       {error && <p role="alert" className="console-error mt-4">{error}</p>}
       {notice && <p role="status" className="mt-4 text-sm text-emerald-800">{notice}</p>}
@@ -83,8 +110,9 @@ export function AIRecommendations({ propertyId, propertyName, documents, canMana
     {generation ? <>
       <section className="console-panel p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><h3 className="font-semibold">Analysis for {generation.start}–{generation.end}</h3><p className="mt-2 text-sm leading-6">{generation.summary}</p><p className="mt-2 text-xs text-gray-500">Generated {formatWhen(generation.generatedAt)} · {generation.sources.length} saved evidence sources</p></div>
-          {reports.length > 1 && <label className="flex flex-col text-sm">Saved analyses<select className={input} value={report.document.id} onChange={event => setSelected(event.target.value)}>{reports.map(item => <option key={item.document.id} value={item.document.id}>{item.generation.start}–{item.generation.end} · {new Date(item.generation.generatedAt).toLocaleDateString()}</option>)}</select></label>}
+          <div><h3 className="font-semibold">Saved analysis · {generation.start}–{generation.end} UTC · {describeSegment(generation.segment)}</h3>
+          {!matches(generation) && <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">This saved analysis uses different dates or campaign filters. {canManage && 'Generate an analysis to use your current selection.'}</p>}<p className="mt-2 text-sm leading-6">{generation.summary}</p><p className="mt-2 text-xs text-gray-500">Generated {formatWhen(generation.generatedAt)} · {generation.sources.length} saved evidence sources</p></div>
+          {reports.length > 1 && <label className="flex flex-col text-sm">Saved analyses<select className={input} value={report.document.id} onChange={event => setSelected(event.target.value)}>{reports.map(item => <option key={item.document.id} value={item.document.id}>{item.generation.start}–{item.generation.end} · {describeSegment(item.generation.segment)} · {new Date(item.generation.generatedAt).toLocaleDateString()}</option>)}</select></label>}
         </div>
         {generation.withheldCount > 0 && <p className="mt-3 text-sm text-gray-600">{generation.withheldCount} additional suggestion{generation.withheldCount === 1 ? ' was' : 's were'} withheld because the evidence did not support it.</p>}
         {!generation.recommendations.length && <p className="mt-4 text-sm">There wasn’t enough data to recommend an action for this period. Connect or refresh your data sources, then analyze again.</p>}
@@ -100,10 +128,10 @@ export function AIRecommendations({ propertyId, propertyName, documents, canMana
           const source = generation.sources.find(value => value.id === id)
           if (!source) return null
           const external = /^https?:\/\//.test(source.reference)
-          const href = external ? source.reference : id.startsWith('knowledge:') ? '/dashboard/community' : id.startsWith('market:') ? '/dashboard/marketvision' : '/dashboard/intelligence?section=campaigns'
+          const href = external ? source.reference : id.startsWith('knowledge:') ? '/dashboard/community' : id.startsWith('market:') ? '/dashboard/marketvision' : campaignEvidenceHref(propertyId, generation, source.data)
           return <li key={id}><a href={href} className="underline" {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{source.label}</a><p className="mt-1 text-xs text-gray-500">Evidence saved {formatWhen(source.observedAt)}</p></li>
         })}</ul></details>
       </article>)}
-    </> : !busy && <section className="console-panel p-6"><h3 className="font-semibold">AI recommendations</h3><p className="mt-2 text-sm text-gray-600">{canManage ? 'Generate an analysis of this community’s current evidence to see recommended actions.' : 'No AI analysis has been generated for this community yet.'}</p><Link href="/dashboard/intelligence?section=campaigns" className="mt-4 inline-block text-sm underline">View campaign performance</Link></section>}
+    </> : !busy && <section className="console-panel p-6"><h3 className="font-semibold">AI recommendations</h3><p className="mt-2 text-sm text-gray-600">{canManage ? 'Generate an analysis of this community’s current evidence to see recommended actions.' : 'No AI analysis has been generated for this community yet.'}</p><Link href={reportHref('campaigns', { propertyId, ...period, ...segment })} className="mt-4 inline-block text-sm underline">View campaign performance</Link></section>}
   </div>
 }

@@ -25,8 +25,21 @@ test.beforeEach(async ({page}) => { await page.goto('/auth/login');await page.ge
 
 async function rpc(f:Fixture,name:string,args:Record<string,unknown>){const r=await f.db.rpc(name,args);if(r.error)throw r.error;return r.data}
 
-async function openProperty(page:import('@playwright/test').Page,property:string){await page.addInitScript(p=>localStorage.setItem('p11_selected_property_id',p),property);await page.goto('/dashboard/settings/crm');await expect(page.getByRole('heading',{name:'Connection and field mapping'})).toBeVisible()}
-async function fillSetup(page:import('@playwright/test').Page){await page.getByLabel('API key or access token').fill('crm-browser-private-key');await page.getByLabel('Email CRM field',{exact:true}).fill('email');await page.getByLabel('First name CRM field',{exact:true}).fill('first_name');await expect(page.getByLabel('Email CRM field',{exact:true})).toHaveValue('email');await expect(page.getByLabel('First name CRM field',{exact:true})).toHaveValue('first_name')}
+async function openProperty(page:import('@playwright/test').Page,property:string){await page.addInitScript(p=>localStorage.setItem('p11_selected_property_id',p),property);await page.goto('/dashboard/settings/crm');await expect(page.getByRole('heading',{name:/Choose a CRM account|Review field matches/})).toBeVisible()}
+async function fillSetup(page:import('@playwright/test').Page){
+ const provider=page.getByLabel('CRM provider',{exact:true})
+ await expect(provider).toHaveValue('')
+ await provider.selectOption('lasso')
+ await expect(page.getByLabel('Email CRM field',{exact:true})).toHaveCount(0)
+ await page.getByLabel('API key or access token').fill('crm-browser-private-key')
+ await page.getByRole('button',{name:'Save connection to discover fields'}).click()
+ await expect(provider).toBeDisabled()
+ await page.getByText(/fields matched · Review or edit matches/).click()
+ await page.getByLabel('Email CRM field',{exact:true}).fill('email')
+ await page.getByLabel('First name CRM field',{exact:true}).fill('first_name')
+ await expect(page.getByLabel('Email CRM field',{exact:true})).toHaveValue('email')
+ await expect(page.getByLabel('First name CRM field',{exact:true})).toHaveValue('first_name')
+}
 async function savedSetup(page:import('@playwright/test').Page,fixture:Fixture){await openProperty(page,fixture.property);await fillSetup(page);await page.getByRole('button',{name:'Save mapping for review'}).click();await expect(page.getByText('Mapping saved for review.',{exact:true})).toBeVisible();await expect(page.getByLabel('Email CRM field',{exact:true})).toHaveValue('email')}
 
 async function qualifyFixture(f:Fixture){

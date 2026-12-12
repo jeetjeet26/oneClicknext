@@ -1,5 +1,8 @@
 'use client'
 
+import {useEffect,useState} from 'react'
+import type {ResearchResult} from '@/utils/marketvision/research-contracts'
+import {observedPlanBase,type SourceLink} from '@/utils/marketvision/visible-research'
 import { DISCOVERY_GROUPS } from '@/utils/marketvision/discovery-contracts'
 import { currentClaims, discoveryComparison, rentSummary, type CompetitorProfile, type SubjectProfile } from '@/utils/marketvision/profiles'
 import { getPropertyTypeLabel, normalizePropertyType } from '@/utils/property-types'
@@ -44,17 +47,34 @@ function FitValue({ fit }: { fit: ReturnType<typeof competitiveFit> }) {
   </details>
 }
 
-export function CompetitorProfileComparison({ subject, competitors }: { subject: SubjectProfile; competitors: CompetitorProfile[] }) {
+export function CompetitorProfileComparison({ subject, competitors, propertyId, rental=!subject.forSale }: { subject: SubjectProfile; competitors: CompetitorProfile[]; propertyId?:string; rental?:boolean }) {
+  const [source,setSource] = useState<{result:ResearchResult|null;documents:SourceLink[]}|null>(null)
+  const [unavailable,setUnavailable]=useState(false)
+  useEffect(()=>{
+    if(!propertyId || !subject.forSale)return
+    const abort = new AbortController()
+    void fetch('/api/marketvision/research?propertyId='+propertyId,{cache:'no-store',signal:abort.signal})
+      .then(async response=>{ if(!response.ok)throw new Error();return response.json() })
+      .then(value=>{if(!abort.signal.aborted)setSource(value)})
+      .catch(()=>{if(!abort.signal.aborted)setUnavailable(true)})
+    return ()=>abort.abort()
+  },[propertyId,subject.forSale])
+  function observed(id:string){
+    const profile=source?.result?.profiles.find(item=>item.entityKey===id)
+    return observedPlanBase(profile,source?.documents || [])
+  }
+  const subjectBase=observed('subject')
+  const evidenceLink='/dashboard/marketvision?tab=insights&propertyId='+propertyId+'#evidence-subject'
   const subjectPlans = subject.units.map(unit => ({ bedrooms: unit.bedrooms, rentMin: unit.rent_min }))
   const rows = competitors.map(competitor => ({
     competitor,
     fit: competitiveFit(competitor),
     plans: (competitor.units ?? []).filter(unit => !competitor.withheldUnitIds?.includes(unit.id)),
   }))
-  const showSalePrice = Boolean(subject.forSale || competitors.some(competitor => competitor.salePrice))
+  const showSalePrice = Boolean(subject.forSale || (rental && competitors.some(competitor => competitor.salePrice)))
   const showFit = rows.some(({ fit }) => fit.tier || fit.assessment)
   const rentalPlans = rows.flatMap(({ competitor, plans }) => competitor.scopeNotes.length || competitor.salePrice ? [] : plans)
-  const rentBedrooms = subject.forSale
+  const rentBedrooms = !rental
     ? []
     : [...new Set([...subjectPlans, ...rentalPlans].map(plan => plan.bedrooms))].sort((a, b) => a - b)
 
@@ -64,7 +84,7 @@ export function CompetitorProfileComparison({ subject, competitors }: { subject:
 
   return <section aria-label="Competitor comparison" className="rounded-xl border border-slate-200 bg-white p-5 text-slate-900">
     <h3 className="text-lg font-semibold">Compare with {subject.name}</h3>
-    {!subject.forSale && <p className="mt-1 text-sm text-slate-500">
+    {rental && <p className="mt-1 text-sm text-slate-500">
       {rentBedrooms.length
         ? 'Mean advertised starting rent per saved plan by bedroom count. Your property uses approved prices. Competitor prices may be older and have different lease terms.'
         : 'No saved rent prices are available for this comparison.'}
@@ -93,17 +113,23 @@ export function CompetitorProfileComparison({ subject, competitors }: { subject:
               <span className="mt-1 block text-xs font-normal text-indigo-800">Your property</span>
             </th>
             {showSalePrice && <td className={`${cell} text-slate-500`}>
-              {subject.forSale ? 'No approved sale price in MarketVision' : 'Not applicable'}
+              {subject.forSale ? subjectBase ? <><span className="text-xs">Observed · lowest advertised plan</span><SalePriceEvidence price={subjectBase}/></> : <>
+                {propertyId&&!source&&!unavailable?'Checking advertised prices…':unavailable?'Research unavailable.':'No approved sale price or dated plan base available.'}
+                {propertyId&&<a href={evidenceLink} className="block underline">Check community sources</a>}
+              </> : 'Not applicable'}
             </td>}
             {rentBedrooms.map(count => <td key={count} className={cell}><RentValue plans={subjectPlans} bedrooms={count} /></td>)}
             <td className={cell}>{getPropertyTypeLabel(normalizePropertyType(subject.propertyType))}</td>
             <td className={cell}>{bedroomMix(subjectPlans)}</td>
             {showFit && <td className={`${cell} text-slate-500`}>Reference property</td>}
-            <td className={`${cell} text-slate-500`}>See your approved brand profile</td>
-            <td className={`${cell} text-slate-500`}>See your property details</td>
+            <td className={`${cell} text-slate-500`}><a href={'/dashboard/brandforge/'+propertyId} className="underline">View approved brand profile</a></td>
+            <td className={`${cell} text-slate-500`}><a href={'/dashboard/community?section=facts&propertyId='+propertyId} className="underline">View community facts</a></td>
           </tr>
           {rows.map(({ competitor, fit, plans }) => {
+            const research=source?.result?.profiles.find(p=>p.entityKey===competitor.id) || competitor.research
             const scopeNeedsReview = competitor.scopeNotes.length > 0
+            const alternative=research && research.transaction!==(subject.forSale?'for_sale':'rental')
+            const observedBase=observed(competitor.id)
             const positioning = currentClaims(competitor, 'positioning')
             const amenities = currentClaims(competitor, 'amenity')
             const historical = competitor.historicalBrand
@@ -113,9 +139,9 @@ export function CompetitorProfileComparison({ subject, competitors }: { subject:
                 {competitor.name}
                 {scopeNeedsReview && <span className="mt-1 block text-xs font-normal text-amber-800">Scope needs review</span>}
               </th>
-              {showSalePrice && <td className={`${cell} tabular-nums`}><SalePriceEvidence price={competitor.salePrice} /></td>}
+              {showSalePrice && <td className={`${cell} tabular-nums`}>{scopeNeedsReview || alternative ? 'Check transaction and scope' : <>{!competitor.salePrice && observedBase && <span className="text-xs">Observed · lowest advertised plan</span>}<SalePriceEvidence price={competitor.salePrice || observedBase} /></>}</td>}
               {rentBedrooms.map(count => <td key={count} className={cell}>
-                {competitor.salePrice && !scopeNeedsReview
+                {(alternative || competitor.salePrice) && !scopeNeedsReview
                   ? <span className="text-slate-500">Not applicable</span>
                   : <RentValue plans={plans} bedrooms={count} scopeNeedsReview={scopeNeedsReview} />}
               </td>)}

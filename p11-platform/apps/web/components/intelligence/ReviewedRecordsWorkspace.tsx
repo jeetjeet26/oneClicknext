@@ -1,4 +1,6 @@
 "use client";
+import {FactEvidence,FactPicker} from '@/components/community/FactEvidence';
+import {useUnsavedChanges} from '@/utils/use-unsaved-changes';
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import styles from "./intelligence.module.css";
@@ -20,6 +22,7 @@ import {
   componentGuides,
   publishingTargets,
 } from "@/utils/intelligence/components";
+import { reportHref, type ReportScope } from '@/utils/analytics/reporting-period';
 import { InsightsView } from "./InsightsView";
 import { AIRecommendations } from './AIRecommendations';
 const today = () => new Date().toISOString().slice(0, 10);
@@ -40,7 +43,7 @@ const blankFact = () => ({
   reviewAfter: nextMonth(),
   confidence: null,
   origin: "staff",
-  visibility: "public",
+  visibility: "internal",
 });
 function defaultDraft(value: string): Record<string, unknown> {
   return value === "facts"
@@ -121,8 +124,8 @@ type Workspace = {
 };
 export type RecordsMode = "facts" | "creative" | "performance";
 export type PerformanceSection = "insights" | "campaigns" | "sources" | "decisions" | "experiments";
-export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initialSection = "insights", readOnly = false }: {
-  propertyId: string; propertyName: string; mode: RecordsMode; initialSection?: PerformanceSection; readOnly?: boolean;
+export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initialSection = "insights", readOnly = false, reportScope }: {
+  propertyId: string; propertyName: string; mode: RecordsMode; initialSection?: PerformanceSection; readOnly?: boolean; reportScope?: ReportScope;
 }) {
   const [view, setView] = useState<Workspace | null>(null),
     [tab, setTab] = useState<string>(mode === "performance" ? initialSection : mode),
@@ -137,6 +140,26 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
     [end, setEnd] = useState(today),
     [source, setSource] = useState(""),
     [account, setAccount] = useState("");
+  const [heldFacts,setHeldFacts]=useState<Record<string,{draft:Record<string,unknown>;record:Document|null;reason:string}>>({});
+  const factKey=String(draft.field ?? '');
+  const factDirty=mode==='facts' && JSON.stringify(draft)!==JSON.stringify(editing?.payload??{...blankFact(),field:factKey});
+  const unsaved=Object.keys(heldFacts).filter(k=>k!==factKey).concat(factDirty?[factKey]:[]);
+  useUnsavedChanges(unsaved.length>0);
+  function chooseFact(key:string) {
+    if (key===factKey && (factDirty || editing)) return;
+    const held=heldFacts[key];
+    const record=held?.record ?? view?.documents.find(d=>d.kind==='fact'&&d.key===key) ?? null;
+    setHeldFacts(old=>{
+      const next={...old};
+      delete next[key];
+      if (factDirty) next[factKey]={draft,record:editing,reason};
+      return next;
+    });
+    setEditing(record);
+    setDraft(held?.draft ?? (record ? { ...(record.payload as Record<string,unknown>) } : {...blankFact(),field:key}));
+    setReason(held?.reason??'Reviewed saved property information');
+    setError('');
+  }
   const editor = useRef<HTMLDetailsElement>(null);
   const savedRecords = useRef<HTMLElement>(null);
   const draftKey = useRef<string | null>(null);
@@ -208,9 +231,21 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
           : "Decision recorded.",
       );
       if (operation === "save") { if (editor.current) editor.current.open = false; savedRecords.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }
-      setEditing(kind === "fact" || kind === "batch" ? null : data.document);
-      if (kind === "fact") setDraft(blankFact());
-      else if (kind !== "batch") setDraft({ ...data.document.payload });
+      if(kind==='fact') {
+        if (operation==='save' || (key===factKey && !factDirty)) {
+          const next=Object.entries(heldFacts)[0];
+          setEditing(next?.[1].record??null);
+          setDraft(next?.[1].draft??blankFact());
+          setReason(next?.[1].reason??'Reviewed saved property information');
+          if(next){ setHeldFacts(old=>{const rest={...old};delete rest[next[0]];return rest});
+            if(editor.current) editor.current.open=true;
+            setMessage('Saved. The next unsaved fact is open below.');
+          }
+        }
+        return;
+      }
+      setEditing(kind === "batch" ? null : data.document);
+      if (kind !== "batch") setDraft({ ...data.document.payload });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -294,12 +329,11 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
   };
   const open = (doc: Document) => {
     if (editor.current) { editor.current.open = true; editor.current.scrollIntoView({ block: "start", behavior: "smooth" }); }
+    if(doc.kind==='fact') {chooseFact(doc.key);return}
     setEditing(doc);
     setDraft({ ...(doc.payload as Record<string, unknown>) });
     setTab(
-      doc.kind === "fact"
-        ? "facts"
-        : doc.kind === "creative"
+      doc.kind === "creative"
           ? "creative"
           : doc.kind === "recommendation"
             ? "decisions"
@@ -424,7 +458,7 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
           ["decisions", "Recommendations"],
           ["experiments", "Experiments"],
         ].map(([id, label]) => (
-          <Link key={id} href={`/dashboard/intelligence?section=${id}`} scroll={false}
+          <Link key={id} href={reportScope ? reportHref(id, reportScope) : `/dashboard/intelligence?section=${id}`} scroll={false}
             aria-current={tab === id ? "page" : undefined}>
             {label}
           </Link>
@@ -445,11 +479,11 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
       )}
       {!view && !error && tab !== "insights" && tab !== "campaigns" && <p role="status">Loading property records…</p>}
       {tab === "insights" ? (
-        <InsightsView propertyId={propertyId} propertyName={propertyName} />
+        <InsightsView propertyId={propertyId} propertyName={propertyName} reportScope={reportScope} />
       ) : tab === "campaigns" ? (
-        <PropertyPerformance />
+        <PropertyPerformance scope={reportScope} />
       ) : tab === 'decisions' ? (
-        view && <AIRecommendations key={propertyId} propertyId={propertyId} propertyName={propertyName}
+        view && <AIRecommendations reportScope={reportScope} key={propertyId} propertyId={propertyId} propertyName={propertyName}
           documents={view.documents} canManage={view.canManage} onChanged={reloadRecommendations} />
       ) : (
         view && (
@@ -517,7 +551,7 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
                                   Review / edit
                                 </button>
                               )}
-                              {d.status === "draft" && (
+                              {d.status === "draft" && d.kind!=="fact" && (
                                 <button
                                   disabled={busy}
                                   className="console-action"
@@ -608,6 +642,9 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
                           )}
                         </div>
                       </div>
+                      {d.kind==='fact' ? <FactEvidence key={d.id+':'+d.revision} record={d}
+                        busy={busy||unsaved.includes(d.key)} canApprove={view.canManage && d.status==='draft'}
+                        onApprove={()=>void command(d.kind,d.key,'approve',undefined,d)} /> :
                       <p className="mt-3 whitespace-pre-wrap text-sm leading-6">
                         {String(
                           (d.payload as Record<string, unknown>).value ??
@@ -616,7 +653,7 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
                             (d.payload as Record<string, unknown>).hypothesis ??
                             "Reviewed source observations",
                         )}
-                      </p>
+                      </p>}
                       {d.kind === "batch" && (
                         <p className="mt-2 text-sm">
                           {(d.payload as Batch).rows.length} observations ·{" "}
@@ -862,33 +899,7 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
                 >
                   {tab === "facts" ? (
                     <>
-                      <label className="block text-sm font-medium">
-                        Property field
-                        <select
-                          className={input}
-                          value={String(draft.field)}
-                          onChange={(e) => {
-                            const d = view.documents.find(
-                              (d) =>
-                                d.kind === "fact" && d.key === e.target.value,
-                            );
-                            setEditing(d ?? null);
-                            setDraft(
-                              d
-                                ? { ...(d.payload as Record<string, unknown>) }
-                                : { ...blankFact(), field: e.target.value },
-                            );
-                          }}
-                        >
-                          {Object.entries(fieldRegistry).map(
-                            ([k, [label, group]]) => (
-                              <option key={k} value={k}>
-                                {group} — {label}
-                              </option>
-                            ),
-                          )}
-                        </select>
-                      </label>
+                      <FactPicker field={factKey} change={chooseFact} unsaved={unsaved}/>
                       {field("value", "Fact information", "textarea", true)}
                       <div className="grid gap-4 sm:grid-cols-2">
                         {field(
@@ -917,7 +928,7 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
                         ))}
                       </div>
                       <label className="block text-sm">
-                        Visibility
+                        Who can use this after approval?
                         <select
                           className={input}
                           value={String(draft.visibility)}
@@ -957,6 +968,25 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
                     <>
                       {field("title", "Direction name", "text", true)}
                       {field("thesis", "Creative concept", "textarea", true)}
+                      <p className="text-sm text-gray-600">Describe the audience and what visitors should do first. Add references if you have them.</p>
+                      <label className="block text-sm">
+                        Reference links (one per line)
+                        <textarea
+                          className={input}
+                          value={((draft.references as string[]) ?? []).join(
+                            "\n",
+                          )}
+                          onChange={(e) =>
+                            patch(
+                              "references",
+                              e.target.value.split("\n").filter(Boolean),
+                            )
+                          }
+                        />
+                      </label>
+                      <details className="rounded-lg border p-4">
+                        <summary className="cursor-pointer text-sm font-medium">Art direction and components (optional)</summary>
+                        <div className="mt-4 space-y-4">
                       <div className="grid gap-4 sm:grid-cols-2">
                         {[
                           ["typography", "Typography and hierarchy"],
@@ -974,21 +1004,6 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
                         "Intentional departures from standard components",
                         "textarea",
                       )}
-                      <label className="block text-sm">
-                        Reference links (one per line)
-                        <textarea
-                          className={input}
-                          value={((draft.references as string[]) ?? []).join(
-                            "\n",
-                          )}
-                          onChange={(e) =>
-                            patch(
-                              "references",
-                              e.target.value.split("\n").filter(Boolean),
-                            )
-                          }
-                        />
-                      </label>
                       <div>
                         <h3 className="font-medium">P11 component guidance</h3>
                         <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -1026,6 +1041,8 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
                           ))}
                         </div>
                       </div>
+                        </div>
+                      </details>
                       <p className="text-xs text-gray-500">
                         Approve this brief for website generation when no website-specific direction is approved. SiteForge shows which direction will be used before generation.
                       </p>

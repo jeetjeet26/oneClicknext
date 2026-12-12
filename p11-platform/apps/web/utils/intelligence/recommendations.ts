@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { createServiceClient } from '@/utils/supabase/admin'
 import { readMarketingFacts } from '@/utils/analytics/read-marketing-facts'
 import { buildBiReport, type BiFact } from '@/utils/analytics/report-data'
+import { marketingFilter, type ReportSegment } from '@/utils/analytics/report-segment'
 import { reportingRows } from '@/utils/analytics/report-quality'
 import { communityModel } from '@/utils/community-model'
 import { getCommunityContext, resolveCommunityScope, requireCurrentScope } from '@/utils/community-brain/server'
@@ -24,15 +25,15 @@ function analysisFailure(stage: string, error: unknown) {
   return new IntelligenceError('AI recommendations could not be verified from the saved evidence. Please retry the analysis.', 503)
 }
 
-export async function recommendationContext(actor: string, propertyId: string, start: string, end: string) {
+export async function recommendationContext(actor: string, propertyId: string, start: string, end: string, segment?: ReportSegment) {
   const scope = await resolveCommunityScope(actor, propertyId, 'research')
   const days = (Date.parse(end) - Date.parse(start)) / 86400000 + 1
   const priorStart = new Date(Date.parse(start) - days * 86400000).toISOString().slice(0, 10)
   const priorEnd = new Date(Date.parse(start) - 86400000).toISOString().slice(0, 10)
   const [portfolio, current, previous, knowledge, research] = await Promise.all([
-    readPortfolio(start, end, false, propertyId),
-    readMarketingFacts(createServiceClient(), { propertyId, startDate: start, endDate: end }),
-    readMarketingFacts(createServiceClient(), { propertyId, startDate: priorStart, endDate: priorEnd }),
+    segment ? readPortfolio(start, end, false, propertyId, undefined, 0, segment) : readPortfolio(start, end, false, propertyId),
+    readMarketingFacts(createServiceClient(), { propertyId, ...marketingFilter(segment), startDate: start, endDate: end }),
+    readMarketingFacts(createServiceClient(), { propertyId, ...marketingFilter(segment), startDate: priorStart, endDate: priorEnd }),
     getCommunityContext(scope, { propertyId, query: '' }),
     researchWorkspace(propertyId),
   ])
@@ -40,7 +41,7 @@ export async function recommendationContext(actor: string, propertyId: string, s
   if (!property || portfolio.properties.length !== 1) throw new IntelligenceError('The selected community could not be confirmed.', 403)
   const makeReport = (rows: BiFact[], earlier: BiFact[]) => buildBiReport({
     version: 'bi-v1', propertyId, propertyName: property.score.name,
-    filters: { startDate: start, endDate: end, compare: true, channel: null, account: null },
+    filters: { startDate: start, endDate: end, compare: true, channel: segment?.channel ?? null, account: segment?.account ?? null },
     currentRows: rows, previousRows: earlier, previousPeriod: { start: priorStart, end: priorEnd },
   })
   const normalizedCurrent = reportingRows(current), normalizedPrevious = reportingRows(previous)
@@ -48,6 +49,7 @@ export async function recommendationContext(actor: string, propertyId: string, s
   // A separate prior-period report preserves per-account/campaign baselines, including
   // campaigns that have stopped running. Never compare campaign names alone.
   const prior = makeReport(normalizedPrevious, [])
+  const comparable = report.coverage.comparable && current.length === normalizedCurrent.length && previous.length === normalizedPrevious.length
   const observedAt = new Date().toISOString()
   const sources: RecommendationEvidence[] = []
   function add(id: string, label: string, data: unknown, reference = id, at = observedAt) {
@@ -56,18 +58,21 @@ export async function recommendationContext(actor: string, propertyId: string, s
     sources.push(recommendationEvidence.parse({ id, label, reference: reference.slice(0, 200), observedAt: new Date(at).toISOString(), data: json(data) }))
   }
   add('marketing:coverage', 'Marketing dates, definitions and data quality', {
-    start, end, priorStart, priorEnd, coverage: report.coverage,
+    start, end, priorStart, priorEnd, segment: segment ?? null, coverage: report.coverage,
+    comparisonAllowed: comparable,
+    instruction: comparable ? 'Use only supplied deltas. CTR differences are percentage points.' :
+      'Period comparisons are unavailable. Describe current observed values and identify gaps only. Do not infer improvement or decline.',
     omittedInvalidCurrentRows: current.length - normalizedCurrent.length,
     omittedInvalidPreviousRows: previous.length - normalizedPrevious.length,
     definitions: 'USD where confirmed. Conversions are provider-attributed actions, not deduplicated people or verified sales/leases. Missing rows do not prove zero activity. Cross-channel conversion definitions may differ.',
   })
   add('marketing:totals', 'Current and previous campaign performance', {
-    current: report.totals, previous: report.comparison?.totals, changes: report.comparison?.changes,
-    channels: report.channels, channelChanges: report.comparison?.channelChanges,
+    current: report.totals, previous: comparable ? report.comparison?.totals : null, changes: comparable ? report.comparison?.changes : null,
+    channels: report.channels, channelChanges: comparable ? report.comparison?.channelChanges : null,
   })
   for (const campaign of report.campaigns.slice(0, 60)) {
     add(`campaign:${hash(campaign.campaign_key).slice(0, 24)}`, `${campaign.channel}: ${campaign.campaign_name}`.slice(0, 200), {
-      current: campaign, previous: prior.campaigns.find(item => item.campaign_key === campaign.campaign_key) ?? null,
+      current: campaign, previous: comparable ? prior.campaigns.find(item => item.campaign_key === campaign.campaign_key) ?? null : null,
       start, end, priorStart, priorEnd,
     }, `campaign:${campaign.channel}:${campaign.source_account_id}:${campaign.campaign_id}`)
   }
@@ -76,7 +81,7 @@ export async function recommendationContext(actor: string, propertyId: string, s
     selection: 'Up to 60 campaigns in descending current spend; previous-only campaigns are not individual recommendation candidates.',
   })
   add('outcomes:recorded', 'Recorded community outcomes and source limitations', {
-    score: property.score, measures: property.periodMeasures, stageRatios: property.stageRatios,
+    score: comparable ? property.score : { ...property.score, previous: null }, measures: property.periodMeasures, stageRatios: property.stageRatios,
     attribution: property.attribution, coverage: property.coverage, limitations: portfolio.limitations,
     note: 'Recorded system outcomes can be incomplete. No reported outcome is not proof of no real-world outcome. Preserve transaction-specific labels.',
   })
@@ -110,10 +115,10 @@ export async function recommendationContext(actor: string, propertyId: string, s
   return { input, scope }
 }
 
-export async function generatePropertyRecommendations(propertyId: string, start: string, end: string) {
+export async function generatePropertyRecommendations(propertyId: string, start: string, end: string, segment?: ReportSegment) {
   const actor = await intelligenceActor(propertyId, true)
   if (!process.env.OPENAI_API_KEY) throw new IntelligenceError('AI recommendations are temporarily unavailable. Please retry later.', 503)
-  const { input, scope } = await recommendationContext(actor, propertyId, start, end).catch(error => {
+  const { input, scope } = await recommendationContext(actor, propertyId, start, end, segment).catch(error => {
     if (error instanceof z.ZodError) throw analysisFailure('source', error)
     throw error
   })
@@ -128,7 +133,7 @@ export async function generatePropertyRecommendations(propertyId: string, start:
   await intelligenceActor(propertyId, true)
   await requireCurrentScope(scope, propertyId)
   const generatedAt = new Date().toISOString()
-  const generation = { version: 1 as const, ...output, sourceHash, start, end, generatedAt, sources: input.sources }
+  const generation = { ...(segment ? { segment } : {}), version: 1 as const, ...output, sourceHash, start, end, generatedAt, sources: input.sources }
   const parsedPayload = recommendationSchema.safeParse({
     generation, title: `AI recommendations · ${start} to ${end}`, rationale: output.summary,
     targetMetric: 'Marketing performance', owner: 'AI analysis', executionType: 'data', confidence: 'medium',

@@ -21,3 +21,13 @@ it('recovery email does not reveal provider account details on failure',async()=
 
 it('sends client sign-in to the assigned-property portal',async()=>{d.identity.mockResolvedValue({data:{kind:'client'},error:null});await expect(signIn(null,input('/dashboard/leads'))).rejects.toThrow('redirect:/client');await expect(signIn(null,input('/client/reports'))).rejects.toThrow('redirect:/client/reports')})
 it('preserves client invitation review before an account has joined',async()=>{await expect(signIn(null,input('/join/client'))).rejects.toThrow('redirect:/join/client')})
+
+import {switchClientAccount} from "./actions"
+it("sends existing staff without a specific task to their portfolio",async()=>{
+ d.profile.mockResolvedValue({data:{org_id:"org"},error:null});
+ await expect(signIn(null,input())).rejects.toThrow("redirect:/dashboard/home");
+});
+it("keeps client invitation review when switching accounts",async()=>{
+ d.signOut.mockResolvedValue({error:null});
+ await expect(switchClientAccount()).rejects.toThrow("redirect:/auth/login?redirect=%2Fjoin%2Fclient");
+});

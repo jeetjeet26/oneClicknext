@@ -46,7 +46,7 @@ export async function listPropertyConsoleFloorPlans(
   let query = client
     .from('property_units')
     .select(
-      'id, canonical_key, unit_type, bedrooms, bathrooms, sqft_min, sqft_max, rent_min, rent_max, available_count, move_in_specials, floor_plan_image_url, floor_plan_image_asset_id, floor_plan_image_alt, availability_url, apply_url, effective_at, expires_at, source_updated_at, active, review_status'
+      'id, last_updated_at, external_id, canonical_key, unit_type, bedrooms, bathrooms, sqft_min, sqft_max, rent_min, rent_max, available_count, move_in_specials, floor_plan_image_url, floor_plan_image_asset_id, floor_plan_image_alt, availability_url, apply_url, effective_at, expires_at, source_updated_at, active, review_status'
     )
     .eq('property_id', propertyId)
     .eq('source', 'manual')
@@ -58,47 +58,6 @@ export async function listPropertyConsoleFloorPlans(
 
   if (error) throw new Error(`Failed to load manual floor plans: ${error.message}`)
   return data || []
-}
-
-export async function archiveMissingPropertyConsoleFloorPlans(
-  input: { propertyId: string; importId: string; orgId?: string },
-  client: Client = createServiceClient()
-) {
-  let importQuery = client
-    .from('property_unit_imports')
-    .select('id, property_id, source_type, source_identity, status, preview')
-    .eq('id', input.importId)
-    .eq('property_id', input.propertyId)
-  if (input.orgId) importQuery = importQuery.eq('org_id', input.orgId)
-  const { data: importRecord, error: importError } = await importQuery.single()
-  if (
-    importError ||
-    !importRecord ||
-    importRecord.source_type !== 'manual' ||
-    importRecord.source_identity !== PROPERTY_CONSOLE_SOURCE_IDENTITY ||
-    importRecord.status !== 'applied'
-  ) {
-    throw new Error('Property-console import is not applied')
-  }
-
-  const preview = asRecord(importRecord.preview)
-  const rows = Array.isArray(preview.rows) ? preview.rows : []
-  const activeKeys = rows.flatMap((row) => {
-    const key = asRecord(row).canonical_key
-    return typeof key === 'string' && key ? [key] : []
-  })
-
-  let query = client
-    .from('property_units')
-    .update({ active: false, last_updated_at: new Date().toISOString() })
-    .eq('property_id', input.propertyId)
-    .eq('source', 'manual')
-    .eq('source_identity', PROPERTY_CONSOLE_SOURCE_IDENTITY)
-    .neq('import_id', input.importId)
-  if (input.orgId) query = query.eq('org_id', input.orgId)
-  if (activeKeys.length) query = query.not('canonical_key', 'in', `(${activeKeys.join(',')})`)
-  const { error } = await query
-  if (error) throw new Error(`Failed to archive omitted floor plans: ${error.message}`)
 }
 
 function inventoryBlockContent(

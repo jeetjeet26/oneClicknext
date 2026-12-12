@@ -1,4 +1,7 @@
 'use client'
+import { nextImportCheck } from '@/utils/analytics/import-status'
+import { formatWhen } from '@/utils/format/display'
+import type { BiReport } from '@/utils/analytics/report-data'
 import { confirmAction } from '@/components/ui/AppDialogs'
 
 import { useEffect, useState } from 'react'
@@ -18,6 +21,9 @@ type AdConnection = {
   account_name: string | null
   is_active: boolean | null
   last_imported_at: string | null
+  last_synced_at: string | null
+  last_sync_status: string | null
+  campaign_scope?: string
 }
 type ConnectionList = { connections: AdConnection[]; canManage: boolean; canLink: boolean }
 type Account = { id: string; name: string }
@@ -133,7 +139,38 @@ function AccountPicker({ endpoint, label, propertyName, onClose, onLink }: {
   </div>
 }
 
-export function AdAccountConnections({ propertyId, propertyName }: { propertyId: string; propertyName: string }) {
+function GoogleAgencyStatus() {
+  const [status, setStatus] = useState('Checking saved Google Ads authorization…')
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch('/api/integrations/google-ads/agency', { signal: controller.signal, cache:'no-store' })
+      .then(async response => {
+        if (!response.ok) throw new Error()
+        const {authorized, authorizedAt, legacyConfigured} = await response.json()
+        if (!controller.signal.aborted) setStatus(authorized
+          ? 'Google Ads authorization saved' + (authorizedAt ? ' · ' + formatWhen(authorizedAt) : '')
+          : legacyConfigured ? 'Legacy Google Ads credentials configured' : 'Google Ads needs agency authorization')
+      }).catch(() => {
+        if (!controller.signal.aborted) setStatus('Google Ads authorization status unavailable')
+      })
+    return () => controller.abort()
+  }, [])
+  return <p><span role="status">{status}</span> · <Link href="/dashboard/settings/advertising" className="underline">Review authorization</Link></p>
+}
+
+export function AdAccountConnections({ propertyId, propertyName, onChanged, coverage }: {
+  propertyId: string
+  propertyName: string
+  onChanged?: () => void
+  coverage?: BiReport['coverage']
+}) {
+  const [nextCheck, setNextCheck] = useState(nextImportCheck)
+  const [updating, setUpdating] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
+  useEffect(() => {
+    const timer = window.setInterval(() => setNextCheck(nextImportCheck()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
   const [load, setLoad] = useState<{ list?: ConnectionList; error?: string }>({})
   const [revision, setRevision] = useState(0)
   const [picker, setPicker] = useState<Platform | null>(null)
@@ -170,7 +207,33 @@ export function AdAccountConnections({ propertyId, propertyName }: { propertyId:
       const data = await response.json()
       throw new Error(data.error || 'Could not link the ad account.')
     }
+    setNotice(account.name + ' linked. It will be included in scheduled import checks.')
     reload()
+    onChanged?.()
+  }
+
+  async function updateActive(connection: AdConnection) {
+    const active = connection.is_active !== true
+    const action = active ? 'Resume imports' : 'Pause imports'
+    if (!(await confirmAction(action + ' for ' + (connection.account_name || connection.account_id) + ' at ' + propertyName + '? ' +
+      (active ? 'The next scheduled check will include this account.' : 'This keeps the account linked and preserves saved records.'), action))) return
+    setUpdating(connection.id)
+    setNotice('')
+    setActionError(null)
+    try {
+      const response = await fetch('/api/integrations/ad-connections', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: connection.id, expectedPropertyId: propertyId, is_active: active }),
+      })
+      const result = await response.json()
+      if (!response.ok || result.connection?.property_id !== propertyId || result.connection.id !== connection.id ||
+          result.connection.is_active !== active) throw new Error(result.error || 'Refresh to confirm this account’s import status.')
+      setNotice((connection.account_name || connection.account_id) + (active ? ' resumed.' : ' paused.'))
+      reload()
+      onChanged?.()
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Refresh to confirm whether the change was saved.')
+    } finally { setUpdating(null) }
   }
 
   async function unlink(connection: AdConnection) {
@@ -184,7 +247,9 @@ export function AdAccountConnections({ propertyId, propertyName }: { propertyId:
         const data = await response.json()
         throw new Error(data.error || 'Could not unlink the ad account.')
       }
+      setNotice((connection.account_name || connection.account_id) + ' unlinked.')
       reload()
+      onChanged?.()
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Could not unlink the ad account.')
     } finally {
@@ -193,12 +258,20 @@ export function AdAccountConnections({ propertyId, propertyName }: { propertyId:
   }
 
   const { list, error } = load
+  const editing = !!updating || !!unlinking || !!picker
   return <section aria-label={`Advertising connections for ${propertyName}`} className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">Advertising connections for {propertyName}</h3>
-      <button type="button" onClick={reload} disabled={!list && !error || picker !== null || unlinking !== null} className={outlineButton} aria-label="Refresh connections">Refresh</button>
+      <button type="button" onClick={reload} disabled={!list && !error || editing} className={outlineButton} aria-label="Refresh connections">Refresh</button>
     </div>
-    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    {list && <div className="space-y-1 text-sm text-muted-foreground">
+      {list.canLink ? <GoogleAgencyStatus/> : <p>A platform operator can authorize and link dedicated accounts.</p>}
+      <p>Meta authorization is managed by a platform operator.</p>
+      <p>Linked accounts use the last recorded status. Loading this page does not test provider access.</p>
+      <p>Next scheduled check for active accounts · {nextCheck.toLocaleString(undefined, {dateStyle:'medium',timeStyle:'short'})} local time. Imports can finish later.</p>
+    </div>}
+    {notice && <p role="status" className="text-sm">{notice}</p>}
+    {error && <p role="alert"  className="text-sm text-red-700">{error}</p>}
     {actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
     {!list && !error && <p role="status" className="text-sm">Loading saved connections…</p>}
     {list && platforms.map(platform => {
@@ -206,16 +279,25 @@ export function AdAccountConnections({ propertyId, propertyName }: { propertyId:
       return <div key={platform.id} className="space-y-3 rounded-lg border p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="font-medium">{platform.label}</h4>
-          {list.canLink && !connections.length && picker !== platform.id && <button type="button" className={outlineButton} disabled={picker !== null || unlinking !== null} onClick={() => setPicker(platform.id)}>Link {platform.label} account</button>}
+          {list.canLink && !connections.length && picker !== platform.id && <button type="button" className={outlineButton} disabled={editing} onClick={() => setPicker(platform.id)}>Link {platform.label} account</button>}
         </div>
         {connections.length ? <ul className="space-y-2">
-          {connections.map(connection => <li key={connection.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 p-3 text-sm">
+          {connections.map(connection => {
+            const observation = coverage?.accounts.find(item => item.channel === connection.platform && item.account === connection.account_id)
+            return <li key={connection.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 p-3 text-sm">
             <div>
               <p className="font-medium">{connection.account_name || `Account ${connection.account_id}`}</p>
-              <p className="text-muted-foreground">{connection.account_id} · {connection.is_active ? 'Active' : 'Inactive'}{connection.last_imported_at && ` · Last imported ${new Date(connection.last_imported_at).toLocaleDateString()}`}</p>
+              <p>{connection.account_id} · {connection.is_active === true ? 'Active' : connection.is_active === false ? 'Paused' : 'Status unknown'} · {connection.campaign_scope || 'Campaign scope unavailable'}</p>
+              <p className="text-muted-foreground">Last successful sync · {connection.last_synced_at ? formatWhen(connection.last_synced_at) : connection.last_imported_at ? formatWhen(connection.last_imported_at) : 'None recorded'}</p>
+              {coverage && <p className="mt-1">{observation?.days ?? 0}/{coverage.requestedDays} days with saved rows{observation?.lastDate && ' · Latest ' + observation.lastDate}</p>}
+              {connection.last_sync_status && <p>Last reported status · {connection.last_sync_status}</p>}
             </div>
-            {list.canManage && <button type="button" className={outlineButton} disabled={unlinking !== null || picker !== null} onClick={() => void unlink(connection)}>{unlinking === connection.id ? 'Unlinking…' : 'Unlink'}</button>}
-          </li>)}
+            {list.canManage && <div className="flex flex-wrap gap-2">
+              <button type="button" className={outlineButton} disabled={editing} onClick={() => void updateActive(connection)}>
+                {updating===connection.id ? 'Updating…' : connection.is_active ? 'Pause imports' : 'Resume imports'}
+              </button>
+              <button type="button" className={outlineButton} disabled={editing} onClick={() => void unlink(connection)}>{unlinking === connection.id ? 'Unlinking…' : 'Unlink'}</button></div>}
+          </li>})}
         </ul> : picker !== platform.id && <p className="text-sm text-muted-foreground">No {platform.label} account is linked to this community.</p>}
         {picker === platform.id && list.canLink && <AccountPicker
           endpoint={platform.endpoint} label={platform.label} propertyName={propertyName}

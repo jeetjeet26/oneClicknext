@@ -1,3 +1,4 @@
+import { CreativeOwner } from '@/components/siteforge/CreativeOwner'
 // SiteForge: Website Preview Page
 // /dashboard/siteforge/[websiteId]
 // Created: December 11, 2025
@@ -59,11 +60,13 @@ export default async function SiteForgePreviewPage({
         </Link>
       </div>
 
+      <CreativeOwner propertyId={website.property_id} resolveWebsite>
       <SiteForgeGuidedWorkspace
         websiteId={websiteId}
         propertyId={website.property_id}
         initialSnapshot={initialSnapshot}
       />
+      </CreativeOwner>
     </div>
   )
 }

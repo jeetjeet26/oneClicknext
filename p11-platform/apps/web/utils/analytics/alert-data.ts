@@ -12,7 +12,7 @@ export type MarketingChange = {
 };
 export function detectBiChanges(report: BiReport, sourceHash: string) {
     const observed = report.coverage.observedDays, requested = report.coverage.requestedDays, priorDays = new Set(report.source.previousRows.map(r => r.date)).size;
-    const dailyEligible = observed === requested && observed >= 7, periodEligible = observed === requested && priorDays === requested && !!report.comparison;
+    const dailyEligible = report.coverage.complete && observed >= 7, periodEligible = report.coverage.comparable;
     const alerts: MarketingChange[] = [];
     function compare(metric: MarketingChange['metric'], kind: MarketingChange['kind'], date: string | null, value: number | null, baseline: number | null) {
         if (value === null || baseline === null || !Number.isFinite(value) || !Number.isFinite(baseline) || baseline <= 0)

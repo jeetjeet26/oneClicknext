@@ -1,7 +1,8 @@
 'use client'
 
 import {ReviewAnalysisBatchPanel} from '@/components/reviewflow/ReviewAnalysisBatchPanel'
-import { useState, useCallback } from 'react'
+import { useSearchParams } from "next/navigation"
+import { useState, useCallback, useRef, useEffect } from 'react'
 import { usePropertyContext } from '@/components/layout/PropertyContext'
 import { 
   ReviewList, 
@@ -65,7 +66,43 @@ export default function ReviewFlowPage() {
 function ReviewFlowWorkspace() {
   const { currentProperty } = usePropertyContext()
   const [initialIntakeId,setInitialIntakeId]=useState<string>(),[initialBatchId,setInitialBatchId]=useState<string>(),[batchOpen,setBatchOpen]=useState(false)
-  const [activeTab, setActiveTab] = useState<TabId>('overview')
+  const params = useSearchParams()
+  const tab = params.get('tab') as TabId
+  const activeTab = ['overview','reviews','insights','tickets','settings'].includes(tab) ? tab : 'overview'
+  function setActiveTab(value: TabId) {
+    setGenerationError("")
+    const url = new URL(window.location.href)
+    url.searchParams.set('tab', value)
+    window.history.pushState(null, '', url)
+  }
+  const [updatedReview, setUpdatedReview] = useState<Review | null>(null)
+  const [nextIds, setNextIds] = useState<string[]>([])
+  const opening = useRef<AbortController|null>(null)
+  useEffect(()=>()=>opening.current?.abort(),[activeTab])
+  const lastTrigger = useRef<HTMLElement | null>(null)
+  function openReview(review: Review) {
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>('[data-review-id]')).filter(b => b.getClientRects().length)
+    const index = buttons.findIndex(button => button.dataset.reviewId === review.id)
+    lastTrigger.current = buttons[index] ?? lastTrigger.current ?? document.activeElement as HTMLElement
+    setNextIds(index < 0 ? [] : buttons.slice(index + 1).map(button => button.dataset.reviewId!))
+    setSelectedReview(review)
+  }
+  function closeReview() {
+    opening.current?.abort()
+    setGenerating(null)
+    setGenerationError('')
+    setSelectedReview(null)
+    const previous = lastTrigger.current
+    lastTrigger.current = null
+    requestAnimationFrame(() => {
+      const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-review-id]'))
+      const target = rows.find(b => b.dataset.reviewId === selectedReview?.id)
+        ?? rows.find(b => b.dataset.reviewId === nextIds[0])
+        ?? (previous?.isConnected ? previous : rows[0])
+        ?? document.querySelector<HTMLElement>('nav[aria-label="Sections"] [aria-current="page"]')
+      target?.focus()
+    })
+  }
   const [selectedReview, setSelectedReview] = useState<Review | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [generating, setGenerating] = useState<string | null>(null)
@@ -76,14 +113,21 @@ function ReviewFlowWorkspace() {
     setRefreshKey(prev => prev + 1)
   }, [])
 
+  const updateReview = useCallback((review: Pick<Review,'id'>) => {
+    if (activeTab === 'reviews') setUpdatedReview(review as Review)
+    else handleRefresh()
+  },[activeTab,handleRefresh])
   const handleGenerateResponse = async (reviewId: string) => {
+    opening.current?.abort()
+    const request = new AbortController()
+    opening.current=request
     setGenerating(reviewId);setGenerationError('')
     try {
-      const response=await fetch(`/api/reviewflow/reviews?propertyId=${currentProperty.id}&reviewId=${reviewId}&limit=1`,{cache:'no-store',signal:AbortSignal.timeout(20_000)})
+      const response=await fetch(`/api/reviewflow/reviews?propertyId=${currentProperty.id}&reviewId=${reviewId}&limit=1`,{cache:'no-store',signal:AbortSignal.any([request.signal,AbortSignal.timeout(20_000)])})
       const data=await response.json();if(!response.ok||!data.reviews?.[0])throw new Error(data.error||'The saved review is unavailable.')
-      setSelectedReview(data.reviews[0])
-    } catch(error){setGenerationError(error instanceof Error?error.message:'The response workspace could not be opened.')}
-    finally{setGenerating(null)}
+      if(!request.signal.aborted)openReview(data.reviews[0])
+    } catch(error){if(!request.signal.aborted)setGenerationError(error instanceof Error?error.message:'The response workspace could not be opened.')}
+    finally{if(opening.current===request)setGenerating(null)}
   }
 
   const tabs = [
@@ -176,9 +220,10 @@ function ReviewFlowWorkspace() {
       {activeTab === 'reviews' && (
        <div className="space-y-6"><details open={batchOpen} onToggle={e=>setBatchOpen(e.currentTarget.open)}><summary className="cursor-pointer rounded-xl border p-4 font-medium">Analyze all unanalysed reviews</summary><div className="mt-3">{batchOpen&&<ReviewAnalysisBatchPanel propertyId={currentProperty.id} onReview={handleGenerateResponse} initialId={initialBatchId}/>}</div></details>
         <ReviewList
-          key={`reviews-${refreshKey}`}
+          refreshKey={refreshKey}
+          updatedReview={updatedReview}
           propertyId={currentProperty.id}
-          onSelectReview={(review) => setSelectedReview(review as Review)}
+          onSelectReview={(review) => openReview(review as Review)}
           onGenerateResponse={handleGenerateResponse}
         /></div>
       )}
@@ -208,11 +253,11 @@ function ReviewFlowWorkspace() {
           key={`${currentProperty.id}:${selectedReview.id}`}
           propertyId={currentProperty.id}
           review={selectedReview}
-          onClose={() => setSelectedReview(null)}
-          onUpdate={() => {
-            handleRefresh()
-            // Re-fetch the selected review to show updated data
-          }}
+          onClose={closeReview}
+          onNext={nextIds.length ? () => void handleGenerateResponse(nextIds[0]) : undefined}
+          opening={!!generating}
+          openError={generationError}
+          onUpdate={updateReview}
         />
       )}
 

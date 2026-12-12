@@ -75,6 +75,7 @@ export async function createFloorPlanImportPreview(
     sourceType: 'manual' | 'csv'
     sourceIdentity: string
     originalFilename?: string
+    base?: {id: string; updatedAt: string | null} | null
     preview: FloorPlanPreview
   },
   client: SupabaseClient<Database> = createServiceClient()
@@ -83,6 +84,7 @@ export async function createFloorPlanImportPreview(
     sourceType: input.sourceType,
     sourceIdentity: input.sourceIdentity,
     rows: input.preview.rows,
+    ...(input.base === undefined ? {} : {actor:input.userId, base:input.base}),
   })
   const { data: existing, error: existingError } = await client
     .from('property_unit_imports')
@@ -107,7 +109,7 @@ export async function createFloorPlanImportPreview(
       original_filename: input.originalFilename || null,
       row_count: input.preview.rows.length,
       error_count: input.preview.errors.length,
-      preview: { rows: input.preview.rows } as unknown as Json,
+      preview: { rows: input.preview.rows, ...(input.base === undefined ? {} : { base: input.base }) } as unknown as Json,
       errors: input.preview.errors as unknown as Json,
       created_by: input.userId,
     })

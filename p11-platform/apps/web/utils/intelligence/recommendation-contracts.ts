@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { reportSegment } from '@/utils/analytics/report-segment'
 
 const text = z.string().trim().min(1).max(3000)
 export const recommendationEvidence = z.object({
@@ -21,6 +22,7 @@ export const aiRecommendationOutput = z.object({
   summary: text, recommendations: z.array(aiRecommendation).max(8),
 }).strict()
 export const aiRecommendationGeneration = z.object({
+  segment: reportSegment.optional(),
   version: z.literal(1), model: z.string().min(1).max(100), generatedAt: z.iso.datetime(),
   sourceHash: z.string().regex(/^[a-f0-9]{64}$/),
   start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

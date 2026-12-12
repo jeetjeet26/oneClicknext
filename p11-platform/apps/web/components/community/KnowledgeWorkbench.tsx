@@ -1,4 +1,5 @@
 'use client'
+import {useUnsavedChanges} from '@/utils/use-unsaved-changes'
 import { formatWhen, humanize } from '@/utils/format/display'
 import { decisionNoteText } from '@/utils/actions/decision-note'
 import { DecisionNote } from '@/components/ui/decision-note'
@@ -13,10 +14,23 @@ const field='block w-full rounded-lg border border-slate-300 p-3 text-sm text-sl
 function message(e:unknown){return e instanceof Error?e.message:'Knowledge could not be confirmed. Check its saved decision.'}
 export function KnowledgeWorkbench({propertyId,onChange}:{propertyId:string;onChange?:()=>void}){
  const[page,setPage]=useState<PageData|null>(null),[detail,setDetail]=useState<MaterialDetail|null>(null),[history,setHistory]=useState<History|null>(null),[historyKind,setHistoryKind]=useState<'versions'|'decisions'>('versions'),[newSource,setNewSource]=useState(false),[editing,setEditing]=useState(false),[title,setTitle]=useState(''),[content,setContent]=useState(''),[reason,setReason]=useState(''),[confirmed,setConfirmed]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[pending,setPending]=useState<PendingKnowledge|null>(null),[held,setHeld]=useState(false)
+ useUnsavedChanges(!!reason.trim()||(newSource&&(!!title.trim()||!!content.trim()))||(editing&&!!detail&&(title!==detail.version.title||content!==detail.version.content)))
  const mounted=useRef(false),sequence=useRef(0)
  const loadPage=useCallback(async(offset=0,prior?:PageData)=>{const value=await knowledgeFetch(knowledgeUrl(propertyId,{offset,expectedHash:prior?.historyHash}))as PageData;if(mounted.current)setPage({...value,items:prior?[...prior.items,...value.items]:value.items})},[propertyId])
  const select=useCallback(async(materialId:string,versionId?:string)=>{const token=++sequence.current;setDetail(null);setHistory(null);setEditing(false);setNewSource(false);setError('');setReason('');setConfirmed(false);setHeld(false);try{const value=await knowledgeFetch(knowledgeUrl(propertyId,{kind:'version',materialId,versionId}))as MaterialDetail;if(!mounted.current||token!==sequence.current)return;setDetail(value);const url=new URL(window.location.href);url.searchParams.set('knowledgeSource',materialId);url.searchParams.set('knowledgeVersion',value.version.id);window.history.replaceState(null,'',url)}catch(e){if(mounted.current&&token===sequence.current)setError(message(e))}},[propertyId])
- useEffect(()=>{mounted.current=true;setPending(pendingKnowledge(propertyId));loadPage().catch(e=>{if(mounted.current)setError(message(e))});const url=new URL(window.location.href),source=url.searchParams.get('knowledgeSource');if(source)void select(source,url.searchParams.get('knowledgeVersion')||undefined);return()=>{mounted.current=false}},[propertyId,loadPage,select])
+ useEffect(()=>{
+   let cancelled=false
+   mounted.current=true
+   // Restore the browser-only pending decision and deep link together after hydration.
+   queueMicrotask(()=>{
+     if(cancelled)return
+     setPending(pendingKnowledge(propertyId));
+     loadPage().catch(e=>{if(mounted.current)setError(message(e))});
+     const url=new URL(window.location.href),source=url.searchParams.get('knowledgeSource');
+     if(source)void select(source,url.searchParams.get('knowledgeVersion')||undefined);
+   })
+   return()=>{cancelled=true;mounted.current=false}
+ },[propertyId,loadPage,select])
  async function reload(){setBusy(true);setError('');setHeld(false);setPage(null);try{await loadPage();if(detail)await select(detail.material.id,detail.version.id)}catch(e){if(mounted.current)setError(message(e))}finally{if(mounted.current)setBusy(false)}}
  async function historyPage(kind:'versions'|'decisions',previous?:History){if(!detail)return;setBusy(true);setError('');if(!previous)setHistory(null);setHistoryKind(kind);try{const value=await knowledgeFetch(knowledgeUrl(propertyId,{kind,materialId:detail.material.id,offset:previous?.nextOffset??0,expectedHash:previous?.historyHash}))as History;if(mounted.current)setHistory({...value,items:previous?[...previous.items,...value.items]:value.items})}catch(e){if(mounted.current){setError(message(e));setHeld(true)}}finally{if(mounted.current)setBusy(false)}}
  async function act(command:Omit<MaterialCommand,'requestId'>,sourceId?:string){setBusy(true);setError('');setNotice('');try{const result=await postKnowledge(command,sourceId);if(!mounted.current)return;setPending(null);setNotice(result.execution?.state==='paused'?'Preparation saved. Model execution is paused; publication has not changed.':result.execution?.state==='provider_unavailable'?'Preparation saved. A model connection is required before it can run.':command.operation==='save'?'Exact source version saved. Its publication has not changed.':command.operation==='publish'?'Reviewed version published for retrieval. Assistant facts require a separate refresh.':command.operation==='withdraw'?'Published version withdrawn. Original text and decisions are kept.':'Search preparation status saved.');await loadPage();await select(String(result.materialId),command.operation==='save'?String(result.versionId):detail?.version.id);onChange?.()}catch(e){if(mounted.current){setPending(pendingKnowledge(propertyId));setError(message(e))}}finally{if(mounted.current)setBusy(false)}}
@@ -44,6 +58,7 @@ export function KnowledgeWorkbench({propertyId,onChange}:{propertyId:string;onCh
   </form>}
   {detail&&source&&version&&!editing&&<div className="space-y-3 rounded-lg border bg-white p-4" aria-label="Selected text version">
    <h4 className="font-semibold text-slate-900">{version.title}</h4><p className="text-sm text-slate-600">{isActive?'This exact version is published for retrieval.':isLatest?'This is the latest saved version. It is not published.':'Historical version. Review carefully before deliberately publishing it.'}</p>
+   <a className="console-action" href={`/dashboard/community?propertyId=${propertyId}&section=knowledge&reviewMaterial=${source.id}&reviewVersion=${version.id}`}>Review audience and permitted uses for this version</a>
    {detail.webOrigin&&<p className="text-sm">Website original: <a className="underline" href={`/dashboard/community?knowledgeCapture=${detail.webOrigin.captureId}`}>Read kept capture</a> · fetched {formatWhen(detail.webOrigin.fetchedAt)}{detail.webOrigin.inherited?" · inherited by this correction":""}.</p>}{detail.fileOrigin&&<p className="text-sm text-slate-600">Original file: <a className="underline" href={`/dashboard/community?knowledgeFile=${detail.fileOrigin.fileId}`}>{detail.fileOrigin.fileName}</a>{detail.fileOrigin.inherited?' · kept from an earlier source version':''}. The reviewed text may contain operator corrections.</p>}
    <p className="break-all text-xs text-slate-500">Version {version.id} · saved {formatWhen(version.created_at)}</p>
    <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-sm text-slate-800" aria-label="Kept original text">{version.content}</pre>

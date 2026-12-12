@@ -1,5 +1,6 @@
 'use client'
 
+import { localAuthRedirect } from '@/utils/auth/redirect'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Suspense } from 'react'
@@ -16,6 +17,10 @@ function AuthErrorContent() {
     access_denied: {
       title: 'Access Denied',
       description: 'You do not have permission to access this resource.',
+    },
+    account_unavailable: {
+      title: 'Account unavailable',
+      description: 'We could not load your account. Try signing in again.',
     },
     default: {
       title: 'Something went wrong',
@@ -44,7 +49,7 @@ function AuthErrorContent() {
           <p className="mt-3 text-slate-400">{description}</p>
           <div className="mt-8 space-y-3">
             <Link 
-              href="/auth/login"
+              href={`/auth/login?redirect=${encodeURIComponent(localAuthRedirect(searchParams.get('redirect')))}`}
               className="block w-full px-4 py-3 text-sm font-semibold text-white bg-gradient-to-r from-indigo-500 to-purple-600 rounded-lg hover:from-indigo-600 hover:to-purple-700 transition-all"
             >
               Try again

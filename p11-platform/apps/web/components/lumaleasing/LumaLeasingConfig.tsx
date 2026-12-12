@@ -272,10 +272,12 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
   }, [currentProperty.id]);
 
   useEffect(() => {
-    loadConfig();
-    loadCalendarStatus();
-    loadEmailStatus();
-    loadRecoveryBookings();
+    const timer=window.setTimeout(()=>{
+      void loadConfig();
+      void loadCalendarStatus();
+      void loadEmailStatus();
+      void loadRecoveryBookings();
+    },0);
     
     // Check for OAuth callback success/error in URL params
     if (typeof window !== 'undefined') {
@@ -286,12 +288,10 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
       
       if ((success === 'calendar_connected' || success === 'calendar_setup_required') && email) {
         notify(success === 'calendar_setup_required' ? `Calendar authorization saved (${email}). Choose the property timezone in Tours to finish setup.` : `Calendar authorization saved (${email}). Review its status in Tours.`);
-        loadCalendarStatus();
         // Clean URL
         window.history.replaceState({}, '', window.location.pathname);
       } else if (success === 'email_connected' && email) {
         notify(`Gmail connected successfully! (${email})`);
-        loadEmailStatus();
         // Clean URL
         window.history.replaceState({}, '', window.location.pathname);
       } else if (error) {
@@ -299,6 +299,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
         window.history.replaceState({}, '', window.location.pathname);
       }
     }
+    return ()=>window.clearTimeout(timer);
   }, [loadCalendarStatus, loadConfig, loadEmailStatus, loadRecoveryBookings]);
 
   const resolveEmailThread = async (threadId: string) => {
@@ -569,7 +570,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
       <p className="mx-6 text-xs text-muted-foreground">Saving tour settings also updates connected calendars. Previously saved tours keep their recorded timezone.</p>
       {/* Tabs */}
       <div className="border-b border-slate-100">
-        <div className="flex">
+        <div className="flex flex-wrap">
           {[
             { id: 'branding', label: 'Branding', icon: Palette },
             { id: 'behavior', label: 'Behavior', icon: MessageSquare },
@@ -580,7 +581,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
             <button
               key={id}
               onClick={() => setActiveTab(id as typeof activeTab)}
-              className={`flex items-center gap-2 px-6 py-3 text-sm font-medium border-b-2 transition-colors ${
+              aria-pressed={activeTab===id} className={`flex items-center gap-2 px-3 sm:px-6 py-3 text-sm font-medium border-b-2 transition-colors ${
                 activeTab === id
                   ? 'border-indigo-600 text-indigo-600'
                   : 'border-transparent text-muted-foreground hover:text-slate-700'
@@ -995,13 +996,13 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                             <p className="text-sm text-amber-900 font-medium">Action required</p>
                             <p className="text-xs text-amber-700">{emailStatus.permission_message || emailStatus.message || 'Reconnect this email account to restore access.'}</p>
                           </div>
-                          <button
-                            onClick={() => window.location.href = `/api/lumaleasing/email/connect?propertyId=${currentProperty.id}&provider=${emailStatus.provider || 'google'}`}
+                          <a
+                            href={`/api/lumaleasing/email/connect?propertyId=${currentProperty.id}&provider=${emailStatus.provider || 'google'}`}
                             className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:brightness-95 transition-colors text-sm font-medium"
                           >
                             <RefreshCw className="w-4 h-4" />
                             Reconnect
-                          </button>
+                          </a>
                         </div>
                       )}
                       <button
@@ -1015,20 +1016,20 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                     </div>
                   ) : (
                     <div className="flex flex-wrap gap-2">
-                      <button
-                        onClick={() => window.location.href = `/api/lumaleasing/email/connect?propertyId=${currentProperty.id}&provider=google`}
+                      <a
+                        href={`/api/lumaleasing/email/connect?propertyId=${currentProperty.id}&provider=google`}
                         className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:brightness-95 transition-colors font-medium"
                       >
                         <Mail className="w-4 h-4" />
                         Connect Gmail
-                      </button>
-                      <button
-                        onClick={() => window.location.href = `/api/lumaleasing/email/connect?propertyId=${currentProperty.id}&provider=microsoft`}
+                      </a>
+                      <a
+                        href={`/api/lumaleasing/email/connect?propertyId=${currentProperty.id}&provider=microsoft`}
                         className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors font-medium"
                       >
                         <Mail className="w-4 h-4" />
                         Connect Outlook
-                      </button>
+                      </a>
                     </div>
                   )}
                   <IntegrationReplacementPanel key={`replacement-${currentProperty.id}`} propertyId={currentProperty.id} defaultCapability="email"/>
@@ -1072,12 +1073,12 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
               <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg">
                 <div>
                   <p className="text-slate-700">Require email before chat</p>
-                  <p className="text-xs text-muted-foreground">User must provide email to start chatting</p>
+                  <p className="text-xs text-muted-foreground">Visitors keep their question while entering the required email. Leave this off to answer questions before asking for contact details.</p>
                 </div>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={config.require_email_before_chat}
+                    aria-label="Require email before chat" checked={config.require_email_before_chat}
                     onChange={(e) => updateConfig('require_email_before_chat', e.target.checked)}
                     className="sr-only peer"
                   />
@@ -1187,13 +1188,13 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                             <p className="text-sm text-amber-900 font-medium">Action required</p>
                             <p className="text-xs text-amber-700">{calendarStatus.permission_message || 'Your calendar needs to be reconnected'}</p>
                           </div>
-                          <button
-                            onClick={() => window.location.href = `/api/lumaleasing/calendar/connect?propertyId=${currentProperty.id}&provider=${calendarStatus.provider || 'google'}`}
+                          <a
+                            href={`/api/lumaleasing/calendar/connect?propertyId=${currentProperty.id}&provider=${calendarStatus.provider || 'google'}`}
                             className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium"
                           >
                             <RefreshCw className="w-4 h-4" />
                             Reconnect
-                          </button>
+                          </a>
                         </div>
                       )}
                       <button
@@ -1230,20 +1231,20 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                     </div>
                   ) : (
                     <div className="flex flex-wrap gap-2">
-                      <button
-                        onClick={() => window.location.href = `/api/lumaleasing/calendar/connect?propertyId=${currentProperty.id}&provider=google`}
+                      <a
+                        href={`/api/lumaleasing/calendar/connect?propertyId=${currentProperty.id}&provider=google`}
                         className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors font-medium"
                       >
                         <Calendar className="w-4 h-4" />
                         Connect Google Calendar
-                      </button>
-                      <button
-                        onClick={() => window.location.href = `/api/lumaleasing/calendar/connect?propertyId=${currentProperty.id}&provider=microsoft`}
+                      </a>
+                      <a
+                        href={`/api/lumaleasing/calendar/connect?propertyId=${currentProperty.id}&provider=microsoft`}
                         className="flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-lg hover:bg-slate-800 transition-colors font-medium"
                       >
                         <Calendar className="w-4 h-4" />
                         Connect Outlook calendar
-                      </button>
+                      </a>
                     </div>
                   )}
                   <IntegrationReplacementPanel key={`replacement-${currentProperty.id}`} propertyId={currentProperty.id} defaultCapability="calendar"/>
@@ -1407,7 +1408,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                     <input
                       type="number"
                       value={config.tour_buffer_minutes}
-                      onChange={(e) => updateConfig('tour_buffer_minutes', parseInt(e.target.value) || 15)}
+                      onChange={(e) => updateConfig('tour_buffer_minutes', Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:15)}
                       min={0}
                       step={5}
                       className="w-full px-4 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
@@ -1418,7 +1419,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
                 <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
                   <p className="text-sm text-amber-800">
                     <strong>Note:</strong> Tour slots are generated based on your business hours settings. 
-                    Use the Tour Management page to customize specific availability.
+                    Change business hours in Behavior. The connected calendar also blocks busy times.
                   </p>
                 </div>
               </>
@@ -1427,7 +1428,10 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
         )}
 
         {/* Embed Tab */}
-        {activeTab === 'embed' && <a href={`/lumaleasing/demo?apiKey=${encodeURIComponent(config.api_key)}`} target="_blank" rel="noopener noreferrer" className="console-link underline">Open saved widget in a test page</a>}
+        {activeTab === 'embed' && <div className="mb-5 space-y-2 rounded-lg border border-border p-4 text-sm">
+          <button type="button" className="console-action" onClick={()=>{setPreview(true);requestAnimationFrame(()=>document.getElementById('widget-appearance-preview')?.scrollIntoView())}}>Preview widget</button>
+          <p>Opening the live widget for <strong>{currentProperty.name}</strong> uses the saved settings. Chats may create leads, schedule real tours and trigger follow-up.</p>
+          <a href={`/lumaleasing/demo?apiKey=${encodeURIComponent(config.api_key)}`} target="_blank" rel="noopener noreferrer" className="console-link underline">Open live widget for {currentProperty.name}</a></div>}
         {activeTab === 'embed' && <LumaWidgetOperations propertyId={currentProperty.id} mode="installation" settingsDirty={dirty} onStart={()=>setSaveMessage('')} onChanged={async()=>{await loadConfig();setSaveMessage('Widget decision saved with its history.')}}/>}
 
       </fieldset>

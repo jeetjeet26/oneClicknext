@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { propertyWorkflow } from '@/components/onboarding/SetupHandoff'
 import { AdAccountConnections } from '@/components/settings/AdAccountConnections'
-import { ScheduledReportsList } from '@/components/settings/ScheduledReportsList'
+import { ScheduleReportModal } from '@/components/charts/ScheduleReportModal'
 
 export function PropertyControls({ propertyId, propertyName }: { propertyId: string; propertyName: string }) {
   const query = useSearchParams()
@@ -31,7 +31,7 @@ export function PropertyControls({ propertyId, propertyName }: { propertyId: str
         <Link className="underline" href={`/dashboard/properties/${propertyId}/edit`}>Edit community setup</Link>
         <Link className="underline" href="/dashboard/settings/crm">CRM setup and delivery</Link>
         <Link className="underline" href="/dashboard/settings/workflows">Follow-up workflows</Link>
-        <Link className="underline" href="/dashboard/lumaleasing">Leasing messages and handoffs</Link>
+        <Link className="underline" href="/dashboard/lumaleasing">Messages and handoffs</Link>
         <Link className="underline" href={propertyWorkflow('/dashboard/community?section=overview&setupPanel=connections#property-connections', propertyId)}>Manage integrations</Link>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -39,7 +39,7 @@ export function PropertyControls({ propertyId, propertyName }: { propertyId: str
         <button type="button" className="rounded-lg border px-4 py-2" aria-expanded={panel === 'reports'} onClick={() => togglePanel('reports')}>Scheduled reports</button>
       </div>
       {panel === 'connections' && <AdAccountConnections key={propertyId} propertyId={propertyId} propertyName={propertyName} />}
-      {panel === 'reports' && <ScheduledReportsList />}
+      <ScheduleReportModal isOpen={panel === 'reports'} onClose={() => setPanel(null)} propertyId={propertyId} propertyName={propertyName} />
     </section>
   )
 }

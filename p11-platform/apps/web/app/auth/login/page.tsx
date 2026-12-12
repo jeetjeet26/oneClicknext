@@ -91,22 +91,7 @@ function LoginForm() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between">
-              <div className="flex items-center">
-                <input
-                  id="remember-me"
-                  name="remember-me"
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-slate-200 bg-white text-indigo-500 focus:ring-[#c33510]/40"
-                />
-                <label
-                  htmlFor="remember-me"
-                  className="ml-2 block text-sm text-slate-600"
-                >
-                  Remember me
-                </label>
-              </div>
-
+            <div className="flex justify-end">
               <div className="text-sm">
                 <Link
                   href="/auth/forgot-password"

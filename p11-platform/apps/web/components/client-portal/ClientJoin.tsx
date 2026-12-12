@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Building2, Check, ArrowRight } from "lucide-react";
-import { signOut } from "@/app/auth/actions";
+import { switchClientAccount } from "@/app/auth/actions";
 async function request(path: string, init?: RequestInit) {
   const r = await fetch(path, { cache: "no-store", ...init }),
     data = await r.json();
@@ -12,7 +12,7 @@ async function request(path: string, init?: RequestInit) {
     throw new Error(data.error ?? "Your invitation could not be loaded.");
   return data;
 }
-export function ClientJoin({ actorId }: { actorId: string | null }) {
+export function ClientJoin({ actorId, email }: { actorId: string | null; email?: string }) {
   const router = useRouter();
   const [ready, setReady] = useState(false),
     [context, setContext] = useState<{
@@ -85,10 +85,10 @@ export function ClientJoin({ actorId }: { actorId: string | null }) {
         <P11Logo className="mb-8" />
         <p className="console-kicker">Your client workspace</p>
         <h1 className="text-3xl font-medium tracking-tight">
-          Welcome to a clearer view.
+          Your P11 invitation
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-slate-500">
-          Your property information and marketing results, all in one place.
+          Review the properties shared with you.
           Your P11 team takes care of the management.
         </p>
         {error && (
@@ -137,7 +137,8 @@ export function ClientJoin({ actorId }: { actorId: string | null }) {
         )}
         {context?.state === "ready" && (
           <div className="mt-7">
-            <p className="text-sm font-medium">Hello, {context.name}</p>
+            <p className="text-sm font-medium break-words">{context.name} · {email}</p>
+            <p className="mt-2 text-sm">Accept read-only access from {context.organization} to open your workspace.</p>
             <p className="mt-1 text-xs text-slate-500">
               Your team has shared these properties:
             </p>
@@ -155,7 +156,7 @@ export function ClientJoin({ actorId }: { actorId: string | null }) {
               disabled={busy}
               onClick={() => void accept()}
             >
-              Open my workspace
+              Accept and open my workspace
               <ArrowRight size={15} />
             </button>
           </div>
@@ -175,7 +176,7 @@ export function ClientJoin({ actorId }: { actorId: string | null }) {
             disabled={busy}
             onClick={() => {
               setBusy(true);
-              void signOut().catch(() => {
+              void switchClientAccount().catch(() => {
                 setError("Sign-out could not be confirmed. Try again.");
                 setBusy(false);
               });

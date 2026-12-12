@@ -24,3 +24,21 @@ it('returns a legitimate empty list only after a successful scoped lookup',async
 it('preserves failure when the property list itself is unavailable',async()=>{d.list.mockResolvedValue({data:null,error:{message:'Fixture list failure'}});expect((await get()).status).toBe(500)})
 
 it('retires alternate unversioned create/edit writers while keeping authentication',async()=>{expect((await POST()).status).toBe(410);expect((await PATCH()).status).toBe(410);d.auth.mockResolvedValue({data:{user:null},error:null});expect((await POST()).status).toBe(401);expect((await PATCH()).status).toBe(401)})
+it('keeps the picker free of per-community counts and private drafts',async()=>{
+  d.list.mockResolvedValue({data:[{id:'one',name:'Sample'}],error:null})
+  const result=await GET(new NextRequest('http://localhost/api/properties',{headers:{'x-community-view':'picker'}}))
+  expect(await result.json()).toEqual({properties:[{id:'one',name:'Sample'}]})
+  expect(d.from.mock.calls.map(([table])=>table)).toEqual(['profiles','properties'])
+})
+it('shows only the signed-in operator’s draft date and distinguishes an unavailable count',async()=>{
+  const draftIn=vi.fn().mockResolvedValue({data:[{property_id:'one',updated_at:'2026-12-01'}]})
+  d.list.mockResolvedValue({data:[{id:'one',name:'Demo'}],error:null})
+  d.from.mockImplementation((table:string)=>{
+    const q={select:()=>q,eq:(...args:unknown[])=>{d.scope(table,...args);return q},single:d.profile,order:d.list,in:draftIn,count:0,error:table==='leads'?{}:null}
+    return q
+  })
+  const result=await GET(new NextRequest('http://localhost/api/properties?view=directory'))
+  expect(await result.json()).toMatchObject({properties:[{id:'one',canDelete:false,draftUpdated:'2026-12-01',stats:{leads:null,documents:0}}]})
+  expect(d.scope).toHaveBeenCalledWith('property_onboarding_drafts','actor_id','operator')
+  expect(draftIn).toHaveBeenCalledWith('property_id',['one'])
+})

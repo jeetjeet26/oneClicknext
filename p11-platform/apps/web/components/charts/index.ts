@@ -1,6 +1,6 @@
 export { MetricCard } from './MetricCard'
 export { ChannelBreakdown } from './ChannelBreakdown'
-export { DateRangePicker, DATE_PRESETS } from './DateRangePicker'
+export { DateRangePicker } from './DateRangePicker'
 export { NaturalLanguageQuery } from './NaturalLanguageQuery'
 export { CampaignTable } from './CampaignTable'
 export { CampaignDetailDrawer } from './CampaignDetailDrawer'

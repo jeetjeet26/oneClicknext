@@ -2,30 +2,19 @@
 import { formatWhen } from '@/utils/format/display'
 
 import Image from 'next/image'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Archive, Loader2, Plus, RefreshCw, Save } from 'lucide-react'
+import { useCallback, useEffect, useState, useRef } from 'react'
+import { Loader2, Plus, RefreshCw, Save } from 'lucide-react'
 import { usePropertyContext } from '@/components/layout/PropertyContext'
 import {
   InventoryRevisionPreview,
   type InventoryPreviewBlock,
 } from '@/components/siteforge/InventoryRevisionPreview'
 
-type Draft = {
-  key: string
-  name: string
-  bedrooms: string
-  bathrooms: string
-  sqft: string
-  rent: string
-  availableCount: string
-  imageUrl: string
-  imageAssetId: string
-  availabilityUrl: string
-  applyUrl: string
-  specials: string
-  effectiveAt: string
-  expiresAt: string
-}
+import { labelsFor, planPayload, readPlan, planDiff, type Draft } from './manual-plan'
+import { PropertyUnitsWorkbench } from '@/components/community/PropertyUnitsWorkbench'
+import { confirmAction } from '@/components/ui/AppDialogs'
+import { useUnsavedChanges } from '@/utils/use-unsaved-changes'
+import Link from 'next/link'
 
 type Website = {
   version: number | null
@@ -52,49 +41,28 @@ type RevisionPreview = {
   blocks: InventoryPreviewBlock[]
 }
 
-const blankDraft = (): Draft => ({
-  key: crypto.randomUUID(),
-  name: '',
-  bedrooms: '',
-  bathrooms: '',
-  sqft: '',
-  rent: '',
-  availableCount: '',
-  imageUrl: '',
-  imageAssetId: '',
-  availabilityUrl: '',
-  applyUrl: '',
-  specials: '',
-  effectiveAt: '',
-  expiresAt: '',
-})
-
-function localDateTime(value: string | null): string {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  const offset = date.getTimezoneOffset() * 60_000
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16)
-}
-
-function isoOrUndefined(value: string): string | undefined {
-  if (!value) return undefined
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toISOString()
-}
-
-function numberOrUndefined(value: string): number | undefined {
-  return value.trim() === '' ? undefined : Number(value)
-}
-
-export function ManualFloorPlansConsole({ onSaved }: { onSaved?: () => void }) {
+export function ManualFloorPlansConsole() {
   const { currentProperty, loading: propertyLoading } = usePropertyContext()
   const [drafts, setDrafts] = useState<Draft[]>([])
+  const [plans, setPlans] = useState<Draft[]>([])
+  const [original, setOriginal] = useState<Draft | null>(null)
+  const [archive, setArchive] = useState<Draft | null>(null)
+  const [revision, setRevision] = useState(0)
+  const [reviewing, setReviewing] = useState(false)
+  const editor = useRef<HTMLDivElement>(null)
+  const propertyId=currentProperty.id
+  const transaction = currentProperty.model?.transaction ?? 'unknown'
+  const sale = transaction === 'for_sale' && currentProperty.model?.source !== 'legacy_property_type'
+  const pricing = (sale || transaction === 'rental') && currentProperty.model?.source !== 'legacy_property_type'
+  const labels = labelsFor(pricing ? transaction : 'unknown', drafts[0]?.key ?? '')
+  const changed = original && drafts[0] ? planDiff(original, drafts[0]) : []
+  useUnsavedChanges(changed.length > 0)
   const [websites, setWebsites] = useState<Website[]>([])
   const [websiteId, setWebsiteId] = useState('')
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [canManage,setCanManage] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -102,33 +70,18 @@ export function ManualFloorPlansConsole({ onSaved }: { onSaved?: () => void }) {
   const [revisionPreview, setRevisionPreview] = useState<RevisionPreview | null>(null)
 
   const load = useCallback(async () => {
-    if (!currentProperty?.id) return
+    if (!propertyId) return
     setLoading(true)
     setLoadFailed(false)
     setError(null)
     try {
       const response = await fetch(
-        `/api/siteforge/floor-plans/manual?propertyId=${encodeURIComponent(currentProperty.id)}`
+        `/api/siteforge/floor-plans/manual?propertyId=${encodeURIComponent(propertyId)}`
       )
       const body = await response.json()
       if (!response.ok) throw new Error(body.error || 'Failed to load floor plans')
-      const units = (body.units || []).filter((unit: { active: boolean }) => unit.active)
-      setDrafts(units.map((unit: Record<string, unknown>) => ({
-        key: String(unit.canonical_key || unit.id),
-        name: String(unit.unit_type || ''),
-        bedrooms: String(unit.bedrooms ?? ''),
-        bathrooms: String(unit.bathrooms ?? ''),
-        sqft: String(unit.sqft_min ?? ''),
-        rent: String(unit.rent_min ?? ''),
-        availableCount: String(unit.available_count ?? ''),
-        imageUrl: String(unit.floor_plan_image_url || ''),
-        imageAssetId: String(unit.floor_plan_image_asset_id || ''),
-        availabilityUrl: String(unit.availability_url || ''),
-        applyUrl: String(unit.apply_url || ''),
-        specials: String(unit.move_in_specials || ''),
-        effectiveAt: localDateTime(unit.effective_at as string | null),
-        expiresAt: localDateTime(unit.expires_at as string | null),
-      })))
+      setCanManage(body.canManage===true)
+      setPlans((body.units || []).map(readPlan))
       const nextWebsites = (body.websites || []) as Website[]
       setWebsites(nextWebsites)
       setWebsiteId((current) =>
@@ -144,38 +97,52 @@ export function ManualFloorPlansConsole({ onSaved }: { onSaved?: () => void }) {
     } finally {
       setLoading(false)
     }
-  }, [currentProperty?.id])
+  }, [propertyId,setWebsiteId,setRevisionPreview])
 
   useEffect(() => {
-    if (!propertyLoading) void load()
+    if (propertyLoading)return
+    let cancelled=false
+    queueMicrotask(()=>{if(!cancelled)void load()})
+    return()=>{cancelled=true}
   }, [load, propertyLoading])
 
   const update = (key: string, field: keyof Draft, value: string) => {
+    setArchive(null)
     setDrafts((rows) => rows.map((row) => row.key === key ? { ...row, [field]: value } : row))
     setImportPreview(null)
     setRevisionPreview(null)
     setNotice(null)
   }
 
-  const payloadRows = useMemo(() => drafts.map((row) => ({
-    externalId: row.key,
-    name: row.name,
-    bedrooms: row.bedrooms,
-    bathrooms: numberOrUndefined(row.bathrooms),
-    sqftMin: numberOrUndefined(row.sqft),
-    sqftMax: numberOrUndefined(row.sqft),
-    rentMin: numberOrUndefined(row.rent),
-    rentMax: numberOrUndefined(row.rent),
-    availableCount: numberOrUndefined(row.availableCount),
-    imageUrl: row.imageUrl || undefined,
-    imageAssetId: row.imageAssetId || undefined,
-    imageAlt: row.imageUrl ? `${row.name || 'Floor plan'} floor plan` : undefined,
-    availabilityUrl: row.availabilityUrl || undefined,
-    applyUrl: row.applyUrl || undefined,
-    specials: row.specials || undefined,
-    effectiveAt: isoOrUndefined(row.effectiveAt),
-    expiresAt: isoOrUndefined(row.expiresAt),
-  })), [drafts])
+  async function openPlan(id?:string, homesite=false) {
+    if (changed.length && !(await confirmAction('Discard unsaved floor plan changes?', 'Discard changes'))) return
+    const row = id ? plans.find(plan=>plan.id===id) : readPlan({})
+    if (!row) { setError('Refresh inventory before editing this plan.'); return }
+    // Every homesite has a separate stable identifier and price from the base plan.
+    const next = homesite ? {...row, key:'homesite-'+row.key} : row
+    setDrafts([next]); setOriginal(next); setArchive(null)
+    setImportPreview(null); setRevisionPreview(null); setError(null); setNotice(null)
+    requestAnimationFrame(()=>editor.current?.scrollIntoView({block:'start'}))
+  }
+  function closePlan() {
+    setDrafts([]); setOriginal(null); setArchive(null); setImportPreview(null); setRevisionPreview(null)
+  }
+  async function confirmArchive(plan: Draft) {
+    setBusy(true); setError(null)
+    try {
+      const response = await fetch('/api/siteforge/floor-plans/manual', {
+        method:'PATCH', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({propertyId:currentProperty.id,planId:plan.id,name:plan.name,
+          action:plan.active?'archive':'restore',updatedAt:plan.updatedAt,confirmed:true}),
+      })
+      const body=await response.json()
+      if (!response.ok) throw new Error(body.error || 'Check the current status before trying again.')
+      closePlan()
+      setNotice(plan.name+(plan.active?' archived. Restore it from Archived plans.':' restored.'))
+      await load(); setRevision(v=>v+1)
+    } catch (e) { setError(e instanceof Error?e.message:'Could not confirm the inventory change.') }
+    finally { setBusy(false) }
+  }
 
   async function uploadImage(key: string, file?: File) {
     if (!file) return
@@ -198,7 +165,7 @@ export function ManualFloorPlansConsole({ onSaved }: { onSaved?: () => void }) {
       const body = await response.json()
       if (!response.ok) throw new Error(body.error || 'Image upload failed. Please try again.')
       if (!body.asset?.url || !body.asset?.id) throw new Error('The upload did not return an image. Please try again.')
-      setDrafts(rows => rows.map(row => row.key === key ? { ...row, imageUrl: body.asset.url, imageAssetId: body.asset.id } : row))
+      setDrafts(rows => rows.map(row => row.key === key ? { ...row, imageUrl: body.asset.url, imageAssetId: body.asset.id, imageAlt:row.name + ' floor plan' } : row))
       setNotice('Image uploaded. Review and save the floor plan to attach it.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Image upload failed. Please try again.')
@@ -208,6 +175,9 @@ export function ManualFloorPlansConsole({ onSaved }: { onSaved?: () => void }) {
   }
 
   async function previewChanges() {
+    const row=drafts[0]
+    if (!row?.name.trim() || row.bedrooms === '') {setError('Enter a plan name and number of bedrooms. Enter 0 for a studio.');return}
+    if (!changed.length) return
     setBusy(true)
     setError(null)
     setNotice(null)
@@ -219,10 +189,8 @@ export function ManualFloorPlansConsole({ onSaved }: { onSaved?: () => void }) {
           propertyId: currentProperty.id,
           sourceType: 'manual',
           sourceIdentity: 'property-console',
-          rows: payloadRows.map(row => ({
-            ...row,
-            sourceUpdatedAt: new Date().toISOString(),
-          })),
+          base: row.id ? {id:row.id, updatedAt:row.updatedAt} : null,
+          rows: [{ ...planPayload(row), sourceUpdatedAt: new Date().toISOString() }],
         }),
       })
       const body = await response.json()
@@ -250,9 +218,10 @@ export function ManualFloorPlansConsole({ onSaved }: { onSaved?: () => void }) {
       })
       const body = await response.json()
       if (!response.ok) throw new Error(body.error || 'Confirmation failed')
-      setNotice(`Saved ${body.applied} floor plan row(s).`)
+      setNotice(drafts[0].name + " saved. Your website has not changed.")
+      closePlan()
       await load()
-      onSaved?.()
+      setRevision(v=>v+1)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Confirmation failed')
     } finally {
@@ -325,26 +294,32 @@ export function ManualFloorPlansConsole({ onSaved }: { onSaved?: () => void }) {
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
       {notice && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">{notice}</div>}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-semibold text-slate-900">Upload and edit floor plans</h2>
-            <p className="text-sm text-slate-500">Add your real floorplan images and details. Review changes, then save to update this community.</p>
+      <section className="console-panel space-y-3 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="text-xl font-semibold">{sale ? 'Plans and homesites' : 'Floor plans'}</h2>
+            <p className="text-sm text-muted-foreground">{pricing ? sale ? 'Keep starting prices separate from individual homesite asking prices.' : 'Enter monthly base rent. List lease terms and fees separately.' : 'You can collect plans and images before entering a residential price.'}</p>
           </div>
-          <button type="button" disabled={busy || !!uploading} onClick={() => { setDrafts((rows) => [...rows, blankDraft()]); setImportPreview(null); setRevisionPreview(null); setNotice(null) }} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
-            <Plus size={16} /> Add floor plan
-          </button>
+          {canManage?<div className="flex flex-wrap gap-2">
+            <button type="button" className="console-action console-action-primary" disabled={busy||reviewing||!!uploading} onClick={()=>openPlan()}><Plus size={16}/> Add floor plan</button>
+            {sale && <button className="console-action" disabled={busy||reviewing||!!uploading} onClick={()=>openPlan(undefined,true)}>Add homesite</button>}
+          </div>:<p className="text-sm text-muted-foreground">A community manager can change inventory.</p>}
         </div>
-
-        <div className="space-y-4">
+        {!pricing && <p className="text-sm">{currentProperty.model?.source==='legacy_property_type' ? (transaction==='for_sale'?'For sale':'Rental')+' is suggested by the building style. ' : 'Price basis unconfirmed. '}<Link className="underline" href={`/dashboard/properties/${currentProperty.id}/edit#purpose`}>Review community purpose</Link> before changing prices or inquiry links.</p>}
+        {plans.some(p=>!p.active)&&<details><summary className="cursor-pointer text-sm font-medium">Archived plans ({plans.filter(p=>!p.active).length})</summary>
+          {plans.filter(p=>!p.active).map(plan=><div key={plan.key} className="mt-3 flex flex-wrap items-center justify-between gap-3">{plan.name}<button className="console-action" disabled={!canManage||busy||reviewing||!!drafts.length} onClick={()=>setArchive(plan)}>Restore {plan.name}</button></div>)}
+        </details>}
+        <div ref={editor} className="scroll-mt-3 space-y-3">
           {drafts.map((row) => (
             <fieldset disabled={busy || !!uploading} key={row.key} className="grid gap-3 rounded-lg border border-slate-200 p-4 md:grid-cols-4">
               <legend className="px-2 text-sm font-medium text-slate-700">{row.name || 'New floor plan'}</legend>
               <Field label="Name" value={row.name} required onChange={(value) => update(row.key, 'name', value)} />
               <Field label="Beds" value={row.bedrooms} type="number" required onChange={(value) => update(row.key, 'bedrooms', value)} />
               <Field label="Baths" value={row.bathrooms} type="number" step="0.5" onChange={(value) => update(row.key, 'bathrooms', value)} />
-              <Field label="Square feet" value={row.sqft} type="number" onChange={(value) => update(row.key, 'sqft', value)} />
-              <Field label="Monthly rent" value={row.rent} type="number" onChange={(value) => update(row.key, 'rent', value)} />
+              <Field label={labels.sqft} value={row.sqft} type="number" onChange={(value) => update(row.key, 'sqft', value)} />
+              <Field label={labels.sqftMax} value={row.sqftMax} type="number" onChange={(value)=>update(row.key,'sqftMax',value)} />
+              <p className="md:col-span-4 text-sm text-muted-foreground">For an exact value, enter it in both boxes. Leave an unknown bound empty.</p>
+              <Field label={labels.rent} readOnly={!pricing} value={row.rent} type="number" step="0.01" onChange={(value) => update(row.key, 'rent', value)} />
+              <Field label={labels.rentMax} value={row.rentMax} type="number" step="0.01" readOnly={!pricing} onChange={(value)=>update(row.key,'rentMax',value)} />
               <Field label="Available count" value={row.availableCount} type="number" onChange={(value) => update(row.key, 'availableCount', value)} />
               <div className="space-y-2 md:col-span-4">
                 <label className="block text-sm font-medium text-slate-700">
@@ -356,44 +331,42 @@ export function ManualFloorPlansConsole({ onSaved }: { onSaved?: () => void }) {
                 {row.imageUrl && <Image src={row.imageUrl} alt={`${row.name || 'Floor plan'} layout`} width={640} height={480} unoptimized className="max-h-64 w-auto max-w-full rounded-lg border border-slate-200 object-contain" />}
               </div>
               <Field label="Availability URL" value={row.availabilityUrl} type="url" onChange={(value) => update(row.key, 'availabilityUrl', value)} />
-              <Field label="Apply URL" value={row.applyUrl} type="url" onChange={(value) => update(row.key, 'applyUrl', value)} />
+              <Field label={labels.applyUrl} readOnly={!pricing} value={row.applyUrl} type="url" onChange={(value) => update(row.key, 'applyUrl', value)} />
               <Field label="Effective" value={row.effectiveAt} type="datetime-local" onChange={(value) => update(row.key, 'effectiveAt', value)} />
-              <Field label="Confirmed through" value={row.expiresAt} type="datetime-local" onChange={(value) => update(row.key, 'expiresAt', value)} />
+              <p className="text-sm">Confirmed through {row.expiresAt?formatWhen(new Date(row.expiresAt).toISOString()):'an unspecified date'}. Set expiry when reviewing the saved plan details.</p>
               <label className="md:col-span-3 text-sm font-medium text-slate-700">
-                Specials
+                {labels.specials}
                 <textarea value={row.specials} onChange={(event) => update(row.key, 'specials', event.target.value)} maxLength={2000} rows={2} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal" />
               </label>
-              <div className="flex items-end justify-end">
-                <button type="button" disabled={busy || !!uploading} onClick={() => { setDrafts((rows) => rows.filter((item) => item.key !== row.key)); setImportPreview(null) }} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50">
-                  <Archive size={16} /> Archive
-                </button>
-              </div>
+              {row.imageUrl&&<Field label="Image description" value={row.imageAlt} onChange={value=>update(row.key,'imageAlt',value)} />}
             </fieldset>
           ))}
-          {!drafts.length && <p className="rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-500">Choose Add floor plan to upload an image and enter its details. Imported plans are listed below.</p>}
+          {!!drafts.length&&<div className="flex flex-wrap gap-3">
+            <button className="console-action console-action-primary" disabled={busy||!!uploading||!changed.length} onClick={previewChanges}><Save size={16}/>Review changes</button>
+            <button className="console-action" disabled={busy||!!uploading} onClick={async()=>{if (!changed.length||await confirmAction('Discard unsaved floor plan changes?', 'Discard changes')) closePlan()}}>Cancel</button>
+            {original?.id&&<button className="console-action text-red-700" disabled={busy||!!uploading||!!changed.length} onClick={()=>setArchive(original)}>Archive {original.name}</button>}
+          </div>}
+          {archive&&<div role="group" aria-label="Confirm inventory change" className="space-y-2 rounded-lg border border-amber-400 p-4">
+            <p className="font-medium">{archive.active?'Archive':'Restore'} {archive.name} in {currentProperty.name}?</p>
+            <p className="text-sm">Only this plan will change. Archived plans remain available for restoration. Website publication is separate.</p>
+            <button className="console-action mr-3" disabled={busy} onClick={()=>setArchive(null)}>Cancel</button>
+            <button className="console-action console-action-primary" disabled={busy} onClick={()=>void confirmArchive(archive)}>Confirm {archive.active?'archive':'restore'}</button>
+          </div>}
+          {importPreview&&original&&drafts[0]&&<section className="space-y-3 rounded-xl border p-4" aria-live="polite">
+            <h3 className="font-semibold">{original.id?'Update':'Add'} {drafts[0].name} · {currentProperty.name}</h3>
+            {importPreview.errors.map((e,i)=><p key={i} className="text-sm text-red-700">{e.message.replaceAll('rentMax',labels.rentMax).replaceAll('rentMin',labels.rent).replaceAll('sqftMax',labels.sqftMax).replaceAll('sqftMin',labels.sqft)}</p>)}
+            <dl className="divide-y">{changed.map(k=><div key={k} className="grid gap-2 py-2 text-sm sm:grid-cols-3"><dt className="font-medium">{labels[k]}</dt><dd className="break-all">Before · {original[k]||'Empty'}</dd><dd className="break-all">After · {drafts[0][k]||'Empty'}</dd></div>)}</dl>
+            <p className="text-sm">Other plans and the published website will stay unchanged.</p>
+            {importPreview.canConfirm&&<button className="console-action console-action-primary" disabled={busy||!!uploading} onClick={confirmChanges}>Save {drafts[0].name}</button>}
+          </section>}
         </div>
-
-        <div className="mt-5 flex flex-wrap gap-3">
-          <button disabled={busy || !!uploading} onClick={previewChanges} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
-            <Save size={16} /> Review changes
-          </button>
-          {importPreview?.canConfirm && (
-            <button disabled={busy || !!uploading} onClick={confirmChanges} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
-              Save floor plans
-            </button>
-          )}
-        </div>
-
-        {importPreview && (
-          <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
-            <p className="font-medium text-slate-800">{importPreview.rows.length} floor plan(s) ready to save</p>
-            {importPreview.errors.map((item) => <p key={`${item.row}:${item.field}:${item.message}`} className="mt-1 text-red-600">Row {item.row}{item.field ? ` · ${item.field}` : ''}: {item.message}</p>)}
-          </div>
-        )}
       </section>
-
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="font-semibold text-slate-900">SiteForge inventory-only refresh</h2>
+      <div inert={!!drafts.length||!!archive||busy} className={drafts.length||archive?'opacity-60':''}>
+        <PropertyUnitsWorkbench key={revision} propertyId={currentProperty.id} allowCreate={false} onEditing={setReviewing} onManualEdit={canManage?id=>void openPlan(id):undefined}/>
+      </div>
+      <details inert={!!drafts.length||!!archive||reviewing} className="console-panel p-5">
+        <summary className="cursor-pointer font-semibold">Publish inventory changes to a website</summary>
+        <section className="mt-4">
         <p className="mt-1 text-sm text-slate-500">Update floor plan prices and availability on an existing website. Its design and other content stay unchanged.</p>
         {websites.length ? (
           <div className="mt-4 flex flex-wrap items-end gap-3">
@@ -409,24 +382,25 @@ export function ManualFloorPlansConsole({ onSaved }: { onSaved?: () => void }) {
                 ))}
               </select>
             </label>
-            <button disabled={busy || !!uploading || !websiteId} onClick={previewWebsiteRefresh} className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
-              <RefreshCw size={16} /> Build exact website preview
+            <button disabled={busy || !!uploading || !websiteId || !!drafts.length} onClick={previewWebsiteRefresh} className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+              <RefreshCw size={16} /> Preview website changes
             </button>
           </div>
-        ) : <p className="mt-4 rounded-lg bg-amber-50 p-4 text-sm text-amber-800">No SiteForge website with a current artifact is available for this property.</p>}
+        ) : <p className="mt-4 rounded-lg bg-amber-50 p-4 text-sm text-amber-800">This community has no website version to update yet.</p>}
 
         {revisionPreview && (
           <div className="mt-6 space-y-4">
             <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900">
-              Review all {revisionPreview.changedBlockCount} affected block(s). Publishing requires these exact artifact and inventory hashes.
+              Check all {revisionPreview.changedBlockCount} affected sections before publishing to the selected website.
             </div>
             <InventoryRevisionPreview blocks={revisionPreview.blocks} />
             <button disabled={busy || !!uploading} onClick={publishWebsiteRefresh} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
-              Publish this exact inventory-only revision
+              Publish these inventory changes
             </button>
           </div>
         )}
       </section>
+      </details>
     </div>
   )
 }
@@ -438,6 +412,7 @@ function Field({
   type = 'text',
   step,
   required,
+  readOnly,
 }: {
   label: string
   value: string
@@ -445,6 +420,7 @@ function Field({
   type?: string
   step?: string
   required?: boolean
+  readOnly?: boolean
 }) {
   return (
     <label className="text-sm font-medium text-slate-700">
@@ -454,6 +430,7 @@ function Field({
         onChange={(event) => onChange(event.target.value)}
         type={type}
         step={step}
+        readOnly={readOnly}
         required={required}
         min={type === 'number' ? 0 : undefined}
         className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal"

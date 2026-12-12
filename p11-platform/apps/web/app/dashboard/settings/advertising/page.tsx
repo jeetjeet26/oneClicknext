@@ -18,7 +18,7 @@ type Setup = {
 }
 
 const callbackMessages: Record<string, string> = {
-  connected: 'Google Ads is authorized. You can now link advertisers in Community Knowledge.',
+  connected: 'Google Ads is authorized. You can now link advertisers in Data imports.',
   manager: 'Google did not confirm access to that manager. Check the manager ID and choose a Google account with access.',
   declined: 'Google Ads authorization was declined. You can try again here.',
   invalid: 'This authorization request expired or was already used. Start a new one here.',
@@ -101,7 +101,7 @@ function AgencyAdvertisingPanel() {
       <section aria-labelledby="agency-google-ads" className="space-y-4 rounded-xl border border-border bg-card p-5">
         <h2 id="agency-google-ads" className="text-xl font-semibold">Google Ads</h2>
         <p className="text-sm text-muted-foreground">
-          Authorize the agency manager once. In Community Knowledge, link each community to its dedicated advertiser account.
+          Authorize the agency manager once. In Data imports, link each community to its dedicated advertiser account.
         </p>
         {message && <p role={callback === 'connected' ? 'status' : 'alert'} className="text-sm">{message}</p>}
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -143,7 +143,7 @@ function AgencyAdvertisingPanel() {
               {setup.authorized ? 'Reauthorize Google Ads' : 'Authorize Google Ads'}
             </button>
             {!setup.authorized && <button type="button" className="text-sm underline" onClick={() => setEditing(true)} disabled={busy}>Edit Google app</button>}
-            {setup.authorized && <Link className="text-sm underline" href="/dashboard/community?section=overview">Open community knowledge</Link>}
+            {setup.authorized && <Link className="text-sm underline" href="/dashboard/pipelines#connections">Link a community account</Link>}
           </div>}
         </>}
       </section>

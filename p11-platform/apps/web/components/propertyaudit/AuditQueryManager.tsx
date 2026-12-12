@@ -1,7 +1,7 @@
 'use client';
 import { humanize } from '@/utils/format/display'
 import { DecisionNote } from '@/components/ui/decision-note'
-import { useState } from 'react';
+import { useState, useEffect, useEffectEvent, useRef } from 'react';
 import type { AuditDecisionController, AuditQuery, AuditContext } from '@/utils/propertyaudit/use-audit-decisions';
 import { auditQueryFields, type AuditQueryFields } from '@/utils/propertyaudit/decision-contracts';
 import { generateAuditQueryProposal } from '@/utils/propertyaudit/query-proposal';
@@ -10,7 +10,8 @@ import { SeedKeywordUploadModal } from './query/SeedKeywordUploadModal';
 import { AuditPageButtons, useAuditPage, auditButton, auditField } from './AuditDecisionHistory';
 const blank: AuditQueryFields = { text: '', type: 'branded', geo: '', weight: 1, runCount: 1, isActive: true };
 const fields = (q: AuditQuery): AuditQueryFields => ({ text: q.text, type: q.type, geo: q.geo || '', weight: q.weight ?? 1, runCount: q.run_count ?? 1, isActive: q.is_active === true });
-export function AuditQueryManager({ controller: c }: {
+export function AuditQueryManager({ controller: c, prepare, onPrepared, onRun }: {
+    prepare?:boolean; onPrepared?:()=>void; onRun?:()=>void;
     controller: AuditDecisionController;
 }) {
     const [search, setSearch] = useState(''), [archive, setArchive] = useState('current'), [selected, setSelected] = useState<AuditQuery[]>([]), [reason, setReason] = useState(''), [edit, setEdit] = useState<{
@@ -29,6 +30,29 @@ export function AuditQueryManager({ controller: c }: {
         setError('');
         const rows = generateAuditQueryProposal(c.context, seeds).map(q => ({ text: q.text, type: q.type, geo: q.geo || '', weight: q.weight ?? 1, runCount: q.run_count ?? 1, isActive: q.is_active === true }));
         setProposal({ source: c.context, queries: rows, seeds });
+    }
+    const reviewed = useRef<HTMLElement>(null)
+    const preparePreview = useEffectEvent(()=>{generate();onPrepared?.()})
+    useEffect(()=>{
+      let disposed=false
+      if(prepare && c.context && !disabled)queueMicrotask(()=>{if(!disposed)preparePreview()})
+      return ()=>{disposed=true}
+    },[prepare,disabled,c.context])
+    const showingProposal=!!proposal
+    useEffect(()=>{if(showingProposal) reviewed.current?.focus()}, [showingProposal])
+    const grouped = new Map<string,number[]>()
+    const duplicateTexts = new Set(c.context?.queries.map(q=>q.text.toLowerCase().trim()))
+    const flagged=new Map<number,string>()
+    proposal?.queries.forEach((query,index)=>{
+      grouped.set(query.type,[...(grouped.get(query.type)||[]),index])
+      const normalized=query.text.toLowerCase().trim()
+      if(!normalized||/unknown city|undefined|\[city\]/i.test(query.text))flagged.set(index,'Check the location or missing text.')
+      else if(duplicateTexts.has(normalized))flagged.set(index,'This question duplicates another entry. Edit or remove it.')
+      else if(!query.geo)flagged.set(index,'Check the search location.')
+      duplicateTexts.add(normalized)
+    })
+    function changeGroup(indexes:number[],isActive:boolean) {
+      setProposal(p=>p && ({...p,queries:p.queries.map((q,i)=>indexes.includes(i)?{...q,isActive}:q)}))
     }
     async function save() {
         if (!edit)
@@ -64,6 +88,18 @@ export function AuditQueryManager({ controller: c }: {
             if (c.context)
                 setEdit({ query: null, source: c.context, fields: { ...blank } });
         }}>Add audit question</button><button className={auditButton} disabled={disabled} onClick={() => generate()}>Prepare property questions</button><button className={auditButton} disabled={disabled} onClick={() => setSeedOpen(true)}>Prepare from seed CSV</button><button className={auditButton} disabled={c.busy} onClick={() => { void c.refresh(); void page.load(); setSelected([]); }} aria-label="Refresh questions">Refresh</button></div>
+ {proposal && <section ref={reviewed} tabIndex={-1} aria-label="Proposed audit questions" className="space-y-3 rounded-lg border border-border p-4"><h4 className="font-medium">Review {proposal.queries.length} proposed questions</h4><p className="text-sm text-muted-foreground">Prepared from the saved property, brand, competitor names and {proposal.seeds.length} seed keywords. Edit or remove suggestions before saving. Existing questions remain; duplicate wording is held for review.</p><p className="text-sm">{proposal.queries.filter(q=>q.isActive).length} active · {flagged.size} suggestions to check</p>
+ {Array.from(grouped).map(([type,indexes])=><details key={type} open={indexes.some(i=>flagged.has(i))} className="rounded-lg border p-3">
+   <summary className="cursor-pointer font-medium">{humanize(type)} · {indexes.filter(i=>proposal.queries[i].isActive).length} of {indexes.length} active</summary>
+   <div className="my-2 flex flex-wrap gap-2">
+     <button className={auditButton} onClick={()=>changeGroup(indexes,true)}>Activate group</button>
+     <button className={auditButton} onClick={()=>changeGroup(indexes,false)}>Keep inactive</button>
+     <button className={auditButton} onClick={()=>setProposal({...proposal,queries:proposal.queries.filter((_,i)=>!indexes.includes(i))})}>Remove group</button>
+   </div>
+   <ol className="space-y-3">{indexes.map(i=>{const q=proposal.queries[i];return <li key={i} className="rounded border border-border p-3">{flagged.has(i)&&<p className="text-sm text-amber-800">{flagged.get(i)}</p>}<label className="block text-sm">Proposed question {i + 1}<textarea className={auditField} maxLength={2000} value={q.text} onChange={e => setProposal({ ...proposal, queries: proposal.queries.map((v, n) => n === i ? { ...v, text: e.target.value } : v) })}/></label><p className="text-xs text-muted-foreground">{q.type} · {q.geo} · weight {q.weight}</p><label className="mr-3 text-sm"><input type="checkbox" checked={q.isActive} onChange={e => setProposal({ ...proposal, queries: proposal.queries.map((v, n) => n === i ? { ...v, isActive: e.target.checked } : v) })}/> Activate</label><button className={auditButton} onClick={() => setProposal({ ...proposal, queries: proposal.queries.filter((_, n) => n !== i) })}>Remove suggestion {i + 1}</button></li>})}</ol></details>)}
+ {proposal.queries.length>100&&<p role="alert">Remove {proposal.queries.length-100} questions to fit the 100-question limit per save.</p>}
+ <div className="flex flex-wrap gap-2"><button className={auditButton} disabled={disabled || proposal.queries.length === 0 || proposal.queries.length > 100} onClick={() => void accept()}>Save reviewed question set</button><button className={auditButton} disabled={c.busy} onClick={() => setProposal(null)}>Discard proposal</button></div></section>}
+ {onRun && !!c.context?.queryCount && !proposal && <button className={auditButton} disabled={disabled} onClick={onRun}>Review run with {c.context.queryCount} active questions</button>}
  <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Find audit questions<input className={auditField} maxLength={200} value={search} onChange={e => { setSearch(e.target.value); setSelected([]); }}/></label><label className="text-sm">Question inventory<select className={auditField} value={archive} onChange={e => { setArchive(e.target.value); setSelected([]); }}><option value="current">Current, including inactive</option><option value="archived">Archived</option></select></label></div>{page.error && <p role="alert" className="text-sm text-red-700">{page.error}</p>}
  <ul className="space-y-2">{(page.data?.items as unknown as AuditQuery[] || []).map(q => <li key={q.id} className="flex items-start gap-3 rounded-lg border border-border p-3 text-sm"><input aria-label={`Select ${q.text}`} type="checkbox" disabled={disabled} checked={selected.some(s => s.id === q.id)} onChange={e => setSelected(old => e.target.checked ? [...old.filter(s => s.id !== q.id), q] : old.filter(s => s.id !== q.id))}/><div className="min-w-0 flex-1"><p className="whitespace-pre-wrap break-words">{q.text}</p><p className="mt-1 text-xs text-muted-foreground">{humanize(q.type)} · {q.archived_at ? 'Archived' : q.is_active ? 'Active' : 'Inactive'} · weight {q.weight ?? 1} · {q.geo || 'No location specified'}</p></div>{!q.archived_at && <button className={auditButton} disabled={disabled} onClick={() => {
                     if (c.context)
@@ -71,6 +107,5 @@ export function AuditQueryManager({ controller: c }: {
                 }}>Edit question</button>}</li>)}</ul><AuditPageButtons page={page} label="questions"/>
  <DecisionNote><label className="block text-sm">Note (optional)<textarea className={auditField} maxLength={2000} value={reason} onChange={e => setReason(e.target.value)}/></label></DecisionNote>{selected.length > 0 && <div className="flex flex-wrap items-center gap-2"><span className="text-sm">{selected.length} selected</span><button className={auditButton} disabled={disabled || selected.length > 100} onClick={() => void selectionDecision()}>{archive === 'archived' ? 'Restore selected as inactive' : 'Archive selected questions'}</button><button className={auditButton} onClick={() => setSelected([])}>Clear selection</button></div>}
  {edit && <form aria-label="Audit question form" className="space-y-3 rounded-lg border border-border p-4" onSubmit={e => { e.preventDefault(); void save(); }}><h4 className="font-medium">{edit.query ? 'Edit captured question version' : 'New question'}</h4><label className="block text-sm">Question text<textarea required className={auditField} maxLength={2000} value={edit.fields.text} onChange={e => setEdit({ ...edit, fields: { ...edit.fields, text: e.target.value } })}/></label><div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Question type<select className={auditField} value={edit.fields.type} onChange={e => setEdit({ ...edit, fields: { ...edit.fields, type: e.target.value as AuditQueryFields['type'] } })}>{['branded', 'category', 'comparison', 'local', 'faq', 'voice_search'].map(t => <option key={t} value={t}>{humanize(t)}</option>)}</select></label><label className="text-sm">Location<input className={auditField} maxLength={300} value={edit.fields.geo} onChange={e => setEdit({ ...edit, fields: { ...edit.fields, geo: e.target.value } })}/></label><label className="text-sm">Question weight<input type="number" min={0.5} max={2} step={0.1} className={auditField} value={edit.fields.weight} onChange={e => setEdit({ ...edit, fields: { ...edit.fields, weight: Number(e.target.value) } })}/></label><label className="text-sm">Default repeats<input type="number" min={1} max={5} step={1} className={auditField} value={edit.fields.runCount} onChange={e => setEdit({ ...edit, fields: { ...edit.fields, runCount: Number(e.target.value) } })}/></label></div><label className="flex gap-2 text-sm"><input type="checkbox" checked={edit.fields.isActive} onChange={e => setEdit({ ...edit, fields: { ...edit.fields, isActive: e.target.checked } })}/>Active for future runs</label><p className="text-xs text-muted-foreground">The reviewed run repeat count applies to all its selected questions.</p><div className="flex gap-2"><button className={auditButton} type="submit" disabled={disabled}>Save question decision</button><button type="button" className={auditButton} disabled={c.busy} onClick={() => setEdit(null)}>Close question draft</button></div></form>}
- {proposal && <section aria-label="Proposed audit questions" className="space-y-3 rounded-lg border border-border p-4"><h4 className="font-medium">Review {proposal.queries.length} proposed questions</h4><p className="text-sm text-muted-foreground">Prepared from the saved property, brand, competitor names and {proposal.seeds.length} seed keywords. Edit or remove suggestions before saving. Existing questions remain; duplicate wording is held for review.</p><ol className="max-h-96 space-y-3 overflow-y-auto">{proposal.queries.map((q, i) => <li key={i} className="rounded border border-border p-3"><label className="block text-sm">Proposed question {i + 1}<textarea className={auditField} maxLength={2000} value={q.text} onChange={e => setProposal({ ...proposal, queries: proposal.queries.map((v, n) => n === i ? { ...v, text: e.target.value } : v) })}/></label><p className="text-xs text-muted-foreground">{q.type} · {q.geo} · weight {q.weight}</p><label className="mr-3 text-sm"><input type="checkbox" checked={q.isActive} onChange={e => setProposal({ ...proposal, queries: proposal.queries.map((v, n) => n === i ? { ...v, isActive: e.target.checked } : v) })}/> Activate</label><button className={auditButton} onClick={() => setProposal({ ...proposal, queries: proposal.queries.filter((_, n) => n !== i) })}>Remove suggestion {i + 1}</button></li>)}</ol><div className="flex gap-2"><button className={auditButton} disabled={disabled || proposal.queries.length === 0 || proposal.queries.length > 100} onClick={() => void accept()}>Save reviewed question set</button><button className={auditButton} disabled={c.busy} onClick={() => setProposal(null)}>Discard proposal</button></div></section>}
  <SeedKeywordUploadModal isOpen={seedOpen} onClose={() => setSeedOpen(false)} onGenerate={async (seeds) => generate(seeds)} isGenerating={false} propertyName={c.context?.property.name}/></section>;
 }

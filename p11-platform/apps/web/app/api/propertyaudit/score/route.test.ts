@@ -68,6 +68,37 @@ describe('propertyaudit score route', () => {
     await expect(response.json()).resolves.toEqual({ error: 'Forbidden' })
   })
 
+  it.each([true,false])('keeps opposite movements separate and withholds a changed baseline (comparable %s)', async (comparable) => {
+    authGetUserMock.mockResolvedValue({data: {user: {id: 'user-1'}}, error: null})
+    validatePropertyAccessMock.mockResolvedValue({authorized: true})
+    const sample = (id:string, current:boolean) => {
+      const questions = [
+        {id:'a', text:'What is Epoca?', type:'branded', weight:1},
+        {id:'b', text:'New homes near Otay Ranch', type:'category', weight:1.2},
+      ]
+      return {
+        run: {id, surface:'chatgpt', started_at:current ? '2026-09-15' : '2026-08-01', model_name:comparable || current ? 'model-a' : 'model-b'},
+        job: {snapshot: {property:{name:'Epoca'},config:{}}}, scores: [],
+        items: questions.map(query=>({query, answerId:id+query.id, state:'completed'})),
+        answers: questions.map(query=>({answer:{id:id+query.id, query_id:query.id, presence:query.id==='a' ? !current : current,
+          llm_rank:null, link_rank:null, sov:null, flags:[], answer_summary:'Measured result.'}, citations:[]})),
+      }
+    }
+    readMeasurementsMock.mockResolvedValue({state:'ready', runs:[sample('latest',true), sample('prior',false)]})
+    const {GET} = await import('./route')
+    const response = await GET(makeNextRequest('http://localhost/api/propertyaudit/score?propertyId=property-1'))
+    const {score} = await response.json()
+    expect(score).toMatchObject({brandedRecognitionPct:0, discoveryMentionPct:100})
+    expect(score.evidence.basis).toMatchObject({brand:{answers:1,mentions:0},discovery:{answers:1,mentions:1}})
+    if (comparable) {
+      expect(score.evidence.previous).toMatchObject({brand:100,discovery:0,runs:[{id:'prior',date:'2026-08-01'}]})
+      expect(score.trend).toMatchObject({direction:'up',metric:'discoveryMentionPct'})
+    } else {
+      expect(score.evidence.previous).toBeNull()
+      expect(score.trend).toBeNull()
+    }
+  })
+
   it('recomputes branded and discovery rates from collapsed v1 answers', async () => {
     authGetUserMock.mockResolvedValue({
       data: { user: { id: 'user-1' } },

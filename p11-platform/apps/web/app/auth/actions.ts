@@ -46,7 +46,7 @@ export async function signIn(
   if(identity.error)return{error:'Your account access could not be confirmed. Please try again.'}
   const isClient=!!identity.data&&typeof identity.data==='object'&&!Array.isArray(identity.data)&&identity.data.kind==='client'
   revalidatePath('/', 'layout')
-  redirect(isClient?clientRedirect(redirectTo??'/client'):accountAuthRedirect(redirectTo,!!profile.org_id))
+  redirect(isClient?clientRedirect(localRedirect(redirectTo)):accountAuthRedirect(redirectTo,!!profile.org_id))
 }
 
 export async function signUp(
@@ -93,6 +93,12 @@ export async function signOut() {
   redirect('/auth/login')
 }
 
+export async function switchClientAccount(): Promise<void> {
+  await recordedCurrentSignOut()
+  revalidatePath('/', 'layout')
+  redirect('/auth/login?redirect=%2Fjoin%2Fclient')
+}
+
 export async function switchTeamAccount(): Promise<void> {
   await recordedCurrentSignOut()
   revalidatePath('/', 'layout')
@@ -112,7 +118,7 @@ export async function signInWithGoogle(formData: FormData): Promise<void> {
   })
 
   if (error) {
-    redirect(`/auth/login?error=${encodeURIComponent(error.message)}`)
+    redirect(`/auth/login?error=${encodeURIComponent(error.message)}&redirect=${encodeURIComponent(nextPath)}`)
   }
 
   if (data.url) {

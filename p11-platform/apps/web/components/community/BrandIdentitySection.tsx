@@ -1,10 +1,24 @@
 'use client'
 
-import { Sparkles, Eye, Download, Palette, Plus, FileText } from 'lucide-react'
+import { Sparkles, Eye, Download, Palette, FileText } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+
 import Link from 'next/link'
 import { PropertyBrandInsightsCard } from '@/components/brandforge/PropertyBrandInsightsCard'
+
+interface BrandStatus {
+  revision: number
+  approvedSections: number
+  isComplete: boolean
+  generationStatus: string
+  currentStep?: number
+  brandName?: string
+  progress: number
+  statusMessage?: string
+  nextRecommendedAction?: string
+  pdfUrl?: string
+  colors?: {primary?:{hex:string};secondary?:{hex:string};accents?:{hex:string}[]}
+}
 
 interface BrandIdentitySectionProps {
   propertyId: string
@@ -12,38 +26,40 @@ interface BrandIdentitySectionProps {
 }
 
 export function BrandIdentitySection({ propertyId, propertyName }: BrandIdentitySectionProps) {
-  const router = useRouter()
-  const [brandAsset, setBrandAsset] = useState<any>(null)
+  const [error, setError] = useState(false)
+  const [brandAsset, setBrandAsset] = useState<BrandStatus|null>(null)
   const [hasDocuments, setHasDocuments] = useState(false)
   const [loading, setLoading] = useState(true)
 
+  const [refresh,setRefresh] = useState(0)
   useEffect(() => {
-    fetchBrandData()
-  }, [propertyId])
-
-  async function fetchBrandData() {
-    try {
-      // Check for formal brand book
-      const brandRes = await fetch(`/api/brandforge/status?propertyId=${propertyId}`)
-      const brandData = await brandRes.json()
-      
-      if (brandData.exists) {
-        setBrandAsset(brandData.brandAsset)
+    const controller = new AbortController()
+    async function load() {
+      setLoading(true)
+      setError(false)
+      try {
+        const response = await fetch('/api/brandforge/status?propertyId='+propertyId, {signal:controller.signal, cache:'no-store'})
+        if(!response.ok) throw Error()
+        const data=await response.json()
+        if(controller.signal.aborted)return
+        setBrandAsset(data.brandAsset ?? null)
+        setHasDocuments(false)
+        if(!data.exists){
+          const docs=await fetch('/api/documents?propertyId='+propertyId, {signal:controller.signal})
+          if(docs.ok) {
+            const value=await docs.json()
+            if(!controller.signal.aborted)setHasDocuments(Boolean(value.documents?.length))
+          }
+        }
+      } catch {
+        if(!controller.signal.aborted)setError(true)
+      } finally {
+        if(!controller.signal.aborted)setLoading(false)
       }
-
-      // Check for existing documents (for insights extraction)
-      const docsRes = await fetch(`/api/documents?propertyId=${propertyId}`)
-      const docsData = await docsRes.json()
-      
-      if (docsData.documents && docsData.documents.length > 0) {
-        setHasDocuments(true)
-      }
-    } catch (err) {
-      console.error('Failed to fetch brand data:', err)
-    } finally {
-      setLoading(false)
     }
-  }
+    void load()
+    return ()=>controller.abort()
+  }, [propertyId,refresh])
 
   if (loading) {
     return (
@@ -54,27 +70,33 @@ export function BrandIdentitySection({ propertyId, propertyName }: BrandIdentity
     )
   }
 
+  if (error) return <section role="alert" className="console-panel p-5">Brand status unavailable. <button type="button" className="underline" onClick={()=>setRefresh(n=>n+1)}>Retry</button></section>
   // If formal brand book exists, show that
   if (brandAsset) {
     return <FormalBrandBookCard brandAsset={brandAsset} propertyId={propertyId} />
   }
 
-  // If documents exist, show AI-extracted insights (MarketVision style)
-  if (hasDocuments) {
-    return <PropertyBrandInsightsCard propertyId={propertyId} propertyName={propertyName} />
-  }
-
-  // No brand data at all
-  return null
+  return <section className="space-y-4">
+    <div className="console-panel p-5">
+      <h2 className="text-lg font-semibold">Brand</h2>
+      <p className="mt-1 text-sm text-slate-600">Use a website or brand package, or create a brand for {propertyName}.</p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <Link className="console-action console-action-primary" href={`/dashboard/brandforge/${propertyId}/import`}>Import existing brand</Link>
+        <Link className="console-action" href={`/dashboard/brandforge/${propertyId}/create`}>Create brand book</Link>
+        <Link className="console-action" href={`/dashboard/brandforge/${propertyId}/assets`}>Review brand assets</Link>
+      </div>
+    </div>
+    {hasDocuments && <PropertyBrandInsightsCard propertyId={propertyId} propertyName={propertyName} />}
+  </section>
 }
 
 // Formal brand book card (when generated via BrandForge)
-function FormalBrandBookCard({ brandAsset, propertyId }: any) {
+function FormalBrandBookCard({ brandAsset, propertyId }: {brandAsset:BrandStatus;propertyId:string}) {
 
   const colors = [
     brandAsset.colors?.primary?.hex,
     brandAsset.colors?.secondary?.hex,
-    ...(brandAsset.colors?.accents?.map((a: any) => a.hex) || [])
+    ...(brandAsset.colors?.accents?.map(a => a.hex) || [])
   ].filter(Boolean)
 
   return (
@@ -86,7 +108,7 @@ function FormalBrandBookCard({ brandAsset, propertyId }: any) {
             Brand book
           </h3>
           <p className="text-sm text-gray-500 mt-1">
-            Generated via BrandForge AI
+            BrandForge · revision {brandAsset.revision}
           </p>
         </div>
       </div>
@@ -106,7 +128,7 @@ function FormalBrandBookCard({ brandAsset, propertyId }: any) {
       )}
 
       {/* Brand Stats Grid */}
-      <div className="grid grid-cols-3 gap-4 mb-4">
+      <div className="grid gap-3 sm:grid-cols-3 mb-4">
         <div className="bg-gray-50 rounded-lg p-3 text-center">
           <Palette className="w-4 h-4 text-indigo-600 mx-auto mb-1" />
           <p className="text-xs font-medium text-gray-500">Brand name</p>
@@ -138,12 +160,15 @@ function FormalBrandBookCard({ brandAsset, propertyId }: any) {
       )}
 
       {/* Footer */}
-      <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-gray-100">
         <div className="text-xs text-gray-500">
           {brandAsset.isComplete ? 'Complete' : 'In Progress'}
         </div>
         
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-3">
+          {!brandAsset.isComplete && <Link className="console-action console-action-primary" href={`/dashboard/brandforge/${propertyId}/create`}>
+            {['draft','conversation'].includes(brandAsset.generationStatus)?'Continue brand strategy':'Continue section '+Math.min(12,brandAsset.currentStep || 1)+' of 12'}
+          </Link>}
           <Link
             href={`/dashboard/brandforge/${propertyId}`}
             className="text-sm text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1"

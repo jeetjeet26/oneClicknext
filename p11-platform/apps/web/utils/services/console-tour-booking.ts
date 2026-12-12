@@ -4,7 +4,7 @@ import {createServiceClient} from '@/utils/supabase/admin'
 export const consoleBookingSchema=z.object({
  requestId:z.string().uuid(),tourDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>{const d=new Date(`${v}T00:00:00Z`);return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v}),
  tourTime:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),tourType:z.enum(['in_person','virtual','self_guided']).default('in_person'),
- notes:z.string().trim().max(2000).nullable().optional(),sendConfirmation:z.boolean().default(true),assignedAgentId:z.string().uuid().nullable().optional(),
+ notes:z.string().trim().max(2000).nullable().optional(),sendConfirmation:z.boolean().default(false),assignedAgentId:z.string().uuid().nullable().optional(),
 })
 export type BookingContext={timezone:string|null;today:string|null;lastDate:string|null}
 export type ConsoleBookingResult={state:string;tour?:{id:string;tour_date:string;tour_time:string;tour_type:string;status:string;schedule_version:number};leadStatus?:string;confirmation?:'queued'|'needs_contact'|'not_requested'|'accepted'|'review'|'not_sent';confirmationWorkId?:string|null;deliveryPaused?:boolean;actionEventId?:string}

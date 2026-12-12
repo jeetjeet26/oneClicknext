@@ -213,6 +213,14 @@ describe("property intelligence boundaries", () => {
       evaluateExperiment(document(plan, "experiment"), [], "2026-10-07").ready,
     ).toBe(false);
   });
+  it("routes named changes to the requested measure and respects campaign coverage", () => {
+    const data = {
+      properties: [{ score: {id:'1',name:'Test',outcome:'for_sale',tours:4,clicks:5,previous:{tours:2,clicks:3},comparisonReason:'Comparison paused.'}, insights:[] }],
+      start: '2026-10-01', end:'2026-10-07',
+    } as unknown as Portfolio;
+    expect(answerPortfolioQuestion("What changed in recorded tours?", data).answer[0]).toContain("4 appointments vs 2")
+    expect(answerPortfolioQuestion("What changed in clicks?", data).answer[0]).toContain("Comparison paused.")
+  });
   it("refuses budget forecasts and ambiguous relative dates", () => {
     const data = {
       properties: [],

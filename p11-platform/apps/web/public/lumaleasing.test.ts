@@ -203,3 +203,45 @@ it('renders the unsaved widget appearance without initializing a visitor or cont
   expect(frame.inert).toBe(true)
   for (const value of Object.values(draft)) expect(frame.innerHTML).toContain(value)
 })
+
+describe('visitor questions',()=>{
+ function session(simulate=false){
+   const document=widgetDocument()
+   const input={value:'',focus:vi.fn()}
+   const send=vi.fn().mockResolvedValue({ok:true,data:{content:'Welcome'}})
+   const browser={location:{href:'https://example.com'},addEventListener:vi.fn()} as unknown as {submit:()=>Promise<void>,queue:()=>string,messages:()=>Array<{content:string}>}
+   const source=widgetSource.replace('  // The sandboxed console preview',`
+      config={requireEmailBeforeChat:true}
+      renderWidget=()=>{}
+      finishRequest=()=>{}
+      postChat=send
+      window.submit=sendMessage
+      window.queue=()=>pendingQuestion
+      window.messages=()=>messages
+      return
+      // The sandboxed console preview`)
+   runInNewContext(source,{
+     document:{...document,currentScript:{...document.currentScript,dataset:{appearancePreview:simulate?'yes':undefined}},getElementById:()=>input},
+     localStorage:storage(),sessionStorage:storage(),window:browser,URL,console,send
+   })
+   return {enter:async(value:string)=>{input.value=value;await browser.submit()},browser,send}
+ }
+ it('keeps the initial question pending through invalid email attempts and sends it once',async()=>{
+   const {enter,browser,send}=session()
+   await enter('Can I tour Saturday?')
+   await enter('invalid')
+   expect(send).not.toHaveBeenCalled()
+   expect(browser.queue()).toBe('Can I tour Saturday?')
+   await enter('jamie@example.org')
+   expect(browser.queue()).toBe('')
+   expect(send).toHaveBeenCalledTimes(1)
+   expect(send).toHaveBeenCalledWith(expect.objectContaining({messages:[{role:'user',content:'Can I tour Saturday?'}],leadInfo:expect.objectContaining({email:'jamie@example.org'})}))
+ })
+ it('answers a simulated visit request locally',async()=>{
+   const {enter,browser,send}=session(true)
+   await enter('I would like a tour')
+   await enter('jamie@example.org')
+   expect(send).not.toHaveBeenCalled()
+   expect(browser.messages().at(-1)?.content).toContain('No appointment will be booked')
+ })
+})

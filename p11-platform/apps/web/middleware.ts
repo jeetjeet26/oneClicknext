@@ -1,3 +1,4 @@
+import {localAuthRedirect, staffLanding} from '@/utils/auth/redirect'
 import {clientApiAllowed,clientPageAllowed} from '@/utils/client-portal/routing'
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
@@ -72,7 +73,12 @@ export async function middleware(request: NextRequest) {
     if(isClient){
       if(isApi)return clientApiAllowed(path,request.method)?supabaseResponse:NextResponse.json({error:'This client account has read-only access to its assigned properties.'},{status:403,headers:{'Cache-Control':'private, no-store'}})
       if(!clientPageAllowed(path)||path==='/auth/login'&&request.nextUrl.searchParams.get('reauth')!=='1'||path==='/auth/signup'){
-        const url=request.nextUrl.clone();url.pathname='/client';url.search='';return NextResponse.redirect(url)
+        const url=request.nextUrl.clone();
+        if (path === '/auth/login') {
+          const target = localAuthRedirect(request.nextUrl.searchParams.get('redirect'))
+          if (clientPageAllowed(target.split('?')[0])) return NextResponse.redirect(new URL(target, url.origin))
+        }
+        url.pathname='/client';url.search='';return NextResponse.redirect(url)
       }
       return supabaseResponse
     }
@@ -90,7 +96,8 @@ export async function middleware(request: NextRequest) {
   if (!user && !isPublicRoute && !isOnboardingRoute && request.nextUrl.pathname !== '/') {
     const url = request.nextUrl.clone()
     url.pathname = '/auth/login'
-    url.searchParams.set('redirect', request.nextUrl.pathname)
+    url.search = ''
+    url.searchParams.set('redirect', localAuthRedirect(request.nextUrl.pathname + request.nextUrl.search))
     return NextResponse.redirect(url)
   }
 
@@ -124,14 +131,14 @@ export async function middleware(request: NextRequest) {
   // Redirect to dashboard if user is authenticated and trying to access auth pages
   if (user && isPublicRoute && ['/auth/login','/auth/signup'].includes(request.nextUrl.pathname) && !(request.nextUrl.pathname === '/auth/login' && request.nextUrl.searchParams.get('reauth') === '1')) {
     const url = request.nextUrl.clone()
-    url.pathname = '/dashboard'
-    return NextResponse.redirect(url)
+    const destination = localAuthRedirect(request.nextUrl.searchParams.get('redirect'))
+    return NextResponse.redirect(new URL(destination, url.origin))
   }
 
   // Redirect root to dashboard if authenticated, otherwise to login
   if (request.nextUrl.pathname === '/') {
     const url = request.nextUrl.clone()
-    url.pathname = user ? '/dashboard' : '/auth/login'
+    url.pathname = user ? staffLanding : '/auth/login'
     return NextResponse.redirect(url)
   }
 

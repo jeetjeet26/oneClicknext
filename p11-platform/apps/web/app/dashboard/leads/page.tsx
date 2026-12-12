@@ -1,4 +1,6 @@
 'use client';
+import { pageSelection, pageAfterRefresh, leadStage } from '@/utils/leads/lead-queue'
+import { LeadSyncReview, readDestination } from '@/components/leads/LeadSyncReview'
 import { label } from '@/utils/format/display'
 import { syncLeadBatch } from '@/utils/crm/prepare-lead-batch';
 import {LumaConversationInbox} from '@/components/lumaleasing/LumaConversationInbox';
@@ -13,7 +15,7 @@ import { useState, useEffect, useCallback, useRef, Fragment } from 'react';
 import type { TourCorrection } from '@/utils/services/tour-outcomes';
 import { TourOutcomeForm, type SavedTourOutcome } from '@/components/leads/TourOutcomeForm';
 import { usePropertyContext } from '@/components/layout/PropertyContext';
-import { Search, ChevronDown, ChevronLeft, ChevronRight, Mail, Phone, Calendar, RefreshCw, Sparkles, Users, User, X, MoreVertical, MessageSquare, CheckCircle2, Clock, Home, XCircle, Plus, Zap, Pause, Play, Square, Send, BedDouble, FileText, MapPin, Settings, Database, Link2, Upload, Loader2, SkipForward, AlertTriangle } from 'lucide-react';
+import { Mail, Phone, Calendar, RefreshCw, Sparkles, X, MessageSquare, CheckCircle2, Clock, Home, XCircle, Plus, Zap, Pause, Play, Square, Send, BedDouble, FileText, MapPin, Settings, Link2, Loader2, SkipForward, AlertTriangle } from 'lucide-react';
 import { formatDistanceToNow, format, parseISO, isAfter } from 'date-fns';
 import { TourScheduleModal } from '@/components/leads/TourScheduleModal';
 import { ActivityTimeline } from '@/components/leads/ActivityTimeline';
@@ -150,18 +152,19 @@ const WORKFLOW_STATUS_CONFIG = {
 function StatusBadge({ status }: {
     status: Lead['status'];
 }) {
+    const {currentProperty} = usePropertyContext();
     const config = STATUS_CONFIG[status] || UNKNOWN_STATUS;
     const Icon = config.icon;
     return (<span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${config.color}`}>
       <Icon size={12}/>
-      {config.label}
+      {leadStage(status,currentProperty.model?.transaction)}
     </span>);
 }
 function ScoreBadge({ score }: {
     score?: number | null;
     bucket?: string | null;
 }) {
-    if (!score)
+    if (score == null)
         return null;
     const getColor = () => {
         if (score >= 70)
@@ -183,9 +186,10 @@ function LeadRow({ lead, onStatusChange, onSelect, isSelected, onToggleSelect, c
     onToggleSelect: (leadId: string) => void;
     canManage: boolean;
 }) {
-    const [showStatusMenu, setShowStatusMenu] = useState(false);
-    const config = STATUS_CONFIG[lead.status] || UNKNOWN_STATUS;
-    const lastTouchAt = lead.updated_at || lead.created_at;
+    const {currentProperty}=usePropertyContext();
+    const model=currentProperty.model?.transaction;
+    const name=[lead.first_name,lead.last_name].filter(Boolean).join(' ')||lead.email||lead.phone||'Unnamed lead';
+    const contact=lead.last_contacted_at ? new Date(lead.last_contacted_at) : null;
     const getCRMSyncBadge = () => {
         if (!lead.crm_sync_status)
             return null;
@@ -207,74 +211,25 @@ function LeadRow({ lead, onStatusChange, onSelect, isSelected, onToggleSelect, c
         <span className={syncStatus.color}>{syncStatus.label}</span>
       </div>);
     };
-    return (<tr className={`border-b border-border hover:brightness-95 transition ${config.bgLight}`}>
-      <td className="px-4 py-4" onClick={(e) => e.stopPropagation()}>
-        <input type="checkbox" checked={isSelected} onChange={() => onToggleSelect(lead.id)} className="w-4 h-4 text-teal-600 border-input rounded focus:ring-teal-500 cursor-pointer"/>
-      </td>
-      <td className="px-4 py-4 cursor-pointer" onClick={() => onSelect(lead)}>
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-full bg-primary flex items-center justify-center text-white font-medium text-sm shadow-sm">
-            {lead.first_name[0]}{lead.last_name[0]}
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <p className="font-medium text-foreground">{lead.first_name} {lead.last_name}</p>
-              <ScoreBadge score={lead.score} bucket={lead.score_bucket}/>
-              {getCRMSyncBadge()}
-            </div>
-            <p className="text-sm text-muted-foreground">{lead.email}</p>
-          </div>
-        </div>
-      </td>
-      <td className="px-4 py-4">
-        <div className="relative" onClick={e => e.stopPropagation()}>
-          <button disabled={!canManage} onClick={() => setShowStatusMenu(!showStatusMenu)} className="hover:opacity-80 transition-opacity">
-            <StatusBadge status={lead.status}/>
-          </button>
-          
-          {showStatusMenu && (<>
-              <div className="fixed inset-0 z-10" onClick={() => setShowStatusMenu(false)}/>
-              <div className="absolute top-full left-0 mt-1 bg-card rounded-lg shadow-lg border border-border py-1 z-20 min-w-[160px]">
-                {Object.entries(STATUS_CONFIG).map(([key, config]) => {
-                const Icon = config.icon;
-                return (<button key={key} onClick={() => {
-                        onStatusChange(lead.id, key as Lead['status']);
-                        setShowStatusMenu(false);
-                    }} className={`w-full px-3 py-2 text-left text-sm hover:bg-muted flex items-center gap-2 ${lead.status === key ? 'bg-muted font-medium' : ''}`}>
-                      <Icon size={14}/>
-                      {config.label}
-                    </button>);
-            })}
-              </div>
-            </>)}
-        </div>
-      </td>
-      <td className="px-4 py-4">
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-secondary text-muted-foreground">
-          {label(lead.source)}
-        </span>
-      </td>
-      <td className="px-4 py-4">
-        {lead.phone ? (<a href={`tel:${lead.phone}`} className="text-sm text-muted-foreground hover:text-primary flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
-            <Phone size={14}/>
-            {lead.phone}
-          </a>) : (<span className="text-sm text-slate-400">—</span>)}
-      </td>
-      <td className="px-4 py-4">
-        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <Clock size={14}/>
-          {formatDistanceToNow(new Date(lastTouchAt), { addSuffix: true })}
-        </div>
-      </td>
-      <td className="px-4 py-4">
-        <button onClick={e => {
-            e.stopPropagation();
-            onSelect(lead);
-        }} className="p-1.5 hover:bg-slate-200 rounded-md transition-colors">
-          <MoreVertical size={16} className="text-slate-400"/>
-        </button>
-      </td>
-    </tr>);
+    return <li className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-3 md:px-4 lg:grid-cols-[auto_minmax(0,2fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_auto]">
+      <input type="checkbox" aria-label={'Select '+name} disabled={!canManage} checked={isSelected} onChange={() => onToggleSelect(lead.id)} className="h-5 w-5 cursor-pointer"/>
+      <div className="min-w-0 space-y-1">
+        <button className="text-left font-semibold break-words hover:underline" onClick={()=>onSelect(lead)}>{name}</button> <ScoreBadge score={lead.score} bucket={lead.score_bucket}/>
+        <p className="break-all text-sm text-muted-foreground">{lead.email}{lead.phone && <a className="ml-1 inline-flex items-center gap-1 underline" href={'tel:'+lead.phone}><Phone size={12}/>{lead.phone}</a>}</p>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">{label(lead.source)} {getCRMSyncBadge()}</div>
+      </div>
+      <div className="col-start-2 min-w-0 lg:col-start-auto">
+        <select className="min-h-10 w-full max-w-48 rounded-lg border border-border bg-card px-2 text-sm" aria-label={'Status for '+name} disabled={!canManage} value={lead.status} onChange={e=>onStatusChange(lead.id,e.target.value as Lead['status'])}>
+          {Object.keys(STATUS_CONFIG).filter(key=>key!=='lost'&&(key!=='leased'||lead.status===key||model==='rental'||model==='commercial_lease')).map(key=><option key={key} value={key}>{leadStage(key,model)}</option>)}
+          <optgroup label="Closed outcome"><option value="lost">Lost</option></optgroup>
+        </select>
+      </div>
+      <div className="col-span-2 col-start-2 text-sm lg:col-span-1 lg:col-start-auto">
+        <span className="text-xs text-muted-foreground">Last contacted </span>
+        {contact&&Number.isFinite(contact.getTime())?<time className="block" dateTime={contact.toISOString()} title={contact.toLocaleString()}>{formatDistanceToNow(contact,{addSuffix:true})}</time>:<span className="font-medium">No contact recorded</span>}
+      </div>
+      <button aria-label={'Open lead '+name} onClick={()=>onSelect(lead)} className="console-action col-start-3 row-start-1 lg:col-start-auto lg:row-start-auto">Open</button>
+    </li>
 }
 function WorkflowStatus({ workflow, onAction, busy }: {
     busy: boolean;
@@ -384,7 +339,7 @@ function SendMessageModal({ isOpen, onClose, lead, onSent }: {
     propertyId: string;
     onSent: () => void;
 }) {
-    const [channel, setChannel] = useState<'sms' | 'email'>('sms');
+    const [channel, setChannel] = useState<'sms' | 'email'>(lead.phone?'sms':'email');
     const [message, setMessage] = useState('');
     const [subject, setSubject] = useState('');
     const [loading, setLoading] = useState(false);
@@ -427,7 +382,7 @@ function SendMessageModal({ isOpen, onClose, lead, onSent }: {
     return (<>
       <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60]" onClick={onClose}/>
       <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-        <div className="modal-light-mode bg-card rounded-2xl shadow-2xl w-full max-w-md animate-in fade-in zoom-in-95 duration-200">
+        <div className="modal-light-mode bg-card rounded-2xl shadow-2xl max-h-[90dvh] overflow-y-auto w-full max-w-md animate-in fade-in zoom-in-95 duration-200">
           <div className="border-b border-border px-6 py-4 flex items-center justify-between">
             <h3 className="text-lg font-semibold text-foreground flex items-center gap-2">
               <Send className="text-primary" size={20}/>
@@ -608,6 +563,8 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
     propertyId: string;
     controller: LeadRecordController;
 }) {
+    const {currentProperty}=usePropertyContext();
+    const model=currentProperty.model?.transaction;
     const [workflow, setWorkflow] = useState<Workflow | null>(null);
     const [workflowBusy, setWorkflowBusy] = useState(false), [workflowError, setWorkflowError] = useState(''), [workflowLoading, setWorkflowLoading] = useState(true);
     const workflowActionIdentity = useRef<{
@@ -619,7 +576,7 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
     const [outcomeNotice, setOutcomeNotice] = useState<string | null>(null);
     const [toursError, setToursError] = useState<string | null>(null);
     const [toursLoading, setToursLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState<'details' | 'tours' | 'conversations' | 'activity' | 'automation'>('details');
+    const [activeTab, setActiveTab] = useState<'details' | 'tours' | 'conversations' | 'activity' | 'automation'>(()=>lead && new URLSearchParams(window.location.search).get('lead')===lead.id && new URLSearchParams(window.location.search).get('tab')==='tours'?'tours':'details');
     const [showSendMessage, setShowSendMessage] = useState(false);
     const [showScheduleTour, setShowScheduleTour] = useState(false);
     const [bookingContext, setBookingContext] = useState<import('@/utils/services/console-tour-booking').BookingContext | null>(null);
@@ -660,10 +617,6 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
             return;
         const revision = ++workflowRevision.current;
         workflowActionIdentity.current = null;
-        setWorkflow(null);
-        setWorkflowError('');
-        setWorkflowBusy(false);
-        setWorkflowLoading(true);
         const controller = new AbortController();
         const read = async (url: string, receive: (data: Record<string, unknown>) => void) => {
             try {
@@ -689,14 +642,14 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
                     setWorkflowLoading(false);
             }
         };
-        void Promise.all([
+        const timer = window.setTimeout(() => void Promise.all([
             fetchTours(),
             read(`/api/leads/${leadId}/workflow`, data => {
                 if (workflowRevision.current === revision)
                     setWorkflow(data.workflow as Workflow | null);
             }),
-        ]);
-        return () => { controller.abort(); tourReadRequest.current?.abort(); workflowRequest.current?.abort(); };
+        ]), 0);
+        return () => { window.clearTimeout(timer); controller.abort(); tourReadRequest.current?.abort(); workflowRequest.current?.abort(); };
     }, [leadId, propertyId, fetchTours]);
     const handleOutcomeSaved = (result: SavedTourOutcome) => {
         if (!lead)
@@ -721,7 +674,7 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
             onOutcomeStatusSaved(lead.id, result.leadStatus as Lead['status']);
         void fetchTours();
     };
-    const refreshWorkflow = async () => {
+    const refreshWorkflow = useCallback(async () => {
         if (!leadId)
             return;
         workflowActionIdentity.current = null;
@@ -744,7 +697,7 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
             if (!controller.signal.aborted)
                 setWorkflowError(e instanceof Error ? e.message : 'Workflow could not be loaded');
         }
-    };
+    },[leadId]);
     const handleWorkflowAction = async (action: 'pause' | 'resume' | 'stop') => {
         if (!leadId || !workflow || workflowBusy)
             return;
@@ -776,16 +729,16 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
         }
     };
     useEffect(() => {
-        if (controller.notice)
-            void refreshWorkflow();
-        // Recorded lead decisions can start or stop follow-up without changing the drawer.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [controller.notice]);
+        if (!controller.notice) return
+        // A saved decision can change enrollment. Coalesce notices on the same turn.
+        const timer = window.setTimeout(() => void refreshWorkflow(), 0)
+        return () => window.clearTimeout(timer)
+    }, [controller.notice,refreshWorkflow]);
     if (!lead)
         return null;
     return (<>
       <div className="fixed inset-0 bg-black/20 backdrop-blur-sm z-40" onClick={onClose}/>
-      <div className="fixed right-0 top-0 h-full w-full max-w-md bg-card shadow-2xl z-50 overflow-y-auto animate-in slide-in-from-right duration-300">
+      <div role="dialog" aria-label="Lead details" className="fixed right-0 top-0 h-full w-full max-w-lg bg-card shadow-2xl z-50 overflow-y-auto animate-in slide-in-from-right duration-300">
         <div className="sticky top-0 bg-card border-b border-border px-6 py-4 flex items-center justify-between z-10">
           <h2 className="text-lg font-semibold text-foreground">Lead details</h2>
           <div className="flex items-center gap-2">
@@ -799,7 +752,7 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
           </div>
         </div>
 
-        <div className="p-6 space-y-6">
+        <div className="p-4 sm:p-6 space-y-6">
           {/* Lead Header */}
           <div className="flex items-start gap-4">
             <div className="h-16 w-16 rounded-2xl bg-primary flex items-center justify-center text-white font-bold text-xl shadow-sm">
@@ -807,7 +760,7 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
             </div>
             <div className="flex-1">
               <div className="flex items-center gap-2">
-                <h3 className="text-xl font-semibold text-foreground">
+                <h3 className="break-words text-xl font-semibold text-foreground">
                   {lead.first_name} {lead.last_name}
                 </h3>
                 <ScoreBadge score={lead.score} bucket={lead.score_bucket}/>
@@ -908,14 +861,14 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
               <div>
                 <h4 className="text-sm font-medium text-card-foreground mb-3">Update status</h4>
                 <div className="grid grid-cols-2 gap-2">
-                  {Object.entries(STATUS_CONFIG).map(([key, config]) => {
+                  {Object.entries(STATUS_CONFIG).filter(([key])=>key!=='leased'||model==='rental'||model==='commercial_lease').map(([key, config]) => {
                 const Icon = config.icon;
                 const isActive = lead.status === key;
-                return (<button key={key} disabled={controller.busy || !!controller.pending || !controller.canManage} onClick={() => onStatusChange(lead.id, key as Lead['status'])} className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border text-sm font-medium transition-all ${isActive
+                return (<button key={key} disabled={controller.busy || !!controller.pending || !controller.canManage} onClick={() => onStatusChange(lead.id, key as Lead['status'])} className={`${key==='lost'?'col-span-2 mt-2 justify-center':''} flex items-center gap-2 px-3 py-2.5 rounded-lg border text-sm font-medium transition-all ${isActive
                         ? config.color + ' ring-2 ring-offset-2 ring-indigo-500'
                         : 'border-border text-muted-foreground hover:bg-muted'}`}>
                         <Icon size={16}/>
-                        {config.label}
+                        {key==='lost'?isActive?'Closed as lost':'Close as lost':leadStage(key,model)}
                       </button>);
             })}
                 </div>
@@ -1087,9 +1040,15 @@ function LeadsWorkspace() {
     const [error, setError] = useState<string | null>(null);
     // Filters
     const [search, setSearch] = useState('');
-    const [statusFilter, setStatusFilter] = useState<string>('all');
+    const newQueue=typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('queue')==='new';
+    const [statusFilter, setStatusFilter] = useState<string>(newQueue?'new':'all');
     const [sourceFilter, setSourceFilter] = useState<string>('all');
     const [page, setPage] = useState(1);
+    const [order,setOrder]=useState(newQueue?'oldest':'newest');
+    const [filtersOpen,setFiltersOpen]=useState(false);
+    const [review,setReview]=useState(false);
+    const model=currentProperty.model?.transaction;
+    const [leadError,setLeadError]=useState('');
     // Selected lead for drawer
     const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
     // Create lead modal
@@ -1101,7 +1060,7 @@ function LeadsWorkspace() {
     const [syncResult, setSyncResult] = useState<Awaited<ReturnType<typeof syncLeadBatch>> | null>(null);
     const syncBusy = useRef(false);
     const fetchLeads = useCallback(async () => {
-        if (!currentProperty?.id)
+        if (!currentProperty.id)
             return;
         leadRequest.current?.abort();
         const controller = new AbortController();
@@ -1113,8 +1072,8 @@ function LeadsWorkspace() {
                 propertyId: currentProperty.id,
                 page: page.toString(),
                 limit: '25',
-                sortBy: 'updated_at',
-                sortOrder: 'desc',
+                sortBy: order==='updated'?'updated_at':'created_at',
+                sortOrder: order==='oldest'?'asc':'desc',
                 ...(statusFilter !== 'all' && { status: statusFilter }),
                 ...(sourceFilter !== 'all' && { source: sourceFilter }),
                 ...(search && { search }),
@@ -1125,8 +1084,13 @@ function LeadsWorkspace() {
                 throw new Error(errBody?.error || `Failed to fetch leads (${response.status})`);
             }
             const result = await response.json();
-            if (!controller.signal.aborted)
+            if (!controller.signal.aborted) {
+                if (result.propertyId && result.propertyId!==currentProperty.id) throw new Error('Community changed. Reload leads.');
+                const available=pageAfterRefresh(page,result.pagination.totalPages);
+                if(available!==page){setPage(available);setSelectedLeads(new Set());setReview(false);return}
                 setData(result);
+                setSelectedLeads(existing=>new Set(pageSelection<Lead>(result.leads,existing).visible.map(lead=>lead.id)));
+            }
         }
         catch (err) {
             if (controller.signal.aborted)
@@ -1138,12 +1102,12 @@ function LeadsWorkspace() {
             if (!controller.signal.aborted)
                 setLoading(false);
         }
-    }, [currentProperty?.id, page, statusFilter, sourceFilter, search]);
+    }, [currentProperty.id, page, statusFilter, sourceFilter, search, order]);
     useEffect(() => {
-        void fetchLeads();
-        return () => leadRequest.current?.abort();
-    }, [fetchLeads]);
-    useEffect(()=>{const id=new URL(window.location.href).searchParams.get('lead');if(!currentProperty.id||!id||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))return;const controller=new AbortController();void(async()=>{try{const response=await fetch('/api/leads?'+new URLSearchParams({propertyId:currentProperty.id,kind:'lead',id}),{cache:'no-store',signal:controller.signal});const result=await response.json();if(!response.ok||!result.lead||result.lead.property_id!==currentProperty.id)throw new Error('The selected lead is unavailable in this property.');if(!controller.signal.aborted)setSelectedLead(result.lead)}catch(error){if(!controller.signal.aborted)setError(error instanceof Error?error.message:'The selected lead could not be loaded.')}})();return()=>controller.abort()},[currentProperty.id]);
+        const timer = window.setTimeout(() => void fetchLeads(), search ? 220 : 0)
+        return () => { window.clearTimeout(timer); leadRequest.current?.abort() };
+    }, [fetchLeads,search]);
+    useEffect(()=>{const id=new URL(window.location.href).searchParams.get('lead');if(!currentProperty.id||!id||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))return;const controller=new AbortController();void(async()=>{try{const response=await fetch('/api/leads?'+new URLSearchParams({propertyId:currentProperty.id,kind:'lead',id}),{cache:'no-store',signal:controller.signal});const result=await response.json();if(!response.ok||!result.lead||result.lead.property_id!==currentProperty.id)throw new Error('The selected lead is unavailable in this property.');if(!controller.signal.aborted)setSelectedLead(result.lead)}catch(error){if(!controller.signal.aborted)setLeadError(error instanceof Error?error.message:'The selected lead could not be loaded.')}})();return()=>controller.abort()},[currentProperty.id]);
     const applyLead = useCallback((updated: Lead) => {
         setSelectedLead(previous => previous?.id === updated.id ? updated : previous);
         setData(previous => previous ? { ...previous, leads: previous.leads.map(item => item.id === updated.id ? updated : item) } : previous);
@@ -1169,14 +1133,21 @@ function LeadsWorkspace() {
     };
     const totalLeads = data?.pagination.total || 0;
     const statusSummary = data?.statusSummary || {};
-    const handleBulkSyncToCRM = async () => {
-        if (!currentProperty?.id || !selectedLeads.size || syncBusy.current || !recordController.canManage) return;
+    const rows=loading||error?[]:data?.leads||[];
+    const {visible,checked,mixed}=pageSelection(rows,selectedLeads);
+    const handleBulkSyncToCRM = async (destination:Awaited<ReturnType<typeof readDestination>>) => {
+        if (!currentProperty?.id || !review || !visible.length || visible.length!==selectedLeads.size || syncBusy.current || !recordController.canManage) return;
         syncBusy.current = true;
         setSyncingToCRM(true);
         setSyncError(null);
         setSyncResult(null);
         try {
-            const result = await syncLeadBatch(currentProperty.id, Array.from(selectedLeads));
+            const request = leadRequest.current;
+            const result = await syncLeadBatch(currentProperty.id, visible.map(lead=>lead.id),async()=>{
+              const actual=await readDestination(currentProperty.id,request?.signal);
+              if(request?.signal.aborted || request!==leadRequest.current || actual.id!==destination.id || actual.revision!==destination.revision || actual.platform!==destination.platform) throw new Error('CRM destination or lead list changed. Close this review and check your selection again.');
+            });
+            setReview(false);
             setSyncResult(result);
             setSelectedLeads(new Set());
         } catch (err) {
@@ -1196,227 +1167,68 @@ function LeadsWorkspace() {
         }
         setSelectedLeads(newSelected);
     };
-    const toggleSelectAll = () => {
-        if (selectedLeads.size === data?.leads.length) {
-            setSelectedLeads(new Set());
-        }
-        else {
-            setSelectedLeads(new Set(data?.leads.map(l => l.id) || []));
-        }
-    };
-    // Get unsynced leads (pending, retrying, failed, or dead-lettered)
-    const unsyncedLeads = data?.leads.filter(l => !l.external_crm_id ||
-        l.crm_sync_status === 'pending' ||
-        l.crm_sync_status === 'retrying' ||
-        l.crm_sync_status === 'failed' ||
-        l.crm_sync_status === 'dead_lettered') || [];
-    return (<div className="space-y-6">
-      {!selectedLead && !showCreateModal && <LeadRecordRecovery controller={recordController}/>}
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <Users className="text-primary" aria-hidden="true" size={24}/>
-            Leads and tours
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            TourSpark · Lead management and automated follow-ups for {currentProperty?.name || 'your property'}
-          </p>
+    const resetScope=(nextPage=1)=>{
+        setLoading(true);setSelectedLeads(new Set());setReview(false);setSyncError(null);setSyncResult(null);setPage(nextPage);
+    }
+    const filtered=!!search||sourceFilter!=='all'||statusFilter!=='all';
+    const unsynced=rows.filter(l=>!l.external_crm_id||['pending','retrying','failed','dead_lettered'].includes(l.crm_sync_status||''));
+    const canManage=recordController.canManage&&!recordController.busy&&!recordController.pending&&!syncingToCRM;
+    const filterCount=Number(statusFilter!=='all')+Number(sourceFilter!=='all')+Number(order!=='newest');
+    return <div className="space-y-3 sm:space-y-4">
+      {!selectedLead&&!showCreateModal&&<LeadRecordRecovery controller={recordController}/>}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-xl font-bold sm:text-2xl">Leads<span className="hidden sm:inline">{model==='for_sale'?' and appointments':' and tours'}</span></h1><p className="hidden text-sm text-muted-foreground sm:block">{currentProperty.name}</p></div>
+        <div className="flex flex-wrap gap-2">
+          <button aria-label="Refresh leads" disabled={loading||syncingToCRM} className="console-action" onClick={()=>void fetchLeads()}><RefreshCw size={16}/><span className="hidden sm:inline">Refresh</span></button>
+          <button disabled={!canManage} onClick={()=>setShowCreateModal(true)} className="console-action console-action-primary"><Plus size={16}/>Add lead</button>
         </div>
-        
-        <div className="flex items-center gap-3">
-          {selectedLeads.size > 0 && (<button onClick={handleBulkSyncToCRM} disabled={syncingToCRM || !recordController.canManage} className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:brightness-95 transition-colors shadow-sm disabled:opacity-50">
-              {syncingToCRM ? (<>
-                  <Loader2 size={16} className="animate-spin"/>
-                  Syncing...
-                </>) : (<>
-                  <Upload size={16}/>
-                  Sync to CRM ({selectedLeads.size})
-                </>)}
-            </button>)}
-          <button onClick={fetchLeads} disabled={loading} className="flex items-center gap-2 px-4 py-2 bg-card border border-border rounded-lg hover:bg-muted transition-colors disabled:opacity-50">
-            <RefreshCw size={16} className={loading ? 'animate-spin' : ''}/>
-            Refresh
-          </button>
-          <button disabled={recordController.busy || !!recordController.pending || !recordController.canManage} onClick={() => setShowCreateModal(true)} className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:brightness-95 transition-colors shadow-sm">
-            <Plus size={16}/>
-            Add lead
-          </button>
-        </div>
-      </div>
-
-      {/* Status Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        {Object.entries(STATUS_CONFIG).map(([key, config]) => {
-            const Icon = config.icon;
-            const count = statusSummary[key] || 0;
-            return (<button key={key} onClick={() => setStatusFilter(statusFilter === key ? 'all' : key)} className={`p-4 rounded-xl border transition-all ${statusFilter === key
-                    ? 'border-ring bg-accent ring-2 ring-ring/20'
-                    : 'border-border bg-card hover:border-input'}`}>
-              <div className="flex items-center gap-2 mb-1">
-                <Icon size={16} className={statusFilter === key ? 'text-primary' : 'text-slate-400'}/>
-                <span className={`text-sm font-medium ${statusFilter === key ? 'text-primary' : 'text-muted-foreground'}`}>
-                  {config.label}
-                </span>
-              </div>
-              <p className={`text-2xl font-bold ${statusFilter === key ? 'text-primary' : 'text-foreground'}`}>
-                {count}
-              </p>
-            </button>);
-        })}
-      </div>
-
-      {syncResult && <div role="status" className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-blue-900">
-        <p>{syncResult.message}</p>
-        {syncResult.issues.length > 0 && <ul className="mt-2 list-disc pl-5 text-sm">{syncResult.issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>}
+      </header>
+      {leadError&&<p role="alert">{leadError}</p>}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <input aria-label="Search leads" maxLength={200} type="search" placeholder="Name, email or phone" className="min-w-0 rounded-lg border border-border bg-card px-3 py-2" value={search} onChange={e=>{setSearch(e.target.value);resetScope()}}/>
+        <button type="button" className="min-h-11 rounded-lg border border-border px-3 text-sm font-medium sm:hidden" aria-expanded={filtersOpen} aria-controls="lead-filters" onClick={()=>setFiltersOpen(open=>!open)}>Filters{filterCount?' ('+filterCount+')':''}</button>
+        <div id="lead-filters" className={(filtersOpen?'grid':'hidden')+' col-span-2 gap-3 rounded-lg border border-border bg-card p-3 sm:contents'}>
+        <select aria-label="Source" value={sourceFilter} className="max-w-full rounded-lg border border-border bg-card p-2 text-sm" onChange={e=>{setSourceFilter(e.target.value);resetScope()}}>
+          <option value="all">All sources</option>{data?.filters.sources.map(source=><option key={source} value={source}>{source}</option>)}
+        </select>
+        <select aria-label="Lead order" className="rounded-lg border border-border bg-card p-2 text-sm" value={order} onChange={e=>{setOrder(e.target.value);resetScope()}}>
+          <option value="newest">Newest inquiries</option><option value="oldest">Oldest inquiries</option><option value="updated">Recently edited</option>
+        </select>
+      {data&&!error&&<div className="flex flex-wrap items-center gap-2 sm:col-span-3" role="group" aria-label="Community totals by stage">
+        {Object.keys(STATUS_CONFIG).filter(key=>key!=='leased'||model==='rental'||model==='commercial_lease'||statusSummary[key]).map(key=><button key={key} aria-pressed={statusFilter===key} className={(key==='lost'?'sm:ml-auto ':'')+(statusFilter===key?'console-action console-action-primary':'console-action')} onClick={()=>{setStatusFilter(statusFilter===key?'all':key);resetScope()}}>{leadStage(key,model)} <span className="tabular-nums">{statusSummary[key]||0}</span></button>)}
+        {(filtered||order!=='newest')&&<button onClick={()=>{setSourceFilter('all');setSearch('');setStatusFilter('all');setOrder('newest');resetScope()}} className="px-2 py-2 text-sm underline">Clear filters</button>}
+        {(search||sourceFilter!=='all')&&<p className="w-full text-xs text-muted-foreground">Stage totals include all community leads.</p>}
       </div>}
-
-      {syncError && <div role="alert" className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-900">
-        <p className="font-medium">CRM sync needs attention</p>
-        <p className="text-sm">{syncError}</p>
-        <a href="/dashboard/settings/crm" className="underline text-sm">View sync details</a>
+      {model==='for_sale'&&<p className="text-sm text-muted-foreground sm:col-span-3">Check the sales CRM for contracts and closed sales.</p>}
+      {rows.length>0&&recordController.canManage&&<div className="flex flex-wrap items-center gap-3 border-t border-border pt-3 text-sm sm:col-span-3 sm:border-t-0 sm:pt-1">
+            {canManage&&<label className="flex items-center gap-2"><input type="checkbox" ref={el=>{if(el)el.indeterminate=mixed}} checked={checked} onChange={()=>setSelectedLeads(new Set(checked?[]:rows.map(l=>l.id)))} className="h-5 w-5"/>Select page</label>}
+            {canManage&&unsynced.length>0&&<button className="underline" onClick={()=>setSelectedLeads(new Set(unsynced.map(l=>l.id)))}>Select unsynced on page ({unsynced.length})</button>}
+            {recordController.canManage&&<a className="text-sm underline" href="/dashboard/settings/crm#bulk-transfers">Select across pages</a>}
       </div>}
-
-      {/* CRM Sync Info */}
-      {unsyncedLeads.length > 0 && (<div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-          <div className="flex items-start justify-between">
-            <div className="flex items-start gap-3">
-              <Database className="text-amber-600 flex-shrink-0 mt-0.5" size={20}/>
-              <div>
-                <p className="font-medium text-amber-900">
-                  {unsyncedLeads.length} lead{unsyncedLeads.length !== 1 ? 's' : ''} with pending CRM activity
-                </p>
-                <p className="text-sm text-amber-700 mt-1">
-                  Select leads and click Sync to CRM. Existing CRM contacts will not be duplicated.
-                </p>
-              </div>
-            </div>
-            <button onClick={() => {
-                const unsyncedIds = unsyncedLeads.map(l => l.id);
-                setSelectedLeads(new Set(unsyncedIds));
-            }} className="text-sm text-amber-700 hover:text-amber-900 font-medium whitespace-nowrap">
-              Select all unsynced
-            </button>
-          </div>
-        </div>)}
-
-      {/* Filters Bar */}
-      <div className="bg-card rounded-xl border border-border p-4">
-        <div className="flex flex-col sm:flex-row gap-3">
-          {/* Search */}
-          <div className="relative flex-1">
-            <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
-            <input type="text" placeholder="Search leads by name, email, or phone..." value={search} onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-        }} className="w-full pl-10 pr-4 py-2.5 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring"/>
-          </div>
-
-          {/* Source Filter */}
-          <div className="relative">
-            <select value={sourceFilter} onChange={(e) => {
-            setSourceFilter(e.target.value);
-            setPage(1);
-        }} className="appearance-none pl-4 pr-10 py-2.5 border border-border rounded-lg bg-card focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring cursor-pointer">
-              <option value="all">All sources</option>
-              {data?.filters.sources.map(source => (<option key={source} value={source}>{source}</option>))}
-            </select>
-            <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"/>
-          </div>
-
-          {/* Clear Filters */}
-          {(statusFilter !== 'all' || sourceFilter !== 'all' || search) && (<button onClick={() => {
-                setStatusFilter('all');
-                setSourceFilter('all');
-                setSearch('');
-                setPage(1);
-            }} className="flex items-center gap-1.5 px-3 py-2 text-sm text-muted-foreground hover:text-foreground">
-              <X size={16}/>
-              Clear filters
-            </button>)}
-        </div>
+      <button className="min-h-11 rounded-lg border border-border text-sm font-medium sm:hidden" disabled={loading} onClick={()=>setFiltersOpen(false)}>Show {totalLeads} {totalLeads===1?'lead':'leads'}</button>
       </div>
-
-      {/* Leads Table */}
-      <div className="bg-card rounded-xl border border-border overflow-hidden">
-        {error ? (<div className="p-12 text-center">
-            <div className="h-12 w-12 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <X className="text-red-500" size={24}/>
-            </div>
-            <p className="text-foreground font-medium mb-1">Error loading leads</p>
-            <p className="text-muted-foreground text-sm">{error}</p>
-          </div>) : loading && !data ? (<div className="p-12 text-center">
-            <div className="animate-spin h-8 w-8 border-4 border-ring border-t-transparent rounded-full mx-auto mb-4"/>
-            <p className="text-muted-foreground">Loading leads...</p>
-          </div>) : data?.leads.length === 0 ? (<div className="p-12 text-center">
-            <div className="h-12 w-12 bg-secondary rounded-full flex items-center justify-center mx-auto mb-4">
-              <User className="text-slate-400" size={24}/>
-            </div>
-            <p className="text-foreground font-medium mb-1">No leads found</p>
-            <p className="text-muted-foreground text-sm mb-4">
-              {search || statusFilter !== 'all' || sourceFilter !== 'all'
-                ? 'Try adjusting your filters'
-                : 'Get started by adding your first lead'}
-            </p>
-            {!(search || statusFilter !== 'all' || sourceFilter !== 'all') && (<button disabled={recordController.busy || !!recordController.pending || !recordController.canManage} onClick={() => setShowCreateModal(true)} className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:brightness-95 transition-colors">
-                <Plus size={16}/>
-                Add lead
-              </button>)}
-          </div>) : (<>
-            <table className="w-full">
-              <thead>
-                <tr className="bg-muted border-b border-border">
-                  <th className="px-4 py-3 text-left w-12">
-                    <input type="checkbox" checked={selectedLeads.size === data?.leads.length && data?.leads.length > 0} onChange={toggleSelectAll} className="w-4 h-4 text-teal-600 border-input rounded focus:ring-teal-500 cursor-pointer"/>
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Lead
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Status
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Source
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Phone
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Last touch
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider w-12">
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data?.leads.map(lead => (<LeadRow key={lead.id} lead={lead} canManage={recordController.canManage && !recordController.busy && !recordController.pending} onStatusChange={handleStatusChange} onSelect={setSelectedLead} isSelected={selectedLeads.has(lead.id)} onToggleSelect={toggleLeadSelection}/>))}
-              </tbody>
-            </table>
-
-            {/* Pagination */}
-            {data && data.pagination.totalPages > 1 && (<div className="px-4 py-3 border-t border-border flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">
-                  Showing {((page - 1) * 25) + 1} to {Math.min(page * 25, totalLeads)} of {totalLeads} leads
-                </p>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="p-2 border border-border rounded-lg hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed">
-                    <ChevronLeft size={18}/>
-                  </button>
-                  <span className="text-sm text-muted-foreground">
-                    Page {page} of {data.pagination.totalPages}
-                  </span>
-                  <button onClick={() => setPage(p => Math.min(data.pagination.totalPages, p + 1))} disabled={page === data.pagination.totalPages} className="p-2 border border-border rounded-lg hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed">
-                    <ChevronRight size={18}/>
-                  </button>
-                </div>
-              </div>)}
-          </>)}
       </div>
-
+      {rows.length>0&&<div className="flex flex-wrap items-center justify-between gap-1 text-sm">
+        <span>{totalLeads} {filtered?'matching ':''}leads{statusFilter!=='all'?' · '+leadStage(statusFilter,model):''}</span>
+            {visible.length>0&&<button className="console-action console-action-primary" disabled={!canManage} onClick={()=>{setSyncError(null);setReview(true)}}>Review CRM sync ({visible.length})</button>}
+      </div>}
+      {syncResult&&<div role="status" className="rounded-lg border border-border p-3 text-sm"><p>{syncResult.message}</p>{syncResult.issues.map((issue,i)=><p key={i}>{issue}</p>)}</div>}
+      {error?<div role="alert" className="rounded-lg border border-border p-5">Lead status unknown. {error} <button className="underline" onClick={()=>void fetchLeads()}>Try again</button></div>
+        :loading?<p role="status">Loading leads…</p>
+        :!rows.length?<div className="rounded-xl border border-border p-6"><h2 className="font-semibold">{filtered?'No matching leads':'No leads yet'}</h2><p className="text-sm">{filtered?'Clear a filter or change your search.':'Add a lead or review the website contact form.'}</p></div>
+        :<section aria-label="Leads" className="rounded-xl border border-border bg-card">
+          <ul className="divide-y divide-border">{rows.map(lead=><LeadRow key={lead.id} lead={lead} canManage={canManage} onStatusChange={handleStatusChange} onSelect={setSelectedLead} isSelected={selectedLeads.has(lead.id)} onToggleSelect={toggleLeadSelection}/>)}</ul>
+          {data&&data.pagination.totalPages>1&&<nav aria-label="Lead pages" className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-3 text-sm">
+            <button disabled={page===1} className="console-action" onClick={()=>resetScope(page-1)}>Previous</button>
+            Page {page} of {data.pagination.totalPages}
+            <button disabled={page>=data.pagination.totalPages} className="console-action" onClick={()=>resetScope(page+1)}>Next</button>
+          </nav>}
+        </section>}
+      {review&&visible.length>0&&<LeadSyncReview propertyId={currentProperty.id} propertyName={currentProperty.name} error={syncError} busy={syncingToCRM} leads={visible} onClose={()=>setReview(false)} onConfirm={handleBulkSyncToCRM}/>}
       {/* Lead Detail Drawer */}
       <LeadDetailDrawer key={`${currentProperty?.id}/${selectedLead?.id}`} lead={selectedLead?.property_id === currentProperty?.id ? selectedLead : null} onClose={() => setSelectedLead(null)} onStatusChange={handleStatusChange} controller={recordController} onOutcomeStatusSaved={(leadId) => void refreshCurrentLead(leadId)} propertyId={currentProperty?.id || ''}/>
 
       {/* Create Lead Modal */}
       {showCreateModal && <LeadRecordEditor controller={recordController} onClose={() => setShowCreateModal(false)} onSaved={() => { }}/>}
-    </div>);
+    </div>;
 }

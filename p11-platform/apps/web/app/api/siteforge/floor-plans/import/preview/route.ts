@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createClient } from '@/utils/supabase/server'
 import { createServiceClient } from '@/utils/supabase/admin'
-import { validatePropertyAccess } from '@/utils/services/auth-guard'
+import { validatePropertyAccess, validatePropertyManagerAccess } from '@/utils/services/auth-guard'
 import { createRequestContext } from '@/utils/services/request-context'
 import {
   CsvFloorPlanAdapter,
@@ -17,6 +17,7 @@ const requestSchema = z.discriminatedUnion('sourceType', [
     sourceType: z.literal('manual'),
     sourceIdentity: z.string().trim().min(1).max(200).default('manual'),
     rows: z.array(z.unknown()).max(2_000),
+    base: z.object({id:z.guid(), updatedAt:z.string().nullable()}).nullable().optional(),
   }),
   z.object({
     propertyId: z.guid(),
@@ -64,6 +65,14 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const manualPlan = parsed.data.sourceIdentity === 'property-console'
+    if (manualPlan) {
+      if (parsed.data.sourceType !== 'manual' || parsed.data.rows.length !== 1 || parsed.data.base === undefined) {
+        return NextResponse.json({error: 'Select one plan to review. Use Archive to remove a plan.'}, {status:400})
+      }
+      const manager = await validatePropertyManagerAccess(user.id, parsed.data.propertyId)
+      if (!manager.authorized || manager.orgId !== access.orgId) return NextResponse.json({error:'Manager access required.'},{status:403})
+    }
     const service = createServiceClient()
     const { data: property, error: propertyError } = await service
       .from('properties')
@@ -91,6 +100,7 @@ export async function POST(request: NextRequest) {
         sourceIdentity: parsed.data.sourceIdentity,
         originalFilename:
           parsed.data.sourceType === 'csv' ? parsed.data.filename : undefined,
+        ...(manualPlan && parsed.data.sourceType === 'manual' ? { base: parsed.data.base } : {}),
         preview,
       },
       service
@@ -109,9 +119,7 @@ export async function POST(request: NextRequest) {
         errors: preview.errors,
         canConfirm:
           preview.errors.length === 0 &&
-          (preview.rows.length > 0 ||
-            (parsed.data.sourceType === 'manual' &&
-              parsed.data.sourceIdentity === 'property-console')),
+          preview.rows.length > 0,
       },
       { headers: ctx.responseHeaders }
     )

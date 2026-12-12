@@ -25,20 +25,33 @@ test.beforeEach(async ({page}) => { await page.goto('/auth/login');await page.ge
 
 async function rpc(f:Fixture,name:string,args:Record<string,unknown>){const r=await f.db.rpc(name,args);if(r.error)throw r.error;return r.data}
 
-async function openProperty(page:import('@playwright/test').Page,property:string){await page.addInitScript(p=>localStorage.setItem('p11_selected_property_id',p),property);await page.goto('/dashboard/settings/crm');await expect(page.getByRole('heading',{name:'Connection and field mapping'})).toBeVisible()}
-async function fillSetup(page:import('@playwright/test').Page){await page.getByLabel('API key or access token').fill('crm-browser-private-key');await page.getByLabel('Email CRM field',{exact:true}).fill('email');await page.getByLabel('First name CRM field',{exact:true}).fill('first_name');await expect(page.getByLabel('Email CRM field',{exact:true})).toHaveValue('email');await expect(page.getByLabel('First name CRM field',{exact:true})).toHaveValue('first_name')}
+async function openProperty(page:import('@playwright/test').Page,property:string){await page.addInitScript(p=>localStorage.setItem('p11_selected_property_id',p),property);await page.goto('/dashboard/settings/crm');await expect(page.getByRole('heading',{name:/Choose a CRM account|Review field matches/})).toBeVisible()}
+async function fillSetup(page:import('@playwright/test').Page){
+ const provider=page.getByLabel('CRM provider',{exact:true})
+ await expect(provider).toHaveValue('')
+ await provider.selectOption('lasso')
+ await expect(page.getByLabel('Email CRM field',{exact:true})).toHaveCount(0)
+ await page.getByLabel('API key or access token').fill('crm-browser-private-key')
+ await page.getByRole('button',{name:'Save connection to discover fields'}).click()
+ await expect(provider).toBeDisabled()
+ await page.getByText(/fields matched · Review or edit matches/).click()
+ await page.getByLabel('Email CRM field',{exact:true}).fill('email')
+ await page.getByLabel('First name CRM field',{exact:true}).fill('first_name')
+ await expect(page.getByLabel('Email CRM field',{exact:true})).toHaveValue('email')
+ await expect(page.getByLabel('First name CRM field',{exact:true})).toHaveValue('first_name')
+}
 async function savedSetup(page:import('@playwright/test').Page,fixture:Fixture){await openProperty(page,fixture.property);await fillSetup(page);await page.getByRole('button',{name:/Save mapping for review|Save connection to discover fields/}).click();await expect(page.getByText('Mapping saved for review.',{exact:true})).toBeVisible();await expect(page.getByLabel('Email CRM field',{exact:true})).toHaveValue('email')}
-test('a lost save reply reloads one private version and approval does not enable delivery',async({page,fixture},info)=>{
+test('a lost mapping save reply reloads one private mapping revision and approval does not enable delivery',async({page,fixture},info)=>{
  await openProperty(page,fixture.property);await fillSetup(page)
  let saves=0
  await page.route('**/api/crm/workspace',async route=>{if(route.request().method()!=='POST'||route.request().postDataJSON().action!=='save')return route.continue();saves++;const response=await route.fetch();expect(response.ok(),await response.text()).toBeTruthy();await route.fulfill({status:503,json:{error:'Save reply lost. Reload saved setup.'}})})
  await page.getByRole('button',{name:/Save mapping for review|Save connection to discover fields/}).click();await expect(page.getByText('Save reply lost. Reload saved setup.')).toBeVisible();await page.reload()
- await expect(page.getByText('Saved version 1 · Credentials saved on the server')).toBeVisible();expect(saves).toBe(1);expect((await fixture.db.from('crm_mapping_reviews').select('id').eq('property_id',fixture.property).eq('kind','save')).data).toHaveLength(1)
+ await expect(page.getByText('Saved version 2 · Credentials saved on the server')).toBeVisible();expect(saves).toBe(1);expect((await fixture.db.from('crm_mapping_reviews').select('id').eq('property_id',fixture.property).eq('kind','save')).data).toHaveLength(2)
  const workspace=await page.request.get('/api/crm/workspace?propertyId='+fixture.property);expect(await workspace.text()).not.toContain('crm-browser-private-key');await expect(page.getByLabel('API key or access token')).toHaveCount(0)
  await page.getByRole('button',{name:'Create saved preview'}).click();await expect(page.getByRole('heading',{name:'Saved example preview'})).toBeVisible();await expect(page.getByText('example@example.invalid',{exact:true})).toBeVisible()
  await page.getByRole('button',{name:'Approve this field mapping'}).click();await expect(page.getByText('Mapping approved · Provider verification required',{exact:true})).toBeVisible()
  const row=await fixture.db.from('integration_credentials').select('mapping_validated,status,crm_validation_receipt_id').eq('property_id',fixture.property).single();expect(row.data).toMatchObject({mapping_validated:false,status:'pending',crm_validation_receipt_id:null})
- const actions=await fixture.db.from('shared_action_events').select('action,request,result,training_eligible').eq('property_id',fixture.property).eq('product','crm');expect(actions.data).toHaveLength(3);expect(JSON.stringify(actions.data)).not.toContain('crm-browser-private-key');expect(actions.data!.every(a=>!a.training_eligible)).toBe(true)
+ const actions=await fixture.db.from('shared_action_events').select('action,request,result,training_eligible').eq('property_id',fixture.property).eq('product','crm');expect(actions.data).toHaveLength(4);expect(JSON.stringify(actions.data)).not.toContain('crm-browser-private-key');expect(actions.data!.every(a=>!a.training_eligible)).toBe(true)
  await page.screenshot({path:info.outputPath('crm-approved-review.png'),fullPage:true})
 })
 test('a changed real lead needs a fresh preview and rotating credentials invalidates approval',async({page,fixture},info)=>{
@@ -46,11 +59,11 @@ test('a changed real lead needs a fresh preview and rotating credentials invalid
  const changed=await fixture.db.from('leads').update({email:'changed@fixture.invalid'}).eq('id',fixture.lead);if(changed.error)throw changed.error
  await page.getByRole('button',{name:'Approve this field mapping'}).click();await expect(page.getByText('The lead changed after this preview. Create a fresh preview before approving.')).toBeVisible()
  await page.getByRole('button',{name:'Create saved preview'}).click();await expect(page.getByText('changed@fixture.invalid',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Approve this field mapping'}).click();await expect(page.getByText('Mapping approved · Provider verification required',{exact:true})).toBeVisible()
- await page.getByLabel('Replace stored credentials').check();await expect(page.getByLabel('API key or access token')).toHaveValue('');await page.getByLabel('API key or access token').fill('rotated-browser-key');await page.getByRole('button',{name:/Save mapping for review|Save connection to discover fields/}).click();await expect(page.getByText('Saved version 2 · Credentials saved on the server')).toBeVisible();await expect(page.getByText('Field mapping needs review',{exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Saved lead preview'})).toHaveCount(0)
+ await page.getByLabel('Replace stored credentials').check();await expect(page.getByLabel('API key or access token')).toHaveValue('');await page.getByLabel('API key or access token').fill('rotated-browser-key');await page.getByRole('button',{name:/Save mapping for review|Save connection to discover fields/}).click();await expect(page.getByText('Saved version 3 · Credentials saved on the server')).toBeVisible();await expect(page.getByText('Field mapping needs review',{exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Saved lead preview'})).toHaveCount(0)
  await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await page.screenshot({path:info.outputPath('crm-mobile.png'),fullPage:true})
 })
 test('duplicate targets are held without replacing the saved mapping',async({page,fixture})=>{
- await savedSetup(page,fixture);await page.getByLabel('Phone CRM field',{exact:true}).fill('email');await page.getByRole('button',{name:/Save mapping for review|Save connection to discover fields/}).click();await expect(page.getByText('Map each source to a different CRM field.')).toBeVisible();await page.getByRole('button',{name:'Reload saved setup'}).click();await expect(page.getByLabel('Phone CRM field',{exact:true})).toHaveValue('');expect((await fixture.db.from('crm_mapping_reviews').select('id').eq('property_id',fixture.property).eq('kind','save')).data).toHaveLength(1)
+ await savedSetup(page,fixture);await page.getByLabel('Phone CRM field',{exact:true}).fill('email');await expect(page.getByRole('button',{name:'Save mapping for review'})).toBeDisabled();await expect(page.getByText(/Use a unique field name/)).toBeVisible();await page.getByRole('button',{name:'Reload saved setup'}).click();await expect(page.getByLabel('Phone CRM field',{exact:true})).toHaveValue('');expect((await fixture.db.from('crm_mapping_reviews').select('id').eq('property_id',fixture.property).eq('kind','save')).data).toHaveLength(2)
 })
 
 test('field discovery survives a lost reply and keeps fallback evidence visibly limited',async({page,fixture},info)=>{

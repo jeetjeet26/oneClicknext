@@ -7,27 +7,43 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import { usePropertyContext } from '@/components/layout/PropertyContext';
 import { DateRangePicker, NaturalLanguageQuery, CampaignTable, CampaignDetailDrawer, ScheduleReportModal, GoalTracker, AnomalyAlert, CSVUploadModal, type DateRange } from '@/components/charts';
-import { RefreshCw, AlertCircle, ArrowLeftRight, Calendar, CalendarClock, ChevronDown, ChevronUp, Table, Upload, Download, Eye, } from 'lucide-react';
-import { LAST_30_COMPLETED_DAYS } from './DateRangePicker';
-import { format } from 'date-fns';
+import { RefreshCw, AlertCircle, ArrowLeftRight, CalendarClock, ChevronDown, ChevronUp, Table, Upload, Download, } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { ReportCoverage } from './ReportCoverage';
+import { completedPeriod, connectionsHref, isoDay, readReportScope, reportHref, type ReportScope } from '@/utils/analytics/reporting-period';
+
+import { selectedSegment } from '@/utils/analytics/report-segment';
 import { getMarketingChannelLabel } from '@/utils/analytics/channel-identity';
 type AnalyticsData = BiReport & {
     sourceHash: string;
     actorId: string;
 };
 type Campaign = BiCampaign;
-function PropertyBI() {
+function PropertyBI({ scope }: { scope: ReportScope }) {
     const { currentProperty } = usePropertyContext();
-    const [dateRange, setDateRange] = useState<DateRange>(LAST_30_COMPLETED_DAYS);
+    const query = useSearchParams();
+    const { channel, account, compare: compareEnabled, start, end } = scope;
+    const dateRange = useMemo<DateRange>(() => ({ start, end, label: 'Custom dates' }), [start, end]);
+    const targetCampaign = query?.get('propertyId') === currentProperty.id ? query.get('campaignId') : null;
+    const imports = connectionsHref(scope);
+    function changeFilters(patch: Partial<ReportScope>) {
+        const url = reportHref('campaigns', { ...scope, ...patch });
+        if (url !== window.location.pathname + window.location.search && Object.entries(patch).some(([key, value]) => scope[key as keyof ReportScope] !== value)) {
+            setData(null);
+            setSelectedCampaign(null);
+            setLoading(true);
+        }
+        window.history.replaceState(null, '', url);
+    }
     const [data, setData] = useState<AnalyticsData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [compareEnabled, setCompareEnabled] = useState(true); // Enable comparison by default
     const [showCampaigns, setShowCampaigns] = useState(true);
-    const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
+    const [picked, setSelectedCampaign] = useState<Campaign | null>(null);
+    const selectedCampaign = picked ?? (targetCampaign && channel !== 'all' && account !== 'all'
+        ? data?.campaigns.find(c => c.campaign_id === targetCampaign && c.channel === channel && (c.source_account_id ?? '') === account) ?? null : null);
     const [showScheduleModal, setShowScheduleModal] = useState(false);
     const [showUploadModal, setShowUploadModal] = useState(false);
-    const [channel, setChannel] = useState('all'), [account, setAccount] = useState('all');
     const [accounts, setAccounts] = useState<Array<{
         channel: string;
         account: string | null;
@@ -47,7 +63,7 @@ function PropertyBI() {
         setSelectedCampaign(null);
         setLoading(true);
         setError(null);
-        const params = new URLSearchParams({ propertyId: currentProperty.id, startDate: format(dateRange.start, 'yyyy-MM-dd'), endDate: format(dateRange.end, 'yyyy-MM-dd'), compare: String(compareEnabled) });
+        const params = new URLSearchParams({ propertyId: currentProperty.id, startDate: dateRange.start, endDate: dateRange.end, compare: String(compareEnabled) });
         if (channel !== 'all')
             params.set('channel', channel);
         if (account !== 'all')
@@ -84,22 +100,23 @@ function PropertyBI() {
             return () => document.removeEventListener('click', handleClickOutside);
         }
     }, [showImportMenu]);
-    const priorDays = data?.comparison?.timeSeries.length ?? 0;
-    const comparablePeriods = !!data?.comparison && data.coverage.observedDays === data.coverage.requestedDays
-        && priorDays === data.coverage.requestedDays;
+    const comparablePeriods = !!data?.coverage.comparable;
+    const live = end === isoDay(new Date());
+    const available = account !== 'all' && !accounts.some(a => a.channel === channel && (a.account ?? '') === account)
+        ? [...accounts, { channel, account: account || null }] : accounts;
     const hasData = data && (data.timeSeries.length > 0 || data.channels.length > 0);
     return (<div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <button onClick={() => { setData(null); setSelectedCampaign(null); setCompareEnabled(!compareEnabled); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${compareEnabled
+          <button onClick={() => { changeFilters({ compare: !compareEnabled }); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${compareEnabled
             ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
             : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`} aria-pressed={compareEnabled} title={compareEnabled ? 'Disable period comparison' : 'Enable period comparison'}>
             <ArrowLeftRight size={16}/>
-            <span className="hidden sm:inline">Compare</span>
+            <span >Compare</span>
           </button>
-          <DateRangePicker value={dateRange} onChange={range => { setData(null); setSelectedCampaign(null); setDateRange(range); }}/>
-          {currentProperty && <MarketingDataReview key={currentProperty.id} propertyId={currentProperty.id} startDate={format(dateRange.start, 'yyyy-MM-dd')} endDate={format(dateRange.end, 'yyyy-MM-dd')}/>}
+          <DateRangePicker value={dateRange} onChange={range => { changeFilters({ start: range.start, end: range.end }); }}/>
+          {currentProperty && <MarketingDataReview key={currentProperty.id} propertyId={currentProperty.id} startDate={dateRange.start} endDate={dateRange.end}/>}
 
           
           {/* Import Dropdown */}
@@ -108,12 +125,12 @@ function PropertyBI() {
             e.stopPropagation();
             setShowImportMenu(!showImportMenu);
         }} className="flex items-center gap-2 px-3 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium">
-              <Download size={16}/> <span className="hidden sm:inline">Import data</span>
+              <Download size={16}/> <span >Import data</span>
               <ChevronDown size={14}/>
             </button>
             
-            {showImportMenu && (<div className="absolute right-0 mt-2 w-64 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-50" onClick={(e) => e.stopPropagation()}>
-                <Link href="/dashboard/pipelines" className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 transition-colors text-left">
+            {showImportMenu && (<div className="absolute left-0 mt-2 w-56 sm:left-auto sm:right-0 sm:w-64 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-50" onClick={(e) => e.stopPropagation()}>
+                <Link href={imports} className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 transition-colors text-left">
                   <div className="p-1.5 bg-emerald-100 rounded">
                     <Download size={14} className="text-emerald-600"/>
                   </div>
@@ -139,7 +156,7 @@ function PropertyBI() {
           
           <button onClick={() => setShowScheduleModal(true)} className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors text-sm font-medium text-slate-700" title="Schedule automated email report">
             <CalendarClock size={16}/>
-            <span className="hidden sm:inline">Schedule</span>
+            <span >Schedule all accounts</span>
           </button>
           <button onClick={fetchData} disabled={loading} className="p-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50" title="Refresh data">
             <RefreshCw size={18} className={`text-slate-600 ${loading ? 'animate-spin' : ''}`}/>
@@ -149,30 +166,27 @@ function PropertyBI() {
       
 
       <div className="flex flex-wrap gap-3" aria-label="Report filters">
-        <label>Channel<select aria-label="Report channel" value={channel} onChange={e => { setData(null); setSelectedCampaign(null); setChannel(e.target.value); setAccount('all'); }} className="ml-2 rounded-lg border bg-background p-2"><option value="all">All channels</option>{[...new Set(['google_ads', 'meta_ads', 'ga4', 'tiktok_ads', 'linkedin_ads', 'bing_ads', ...accounts.map(a => a.channel)])].map(c => <option key={c} value={c}>{getMarketingChannelLabel(c)}</option>)}</select></label>
-        <label>Account<select aria-label="Report account" value={account === 'all' ? 'all' : JSON.stringify([channel, account === '' ? null : account])} onChange={e => {
-            setData(null);
-            setSelectedCampaign(null);
+        <label>Channel<select aria-label="Report channel" value={channel} onChange={e => { changeFilters({ channel: e.target.value, account: 'all' }); }} className="mt-1 block w-full max-w-full rounded-lg border bg-background p-2"><option value="all">All channels</option>{[...new Set(['google_ads', 'meta_ads', 'ga4', 'tiktok_ads', 'linkedin_ads', 'bing_ads', ...available.map(a => a.channel), ...(channel === 'all' ? [] : [channel])])].map(c => <option key={c} value={c}>{getMarketingChannelLabel(c)}</option>)}</select></label>
+        <label className="min-w-0">Account<select aria-label="Report account" value={account === 'all' ? 'all' : JSON.stringify([channel, account === '' ? null : account])} onChange={e => {
             if (e.target.value === 'all')
-                setAccount('all');
+                changeFilters({ account: 'all' });
             else {
                 const [c, a] = JSON.parse(e.target.value);
-                setChannel(c);
-                setAccount(a ?? '');
+                changeFilters({ channel: c, account: a ?? '' });
             }
-        }} className="ml-2 rounded-lg border bg-background p-2"><option value="all">All accounts</option>{accounts.filter(a => channel === 'all' || a.channel === channel).map(a => <option key={JSON.stringify([a.channel, a.account])} value={JSON.stringify([a.channel, a.account])}>{getMarketingChannelLabel(a.channel)} · {a.account || 'Unattributed historical account'}</option>)}</select></label>
+        }} className="mt-1 block w-full max-w-full rounded-lg border bg-background p-2"><option value="all">All accounts</option>{available.filter(a => channel === 'all' || a.channel === channel).map(a => <option key={JSON.stringify([a.channel, a.account])} value={JSON.stringify([a.channel, a.account])}>{getMarketingChannelLabel(a.channel)} · {a.account || 'Unattributed historical account'}</option>)}</select></label>
       </div>
 
 
-      {/* Comparison Period Info */}
-      {compareEnabled && data?.comparison?.previousPeriod && (<div className="bg-indigo-50/50 border border-indigo-100 rounded-lg px-4 py-2 flex items-center gap-2 text-sm">
-          <Calendar size={16} className="text-indigo-500"/>
-          <span className="text-indigo-700">
-            Previous period {data.comparison.previousPeriod.start} to {data.comparison.previousPeriod.end}
-            {' · '}{priorDays} of {data.coverage.requestedDays} days with data
-            {!comparablePeriods && ' · Period changes require coverage of every day in both periods'}
-          </span>
-        </div>)}
+      <p className="text-sm font-medium">
+        {currentProperty.name} · {start} to {end} UTC{live ? ' · Live, today is incomplete' : ''}
+        {compareEnabled && data?.comparison?.previousPeriod && <> · Prior {data.comparison.previousPeriod.start} to {data.comparison.previousPeriod.end}</>}
+      </p>
+      <Link className="inline-block text-sm underline" href={`/dashboard/portfolio?${new URLSearchParams({
+        propertyId:currentProperty.id,start,end,source:'campaigns',...selectedSegment(scope)
+      })}`}>Ask the portfolio assistant about these campaigns</Link>
+      {data && <ReportCoverage coverage={data.coverage} scope={scope} previous={compareEnabled} />}
+      {data && targetCampaign && !selectedCampaign && <p role="status">This campaign has no matching record in the selected account and period. Check the saved evidence and filters.</p>}
 
       {/* Error State */}
       {error && (<div role="alert" className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-start gap-3">
@@ -185,7 +199,7 @@ function PropertyBI() {
         </div>)}
 
       {loading && <p role="status" className="rounded-xl border border-border p-5 text-sm text-muted-foreground">Loading campaign metrics…</p>}
-      {hasData && <CampaignMetricGrid report={data} showPrevious={channel !== 'all' && compareEnabled} showChange={comparablePeriods}/>}
+      {hasData && <CampaignMetricGrid report={data} showPrevious={channel !== 'all' && comparablePeriods} showChange={comparablePeriods}/>}
 
       {/* Campaign Drill-Down Section */}
       {hasData && (<div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
@@ -210,15 +224,32 @@ function PropertyBI() {
         </div>)}
 
       {/* Campaign Detail Drawer */}
-      {selectedCampaign && currentProperty && (<CampaignDetailDrawer campaign={selectedCampaign} propertyId={currentProperty.id} startDate={format(dateRange.start, 'yyyy-MM-dd')} endDate={format(dateRange.end, 'yyyy-MM-dd')} storedTrends={selectedTrends} onClose={() => setSelectedCampaign(null)}/>)}
+      {selectedCampaign && currentProperty && (<CampaignDetailDrawer campaign={selectedCampaign} propertyId={currentProperty.id} startDate={dateRange.start} endDate={dateRange.end} storedTrends={selectedTrends} onClose={() => { setSelectedCampaign(null); if (targetCampaign) changeFilters({}); }}/>)}
 
-      {data && <section aria-label="Report coverage" className="rounded-xl border border-border bg-card p-4 text-sm"><p>{data.coverage.records} stored records across {data.coverage.observedDays} of {data.coverage.requestedDays} selected dates.</p><p>Missing dates are unknown, not zero. This is coverage of stored records, not proof every provider delivered complete data.</p>{data.coverage.unknownAccountRecords > 0 && <p role="status">{data.coverage.unknownAccountRecords} records still need source-account review.</p>}{!data.coverage.currencyKnown && <p role="status">Spend can’t be totalled because some ad accounts don’t report a currency. Fix this in Data imports.</p>}<details className="mt-2"><summary>Metric definitions and source accounts</summary><p className="mt-2">Conversions are provider-attributed actions. They can be fractional, can overlap across platforms, and do not establish unique people or signed leases. CTR is clicks divided by impressions; CPC is spend divided by clicks; cost per reported conversion is spend divided by conversions. Rates with a zero denominator and changes from a zero baseline are unavailable. Dollar values are USD where confirmed. Dates follow each source account’s reporting calendar.</p><div className="mt-2 max-h-64 overflow-auto">{data.coverage.sources.map(x => <p key={JSON.stringify([x.channel, x.account])}>{getMarketingChannelLabel(x.channel)} · {x.account || 'Unattributed account'} · {x.records} records · {x.firstDate} to {x.lastDate}</p>)}</div></details></section>}
+      {hasData && <details className="text-sm"><summary className="cursor-pointer">How to read these figures</summary>
+        <p className="mt-2 text-muted-foreground">Platforms assign conversions separately. They may overlap and can include fractions. Click-through rate is clicks divided by impressions. Cost per click and cost per reported conversion use total spend. A zero denominator leaves a rate undefined. Change in click-through rate uses percentage points. Account dates follow each provider’s calendar.</p>
+      </details>}
+
+      {!loading && !error && !hasData && (
+        <section className="console-panel space-y-3 p-5">
+          <h2 className="text-xl font-semibold">No matching marketing records</h2>
+          <p>Check the date range and filters first. Then review how the accounts are linked and when each last imported.</p>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className="console-action" onClick={() => {
+              const range = completedPeriod()
+              changeFilters({ start: range.start, end: range.end, channel: 'all', account: 'all' })
+            }}>Reset dates and filters</button>
+            <Link href={imports} className="console-action-primary">Check accounts and imports</Link>
+            <button type="button" className="text-sm underline" onClick={() => setShowUploadModal(true)}>Upload a CSV instead</button>
+          </div>
+        </section>
+      )}
 
       {/* Retained marketing change review */}
       <AnomalyAlert key={`alerts:${currentProperty.id}`} propertyId={currentProperty.id} report={data}/>
 
       {/* Goal Tracking */}
-      {currentProperty?.id && (<GoalTracker key={`goals:${currentProperty.id}`} propertyId={currentProperty.id} reportRange={data?.dateRange} coverageComplete={!!data && data.coverage.observedDays === data.coverage.requestedDays} filtered={channel !== 'all' || account !== 'all'} currentMetrics={{
+      {currentProperty?.id && (<GoalTracker key={`goals:${currentProperty.id}`} propertyId={currentProperty.id} reportRange={data?.dateRange} coverageComplete={!!data?.coverage.complete} filtered={channel !== 'all' || account !== 'all'} currentMetrics={{
                 spend: data?.totals.spend,
                 impressions: data?.totals.impressions,
                 clicks: data?.totals.clicks,
@@ -234,33 +265,6 @@ function PropertyBI() {
         <NaturalLanguageQuery key={currentProperty.id} propertyId={currentProperty.id} report={data}/>
       </div>
 
-      {/* Empty State */}
-      {!loading && !error && !hasData && (<div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-xl border border-slate-200 p-12 text-center">
-          <div className="max-w-md mx-auto">
-            <div className="h-16 w-16 bg-indigo-100 rounded-2xl flex items-center justify-center mx-auto mb-6">
-              <Eye size={32} className="text-indigo-500"/>
-            </div>
-            <h3 className="text-xl font-semibold text-slate-900 mb-2">
-              No matching marketing records
-            </h3>
-            <p className="text-slate-500 mb-6">
-              No stored records match these dates and filters. Try another period or review an import.
-            </p>
-            <div className="bg-white rounded-lg p-4 text-left text-sm border border-slate-200 mb-4">
-              <p className="font-medium text-slate-700 mb-2">Quick Start:</p>
-              <ol className="list-decimal list-inside space-y-1 text-slate-600">
-                <li>Click the <strong>Import</strong> button above</li>
-                <li>Upload a CSV export from Google Ads or Meta</li>
-                <li>Review and confirm the import</li>
-              </ol>
-            </div>
-            <button onClick={() => setShowUploadModal(true)} className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium">
-              <Upload size={16}/>
-              Import marketing data
-            </button>
-          </div>
-        </div>)}
-
       {/* Schedule Report Modal */}
       <ScheduleReportModal isOpen={showScheduleModal} onClose={() => setShowScheduleModal(false)} propertyId={currentProperty?.id} propertyName={currentProperty?.name}/>
 
@@ -271,11 +275,11 @@ function PropertyBI() {
             }}/>)}
     </div>);
 }
-export function PropertyPerformance() {
+export function PropertyPerformance({scope}: { scope?: ReportScope }) {
     const { currentProperty, loading, hasLoadedProperties } = usePropertyContext();
     if (loading)
         return <p role="status">Loading property…</p>;
     if (!hasLoadedProperties)
         return <p role="alert">Your property records are unavailable. Reload the page to try again.</p>;
-    return <PropertyBI key={currentProperty.id}/>;
+    return <PropertyBI key={currentProperty.id} scope={scope ?? readReportScope(new URLSearchParams(), currentProperty.id)}/>;
 }

@@ -9,11 +9,13 @@ export async function GET(req: Request) { try {
     if (!parsed.success)
         throw new BiError('Choose a property and valid report filters.', 400);
     const { propertyId, kind, ...q } = parsed.data, actorId = await biActor(propertyId);
-    if (kind === 'current') {
+    if (kind === 'current' || kind === 'coverage') {
         const filters = biFilters.safeParse({ startDate: q.startDate, endDate: q.endDate, compare: q.compare === 'true', channel: q.channel ?? null, account: q.account ?? null });
         if (!filters.success)
             throw new BiError('Choose a valid report range up to 366 days.', 400);
-        return NextResponse.json(await currentBiReport(actorId, propertyId, filters.data), { headers });
+        const report = await currentBiReport(actorId, propertyId, filters.data);
+        if (kind === 'coverage') return NextResponse.json({propertyId, coverage:report.coverage}, {headers});
+        return NextResponse.json(report, { headers });
     }
     if (['detail', 'exports', 'export'].includes(kind) && !q.id)
         throw new BiError('Choose a saved report or export.', 400);

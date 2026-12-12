@@ -1,3 +1,4 @@
+import {readReviewList,factSourceVersion} from '@/utils/community-brain/review-list'
 import {z} from 'zod'
 import {brainActor,brainRpc,resolveCommunityScope,requireCurrentScope} from '@/utils/community-brain/server'
 import {BrainError} from '@/utils/community-brain/contracts'
@@ -14,6 +15,17 @@ export async function GET(request:Request){try{
   const material=await readMaterials(actor,propertyId,{kind:'version',materialId:z.guid().parse(p.get('materialId')),versionId:z.guid().parse(p.get('versionId'))})
   await requireCurrentScope(scope,propertyId)
   return Response.json(material,{headers:privateHeaders})
+ }
+ if(p.get('view')==='evidence'){
+  const {source,materialId,versionId}=await factSourceVersion(propertyId,p)
+  const material=await readMaterials(actor,propertyId,{kind:'version',materialId,versionId})
+  await requireCurrentScope(scope,propertyId)
+  return Response.json({source,material},{headers:privateHeaders})
+ }
+ if(p.has('view')) {
+  const list=await readReviewList(propertyId,p)
+  await requireCurrentScope(scope,propertyId)
+  return Response.json(list,{headers:privateHeaders})
  }
  const db=createServiceClient(),[files,materials,health]=await Promise.all([
   db.from('knowledge_files').select('id,input,state,latest_extraction_id,accepted_version_id,created_at').eq('property_id',propertyId).order('created_at',{ascending:false}).limit(100),

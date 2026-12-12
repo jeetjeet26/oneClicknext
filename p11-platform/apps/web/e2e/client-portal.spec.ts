@@ -177,7 +177,7 @@ test("staff invite clients into assigned-property reporting; client sessions can
   await dialog.getByLabel("Email address").fill(clientEmail);
   await dialog.getByLabel("Harbor House (preview)", { exact: true }).check();
   await dialog.getByLabel("Juniper Place (preview)", { exact: true }).check();
-  await dialog.getByRole("button", { name: "Create invitation" }).click();
+  await dialog.getByRole("button", { name: "Create private link" }).click();
   await expect(dialog.getByRole("heading")).toHaveText(
     "Your invitation is ready",
   );
@@ -196,13 +196,13 @@ test("staff invite clients into assigned-property reporting; client sessions can
     .getByRole("button", { name: "Sign in", exact: true })
     .click();
   await expect(
-    clientPage.getByRole("button", { name: "Open my workspace" }),
+    clientPage.getByRole("button", { name: "Accept and open my workspace" }),
   ).toBeVisible({ timeout: 45000 });
-  await clientPage.getByRole("button", { name: "Open my workspace" }).click();
+  await clientPage.getByRole("button", { name: "Accept and open my workspace" }).click();
   await expect(clientPage).toHaveURL(baseURL + "/client");
   await expect(
     clientPage.getByRole("heading", {
-      name: "A clearer view of your properties.",
+      name: "Your properties at a glance",
     }),
   ).toBeVisible();
   await expect(
@@ -243,10 +243,7 @@ test("staff invite clients into assigned-property reporting; client sessions can
     .getByLabel("Property", { exact: true })
     .selectOption(properties[0]);
   await expect(
-    clientPage.getByRole("heading", {
-      name: "Harbor House (preview)",
-      exact: true,
-    }),
+    clientPage.locator(".portal-page-heading").getByText("Harbor House (preview)", { exact: true }),
   ).toBeVisible();
   await clientPage.getByLabel("Reporting period").selectOption("7");
   await expect(clientPage).toHaveURL(
@@ -286,11 +283,11 @@ test("staff invite clients into assigned-property reporting; client sessions can
     clientPage.getByRole("navigation", { name: "Client navigation" }),
   ).toBeVisible();
   await clientPage
-    .getByRole("link", { name: "Performance", exact: true })
+    .getByRole("link", { name: "Results", exact: true })
     .click();
   await expect(
     clientPage.getByRole("heading", {
-      name: "Performance, in perspective.",
+      name: "Performance",
       exact: true,
     }),
   ).toBeVisible();
@@ -304,6 +301,7 @@ test("staff invite clients into assigned-property reporting; client sessions can
     }),
   ).toBeVisible();
   await clientPage.getByRole("link", { name: "Reports", exact: true }).click();
+  await expect(clientPage.getByLabel("Reporting period")).toHaveCount(0);
   await clientPage.getByRole("button", { name: "View report" }).click();
   const reportDialog = clientPage.getByRole("dialog", {
     name: /Client report/,
@@ -319,11 +317,11 @@ test("staff invite clients into assigned-property reporting; client sessions can
   await clientPage.keyboard.press("Escape");
   await expect(reportDialog).toHaveCount(0);
   await clientPage.setViewportSize({ width: 390, height: 844 });
-  await clientPage.getByRole("link", { name: "Overview", exact: true }).click();
+  await clientPage.getByRole("link", { name: "Home", exact: true }).click();
   await expect(clientPage).toHaveURL(baseURL + "/client");
   await expect(
     clientPage.getByRole("heading", {
-      name: "A clearer view of your properties.",
+      name: "Your properties at a glance",
       exact: true,
     }),
   ).toBeVisible();
@@ -360,9 +358,9 @@ test("staff invite clients into assigned-property reporting; client sessions can
     0,
   );
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
-  await page.getByRole("button", { name: "Edit properties" }).click();
+  await page.getByRole("button", { name: "Edit access" }).click();
   await dialog.getByLabel("Juniper Place (preview)", { exact: true }).uncheck();
-  await dialog.getByRole("button", { name: "Save access" }).click();
+  await dialog.getByRole("button", { name: "Save access for Alex Morgan" }).click();
   await expect(dialog).not.toBeVisible();
   expect(
     (
@@ -386,7 +384,7 @@ test("staff invite clients into assigned-property reporting; client sessions can
     clientPage.locator('.console-error[role="alert"]'),
   ).toBeVisible();
   await page.getByRole("button", { name: "Restore access" }).click();
-  await dialog.getByRole("button", { name: "Save access" }).click();
+  await dialog.getByRole("button", { name: "Save access for Alex Morgan" }).click();
   await expect(dialog).not.toBeVisible();
   await clientPage.getByRole("button", { name: "Try again" }).click();
   await expect(clientPage.locator('.console-error[role="alert"]')).toHaveCount(

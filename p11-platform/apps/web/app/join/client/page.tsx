@@ -9,5 +9,5 @@ export default async function JoinClient() {
   const {
     data: { user },
   } = await (await createClient()).auth.getUser();
-  return <ClientJoin actorId={user?.id ?? null} />;
+  return <ClientJoin actorId={user?.id ?? null} email={user?.email} />;
 }

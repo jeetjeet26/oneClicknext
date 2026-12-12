@@ -8,9 +8,6 @@ import {
   ChevronUp, 
   ChevronDown, 
   ExternalLink,
-  TrendingUp,
-  TrendingDown,
-  Minus,
   Filter,
   Search,
   X
@@ -70,18 +67,6 @@ function formatPercent(value: number | null): string {
   return `${value.toFixed(2)}%`
 }
 
-// Performance indicator based on CPA (lower is better)
-function getPerformanceIndicator(cpa: number | null, avgCpa: number | null) {
-  if (cpa===null||avgCpa===null||avgCpa===0) return null
-  const diff = ((cpa - avgCpa) / avgCpa) * 100
-  
-  if (diff <= -20) return { icon: TrendingUp, color: 'text-emerald-500', label: 'Excellent' }
-  if (diff <= -5) return { icon: TrendingUp, color: 'text-green-500', label: 'Good' }
-  if (diff <= 5) return { icon: Minus, color: 'text-slate-400', label: 'Average' }
-  if (diff <= 20) return { icon: TrendingDown, color: 'text-amber-500', label: 'Below avg' }
-  return { icon: TrendingDown, color: 'text-red-500', label: 'Poor' }
-}
-
 function SortIcon({ columnKey, sortConfig }: { columnKey: keyof Campaign; sortConfig: { key: keyof Campaign; direction: 'asc' | 'desc' } }) {
     if (sortConfig.key !== columnKey) {
       return <ChevronUp className="opacity-0 group-hover:opacity-30" size={14} />
@@ -105,14 +90,6 @@ export function CampaignTable({
   const pageContext=JSON.stringify([searchTerm,selectedChannel,sortConfig])
   const page=pagination.campaigns===campaigns&&pagination.context===pageContext?pagination.page:0
   const setPage=(next:number)=>setPagination({campaigns,context:pageContext,page:next})
-
-  // Calculate average CPA for performance comparison
-  const avgCpa = useMemo(() => {
-    if(campaigns.some(c=>c.spend===null))return null
-    const totalSpend = campaigns.reduce((sum, c) => sum + c.spend!, 0)
-    const totalConversions = campaigns.reduce((sum, c) => sum + c.conversions, 0)
-    return totalConversions > 0 ? totalSpend / totalConversions : null
-  }, [campaigns])
 
   // Filter and sort campaigns
   const filteredCampaigns = useMemo(() => {
@@ -174,6 +151,8 @@ export function CampaignTable({
   const totalSpend = filteredCampaigns.some(campaign => campaign.spend === null)
     ? null
     : filteredCampaigns.reduce((sum, campaign) => sum + (campaign.spend ?? 0), 0)
+  const totalConversions = filteredCampaigns.reduce((total, campaign) => total + campaign.conversions, 0)
+  const avgCpa = totalSpend === null || totalConversions === 0 ? null : totalSpend / totalConversions
   const averageCpc = totalSpend === null || totalClicks === 0 ? null : totalSpend / totalClicks
 
   if (loading) {
@@ -204,20 +183,20 @@ export function CampaignTable({
           <div>
             <h3 className="text-lg font-semibold text-slate-900">Campaign performance</h3>
             <p className="text-sm text-slate-500 mt-1">
-              {filteredCampaigns.length} of {campaigns.length} campaigns
+              {filteredCampaigns.length} of {campaigns.length} campaigns · Search and filters below affect this table only.
             </p>
           </div>
           
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Search */}
             <div className="relative">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
-                placeholder="Search campaigns..."
+                aria-label="Search campaigns" placeholder="Search campaigns..."
                 value={searchTerm}
                 onChange={(e) => {setPage(0);setSearchTerm(e.target.value)}}
-                className="pl-9 pr-4 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent w-48"
+                className="pl-9 pr-4 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent w-full max-w-48"
               />
             </div>
 
@@ -369,7 +348,7 @@ export function CampaignTable({
               </th>
               <th className="text-center px-4 py-3">
                 <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                  Perf.
+                  CPA vs filtered avg
                 </span>
               </th>
               <th className="w-10"></th>
@@ -392,7 +371,7 @@ export function CampaignTable({
               </tr>
             ) : (
               filteredCampaigns.slice(page*25,(page+1)*25).map((campaign) => {
-                const performance = getPerformanceIndicator(campaign.cpa, avgCpa)
+                const cpaGap = campaign.cpa != null && avgCpa ? (campaign.cpa - avgCpa) / avgCpa * 100 : null
                 const normalizedChannel = normalizeMarketingChannelId(campaign.channel)
                 const channelStyle = channelColors[normalizedChannel] || channelColors.unknown
                 
@@ -443,16 +422,11 @@ export function CampaignTable({
                       </span>
                     </td>
                     <td className="px-4 py-4 text-center">
-                      {performance && campaign.conversions > 0 ? (
-                        <div className="flex items-center justify-center" title={performance.label}>
-                          <performance.icon size={16} className={performance.color} />
-                        </div>
-                      ) : (
-                        <span className="text-slate-300">—</span>
-                      )}
+                      {cpaGap != null ? <span className="text-sm tabular-nums">{cpaGap > 0 ? '+' : ''}{cpaGap.toFixed(1)}%</span> : '—'}
                     </td>
                     <td className="px-4 py-4">
-                      <ExternalLink size={16} className="text-slate-300 hover:text-indigo-500 transition-colors" />
+                      <button type="button" className="console-action" aria-label={`View details for ${campaign.campaign_name}`}
+                        onClick={event => { event.stopPropagation(); onSelectCampaign?.(campaign) }}><ExternalLink size={16} aria-hidden /></button>
                     </td>
                   </tr>
                 )

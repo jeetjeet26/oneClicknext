@@ -20,3 +20,11 @@ describe('scoped report API',()=>{
  it('requires report reference for exports history',async()=>{expect((await GET(new Request(`http://localhost/api/analytics/reports?propertyId=${propertyId}&kind=exports`))).status).toBe(400);expect(mocked.rpc).not.toHaveBeenCalled()})
  it('does not expose internal exception details',async()=>{mocked.rpc.mockRejectedValue(new Error('PRIVATE_DATABASE_DATA'));const r=await POST(post({operation:'cancel',propertyId,id,expectedActorId:actor}));expect(r.status).toBe(503);expect(await r.text()).not.toContain('PRIVATE_DATABASE_DATA')})
 })
+
+it('projects only coverage through the scoped connection handoff', async () => {
+  const coverage = { requestedDays:31, accounts:[] }
+  mocked.current.mockResolvedValueOnce({propertyId, actorId:actor, source:{privileged:true}, coverage})
+  const response = await GET(new Request(`http://localhost/api/analytics/reports?kind=coverage&propertyId=${propertyId}&startDate=2026-08-01&endDate=2026-08-31`))
+  expect(mocked.actor).toHaveBeenCalledWith(propertyId)
+  expect(await response.json()).toEqual({propertyId,coverage})
+})

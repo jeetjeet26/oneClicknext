@@ -30,6 +30,8 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url)
     const propertyId = searchParams.get('propertyId')
+    const view = searchParams.get('view')
+    const ascending = view !== 'history'
     const from = searchParams.get('from')
     const to = searchParams.get('to')
     const cursor=searchParams.get('cursor')
@@ -50,15 +52,21 @@ export async function GET(request: NextRequest) {
       .from('social_publications')
       .select(`
         *,
-        social_content_variants ( id, variant_key, sequence_index, platform, caption, content_format, media_urls, overlay_text, storyboard, subtitle_text, thumbnail_asset_id ),
+        social_content_variants ( id, variant_key, sequence_index, platform, caption, hashtags, link_url, call_to_action, alt_text, platform_options, content_format, media_urls, overlay_text, storyboard, subtitle_text, thumbnail_asset_id ),
         social_connections ( id, platform, account_name, account_username )
       `)
       .eq('property_id', propertyId)
-      .order('scheduled_for', { ascending: true })
-      .order('id',{ascending:true})
+      .order('scheduled_for', { ascending })
+      .order('id',{ascending})
       .limit(101)
 
-    if(after)query=query.or(`scheduled_for.gt.${after.at},and(scheduled_for.eq.${after.at},id.gt.${after.id})`)
+    // Filter before pagination so a large archive cannot hide the next scheduled post.
+    if (view === 'upcoming') query = query.in('status', ['scheduled','queued','publishing','reconciling'])
+    if (view === 'history') query = query.in('status', ['published','cancelled','failed'])
+    if (after) {
+      const comparator = ascending ? 'gt' : 'lt'
+      query = query.or(`scheduled_for.${comparator}.${after.at},and(scheduled_for.eq.${after.at},id.${comparator}.${after.id})`)
+    }
     if (from) query = query.gte('scheduled_for', from)
     if (to) query = query.lte('scheduled_for', to)
 

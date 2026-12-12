@@ -15,3 +15,11 @@ it('blocks internal API reads and writes for client sessions',async()=>{d.user.m
 it('retains portal reads and personal password recovery for clients',async()=>{d.user.mockResolvedValue({data:{user:{id:'client'}}});d.identity.mockResolvedValue({data:{kind:'client'},error:null});for(const path of['/client','/client/reports','/account/security','/api/client-portal/overview','/api/account/recovery'])expect((await middleware(new NextRequest('http://local'+path))).status).toBe(200);expect((await middleware(new NextRequest('http://local/api/client-portal/overview',{method:'POST'}))).status).toBe(403)})
 it('fails closed when account classification cannot be read',async()=>{d.user.mockResolvedValue({data:{user:{id:'client'}}});d.identity.mockResolvedValue({data:null,error:{message:'private'}});const r=await middleware(new NextRequest('http://local/api/leads'));expect(r.status).toBe(503);expect(await r.text()).not.toContain('private');expect(d.profile).not.toHaveBeenCalled()})
 it('preserves self-authorized public APIs and internal staff handlers',async()=>{expect((await middleware(new NextRequest('http://local/api/lumaleasing/widget'))).status).toBe(200);d.user.mockResolvedValue({data:{user:{id:'staff'}}});expect((await middleware(new NextRequest('http://local/api/leads',{method:'POST'}))).status).toBe(200)})
+
+it("keeps permitted deep link context through the sign-in wall",async()=>{
+ const r=await middleware(new NextRequest("http://local/dashboard/intelligence?section=campaigns&propertyId=abc&token=hidden&redirect=evil&days=30"));
+ const target=new URL(r.headers.get('location')!);
+ expect(target.pathname).toBe("/auth/login");
+ expect(target.searchParams.get("redirect")).toBe("/dashboard/intelligence?section=campaigns&propertyId=abc&days=30");
+ expect(target.search).not.toMatch(/hidden|evil/);
+});

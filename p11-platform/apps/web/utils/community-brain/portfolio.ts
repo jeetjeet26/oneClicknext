@@ -1,3 +1,4 @@
+import { marketingFilter, describeSegment } from '@/utils/analytics/report-segment'
 import 'server-only'
 import {createHash,randomUUID} from 'node:crypto'
 import OpenAI from 'openai'
@@ -75,8 +76,8 @@ export async function readPortfolioBrain(actorId:string,input:z.infer<typeof por
           const items=data.items as Array<Record<string,unknown>>
           data={...data,items:items.map(item=>({...item,downloadUrl:item.asset_id?`/api/community-brain/assets?propertyId=${propertyId}&assetId=${item.asset_id}`:null}))}
         } else if(input.operation==='campaigns') {
-          const raw=await readMarketingFacts(createServiceClient(),{propertyId,startDate:input.start!,endDate:input.end!}),rows=reportingRows(raw)
-          const report=buildBiReport({version:'bi-v1',propertyId,propertyName:name,filters:{startDate:input.start!,endDate:input.end!,compare:false,channel:null,account:null},currentRows:rows,previousRows:[],previousPeriod:null})
+          const raw=await readMarketingFacts(createServiceClient(),{propertyId,...marketingFilter(input.segment),startDate:input.start!,endDate:input.end!}),rows=reportingRows(raw)
+          const report=buildBiReport({version:'bi-v1',propertyId,propertyName:name,filters:{startDate:input.start!,endDate:input.end!,compare:false,channel:input.segment?.channel??null,account:input.segment?.account??null},currentRows:rows,previousRows:[],previousPeriod:null})
           const coverage=await brainRpc<Record<string,unknown>>('brain_measurement_coverage',{p_scope_id:scope.id,p_property_id:propertyId,p_start:input.start!,p_end:input.end!})
           const datesByChannel=new Map<string,Set<string>>()
           for(const row of rows) {
@@ -88,11 +89,12 @@ export async function readPortfolioBrain(actorId:string,input:z.infer<typeof por
           // Keep platform totals and coverage ahead of details when the model receives an excerpt.
           data={
             dateRange:report.dateRange,
+            campaignScope:describeSegment(input.segment),
             totals:rows.length?displayCampaignRates(report.totals):null,
             channels:report.channels.map(channel=>({...displayCampaignRates(channel),observedDays:datesByChannel.get(channel.channel)?.size??0})),
             coverage:report.coverage,
-            providerCoverage:coverage.state,
-            providerReceipts:coverage,
+            providerCoverage:input.segment?'Filtered report. Community-wide receipts cannot confirm coverage of this selection.':coverage.state,
+            providerReceipts:input.segment?null:coverage,
             excludedIncompleteRows:raw.length-rows.length,
             notes:['Coverage requires completed account-specific provider receipts matching the saved rows.','Missing dates are not zero activity unless a complete empty provider report covers them.','Conversions are provider-attributed actions, not deduplicated people or leases.',...(!rows.length?['No usable observations for this period.']:[])],
             comparison:report.comparison,

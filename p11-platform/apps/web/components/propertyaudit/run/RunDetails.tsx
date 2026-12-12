@@ -10,6 +10,7 @@ import { AnswerPreview } from '../answer';
 import { getSurfaceLabel, type Surface } from '@/utils/propertyaudit/types';
 interface RunDetailsProps {
     controller?: AuditDecisionController;
+    onReport?:(row:RunData['run'] & {retained:number})=>void;
     onOpenRun?: (id: string) => void;
     runId: string | null;
     isOpen: boolean;
@@ -79,37 +80,33 @@ interface RunData {
         flaggedCount: number;
     };
 }
-export function RunDetails({ runId, isOpen, onClose, controller, onOpenRun }: RunDetailsProps) {
+export function RunDetails({ runId, isOpen, onClose, controller, onOpenRun, onReport }: RunDetailsProps) {
     const [data, setData] = useState<RunData | null>(null);
     const [loading, setLoading] = useState(false);
     const [selectedAnswer, setSelectedAnswer] = useState<Answer | null>(null);
     const [filterType, setFilterType] = useState<'all' | 'present' | 'absent'>('all');
     const [error, setError] = useState('');
+    const scope=controller?.context?.property.id
     useEffect(() => {
-        if (isOpen && runId) {
-            fetchRunDetails();
-        }
-    }, [isOpen, runId, controller?.version]);
-    const fetchRunDetails = async () => {
-        if (!runId)
-            return;
-        setLoading(true);
-        try {
-            const res = await fetch(`/api/propertyaudit/runs/${runId}`);
-            const result = await res.json();
-            if (!res.ok)
-                throw new Error(result.error || 'Saved run details unavailable');
-            if (res.ok) {
-                setData(result);
+        if (!isOpen || !runId) return
+        const abort=new AbortController()
+        const load=async()=>{
+            setLoading(true);setData(null);setError('')
+            try{
+                const response=await fetch('/api/propertyaudit/runs/'+runId,{cache:'no-store',signal:abort.signal})
+                const result=await response.json()
+                if(!response.ok)throw new Error(result.error || 'Saved run unavailable.')
+                if(result.run?.id!==runId || (scope && result.run?.propertyId!==scope))throw new Error('This source belongs to a different community. Reopen the audit.')
+                if(!abort.signal.aborted)setData(result)
+            }catch(e){
+                if(!abort.signal.aborted)setError(e instanceof Error?e.message:'Saved run details unavailable.')
+            }finally{
+                if(!abort.signal.aborted)setLoading(false)
             }
         }
-        catch (error) {
-            setError(error instanceof Error ? error.message : 'Saved run details unavailable');
-        }
-        finally {
-            setLoading(false);
-        }
-    };
+        queueMicrotask(()=>{if(!abort.signal.aborted)void load()})
+        return ()=>abort.abort()
+    }, [isOpen, runId, controller?.version,scope]);
     if (!isOpen)
         return null;
     const filteredAnswers = data?.answers.filter(a => {
@@ -132,7 +129,7 @@ export function RunDetails({ runId, isOpen, onClose, controller, onOpenRun }: Ru
                     {data?.run.surface ? getSurfaceLabel(data.run.surface) : 'Surface'} Run Details
                   </h2>
                 </div>
-                <div className="flex items-center gap-4 text-sm text-gray-500">
+                <div className="flex flex-wrap items-center gap-3 text-sm text-gray-500">
                   <span>{data?.run.modelName}</span>
                   <span>•</span>
                   <span className="flex items-center gap-1">
@@ -142,6 +139,7 @@ export function RunDetails({ runId, isOpen, onClose, controller, onOpenRun }: Ru
                   <span>•</span>
                   <span>{data?.run.queryCount} queries</span>
                 </div>
+                {onReport && data && data.run.status==='completed' && <button className="mt-3 rounded-lg border px-3 py-2 text-sm" onClick={()=>onReport({...data.run,retained:data.answers.length})}>Preview and export this run</button>}
                 {data?.run &&
             (data.run.status === 'queued' ||
                 data.run.status === 'running' ||

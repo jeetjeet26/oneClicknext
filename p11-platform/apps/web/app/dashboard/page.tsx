@@ -1,7 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { usePropertyContext } from "@/components/layout/PropertyContext";
+import { completedPeriod, reportHref } from "@/utils/analytics/reporting-period";
+import type { BiReport } from "@/utils/analytics/report-data";
+import { ReportCoverage } from "@/components/charts/ReportCoverage";
 import { MetricCard } from "@/components/charts";
 import {
   Users,
@@ -19,14 +22,9 @@ import { formatDistanceToNow } from "date-fns";
 import Link from "next/link";
 
 type Metric = {
-  value: number;
-  change: number;
-  period: string;
-};
-
-type NullableMetric = {
   value: number | null;
-  change: number;
+  change: number | null;
+  previous?: number | null;
   period: string;
 };
 
@@ -39,10 +37,13 @@ type ActivityItem = {
 };
 
 type OverviewData = {
+  period: ReturnType<typeof completedPeriod>;
+  propertyId: string;
+  coverage: BiReport['coverage'];
   metrics: {
     totalLeads: Metric;
-    costPerLead: NullableMetric;
-    aiResponseRate: NullableMetric;
+    costPerLead: Metric;
+    aiResponseRate: Metric & { messagesComplete:boolean };
     totalSpend: Metric;
     conversions: Metric;
     documentsCount: number;
@@ -51,26 +52,34 @@ type OverviewData = {
   summary: {
     impressions: number;
     clicks: number;
-    ctr: number;
+    ctr: number | null;
     hasMarketingData: boolean;
   };
 };
 
 export default function DashboardPage() {
   const { currentProperty, loading: propertyLoading } = usePropertyContext();
-  const [data, setData] = useState<OverviewData | null>(null);
+  const [loaded, setData] = useState<OverviewData | null>(null);
+  const data = loaded?.propertyId === currentProperty.id ? loaded : null;
+  const period = data?.period ?? completedPeriod();
+  const campaigns = reportHref('campaigns', { propertyId: currentProperty.id, ...period });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const propertyId = currentProperty.id;
+  const request = useRef<AbortController | null>(null);
   const fetchData = useCallback(async () => {
-    if (propertyLoading || !currentProperty?.id) return;
+    if (propertyLoading || !propertyId) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
 
     setLoading(true);
     setError(null);
 
     try {
       const response = await fetch(
-        `/api/dashboard/overview?propertyId=${currentProperty.id}`,
+        `/api/dashboard/overview?propertyId=${propertyId}`, {signal: controller.signal},
       );
 
       if (!response.ok) {
@@ -92,17 +101,21 @@ export default function DashboardPage() {
       }
 
       const result = await response.json();
-      setData(result);
+      if (result.propertyId !== propertyId) throw new Error("Could not confirm this community’s report.");
+      if (!controller.signal.aborted) setData(result);
     } catch (err) {
+      if (controller.signal.aborted) return;
       console.error("Dashboard fetch error:", err);
       setError(err instanceof Error ? err.message : "Failed to load data");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [currentProperty?.id, propertyLoading]);
+  }, [propertyId, propertyLoading]);
 
   useEffect(() => {
-    fetchData();
+    let active = true;
+    queueMicrotask(() => { if (active) void fetchData(); });
+    return () => { active = false; request.current?.abort(); };
   }, [fetchData]);
 
   const hasMarketingData = data?.summary.hasMarketingData ?? false;
@@ -128,7 +141,8 @@ export default function DashboardPage() {
             Property overview
           </h1>
           <p className="text-muted-foreground mt-1">
-            Your last 30 days at {currentProperty?.name || "your property"}
+            {currentProperty.name} · 30 completed days · {period.start} to {period.end} UTC
+            <span className="block text-sm">Compared with {period.priorStart} to {period.priorEnd}</span>
           </p>
         </div>
         <button
@@ -149,6 +163,7 @@ export default function DashboardPage() {
           </button>
         </div>
       )}
+      {data?.coverage && <ReportCoverage coverage={data.coverage} scope={{ propertyId: currentProperty.id, ...period }} />}
       {/* Key Metrics */}
       <div className="console-overview-metrics grid grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
@@ -169,33 +184,26 @@ export default function DashboardPage() {
           prefix={
             typeof data?.metrics.costPerLead.value === "number" ? "$" : ""
           }
-          change={
-            typeof data?.metrics.costPerLead.value === "number"
-              ? -data.metrics.costPerLead.change
-              : undefined
-          }
-          changeLabel="vs previous 30 days"
-          subtitle={
-            hasMarketingData
-              ? "No leads this period"
-              : data ? "No marketing data for this period" : "Results unavailable"
-          }
+          change={data?.metrics.costPerLead.change}
+          previousValue={data?.metrics.costPerLead.previous}
+          direction="lower"
+          changeLabel={data?.metrics.costPerLead.change ? (data.metrics.costPerLead.change > 0 ? 'higher cost' : 'lower cost') : 'vs prior period'}
+          subtitle={!data ? "Results unavailable" : !hasMarketingData ? "No recorded spend"
+            : !data.coverage?.complete ? "Needs complete spend data" : !data.coverage?.currencyKnown ? "Currency unconfirmed"
+            : !data.metrics.totalLeads.value ? "No inquiries this period" : data.coverage?.comparable ? "No baseline" : "Comparison paused"}
           icon={<DollarSign size={20} />}
           loading={loading}
         />
         <MetricCard
           title="Marketing spend"
-          value={
-            hasMarketingData
-              ? (data?.metrics.totalSpend.value?.toFixed(0) ?? "0")
-              : "—"
-          }
-          prefix={hasMarketingData ? "$" : ""}
-          change={
-            hasMarketingData ? data?.metrics.totalSpend.change : undefined
-          }
-          changeLabel="vs previous 30 days"
-          subtitle={data ? "No marketing data for this period" : "Results unavailable"}
+          value={hasMarketingData && data?.metrics.totalSpend.value != null ? data.metrics.totalSpend.value.toFixed(2) : "—"}
+          prefix={hasMarketingData && data?.metrics.totalSpend.value != null ? "$" : ""}
+          change={hasMarketingData ? data?.metrics.totalSpend.change : null}
+          direction="neutral"
+          changeLabel="vs prior period"
+          subtitle={!data ? "Results unavailable" : !hasMarketingData ? "No records this period"
+            : !data.coverage?.currencyKnown ? "Currency unconfirmed" : !data.coverage?.complete ? "Partial spend"
+            : data.coverage?.comparable ? "No baseline" : "Comparison paused"}
           icon={<TrendingUp size={20} />}
           loading={loading}
         />
@@ -214,13 +222,19 @@ export default function DashboardPage() {
               ? data.metrics.aiResponseRate.change
               : undefined
           }
-          changeLabel="pts vs previous 30 days"
-          subtitle={data ? "No visitor messages this period" : "Results unavailable"}
+          unit="points"
+          changeLabel="vs prior period"
+          subtitle={!data || data.metrics.aiResponseRate.messagesComplete === false ? "Conversation data unavailable" : data.metrics.aiResponseRate.value == null ? "No visitor messages this period" : "No baseline"}
           icon={<Bot size={20} />}
           loading={loading}
         />
       </div>
 
+      <details className="text-sm text-muted-foreground">
+        <summary className="cursor-pointer">How these figures are calculated</summary>
+        <p className="mt-2">Cost per inquiry divides recorded USD spend by all new inquiries in this community, including organic sources. This does not attribute inquiries to a specific ad.</p>
+        <p className="mt-2">The response rate counts visitor messages followed by an assistant reply in the same conversation and period. A reply can cover several messages. Changes are in percentage points.</p>
+      </details>
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Recent activity */}
@@ -230,7 +244,7 @@ export default function DashboardPage() {
               Recent activity
             </h2>
             <Link
-              href="/dashboard/intelligence?section=campaigns"
+              href={campaigns}
               className="text-sm text-primary hover:text-[#78260e] flex items-center gap-1"
             >
               Campaign performance
@@ -308,74 +322,13 @@ export default function DashboardPage() {
             <h3 className="text-lg font-semibold text-foreground mb-4">
               Performance
             </h3>
-            {!loading && !hasMarketingData && (
-              <p className="text-xs text-slate-400 mb-4">
-                Marketing results are not available for this period. Check your data connections to see impressions, clicks and click-through rate.
-              </p>
-            )}
-            <div className="space-y-4">
-              <div>
-                <div className="flex justify-between text-sm mb-1.5">
-                  <span className="text-muted-foreground">Impressions</span>
-                  <span className="font-medium text-foreground">
-                    {loading
-                      ? "..."
-                      : hasMarketingData ? (data?.summary.impressions ?? 0).toLocaleString() : "Unavailable"}
-                  </span>
-                </div>
-                <div className="h-2 bg-secondary rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-primary rounded-full transition-all duration-500"
-                    style={{
-                      width:
-                        loading || !data?.summary.impressions ? "0%" : "100%",
-                    }}
-                  />
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-sm mb-1.5">
-                  <span className="text-muted-foreground">Clicks</span>
-                  <span className="font-medium text-foreground">
-                    {loading
-                      ? "..."
-                      : hasMarketingData ? (data?.summary.clicks ?? 0).toLocaleString() : "Unavailable"}
-                  </span>
-                </div>
-                <div className="h-2 bg-secondary rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-neutral-500 rounded-full transition-all duration-500"
-                    style={{
-                      width: loading
-                        ? "0%"
-                        : data?.summary.impressions
-                          ? `${Math.min((data.summary.clicks / data.summary.impressions) * 100 * 10, 100)}%`
-                          : "0%",
-                    }}
-                  />
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-sm mb-1.5">
-                  <span className="text-muted-foreground">Click-through rate</span>
-                  <span className="font-medium text-foreground">
-                    {loading
-                      ? "..."
-                      : hasMarketingData ? `${(data?.summary.ctr ?? 0).toFixed(2)}%` : "Unavailable"}
-                  </span>
-                </div>
-                <div className="h-2 bg-secondary rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-neutral-400 rounded-full transition-all duration-500"
-                    style={{
-                      width: loading
-                        ? "0%"
-                        : `${Math.min((data?.summary.ctr || 0) * 10, 100)}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
+            {loading ? <p role="status">Loading campaign activity…</p> :
+              data && hasMarketingData ? <p className="text-sm leading-6 text-muted-foreground">
+                {data.summary.impressions.toLocaleString()} impressions and {data.summary.clicks.toLocaleString()} clicks.
+                {data.summary.ctr == null ? ' Click-through rate unavailable.' : ' Click-through rate was ' + data.summary.ctr.toFixed(2) + '%.'}
+                {' '}Cost per inquiry divides recorded spend by all new inquiries, regardless of lead source.
+              </p> : <p className="text-sm text-muted-foreground">{data ? 'No marketing records for these dates.' : 'Results unavailable.'}</p>}
+            <Link href={campaigns} className="mt-3 inline-block text-sm font-medium underline">Review channels and campaigns</Link>
           </div>
 
           {/* Property knowledge Status */}
@@ -396,7 +349,7 @@ export default function DashboardPage() {
               </div>
             </div>
             <Link
-              href="/dashboard/community?section=knowledge"
+              href="/dashboard/community?section=overview"
               className="block w-full py-2.5 bg-card text-center text-sm font-medium text-primary rounded-lg border border-[#efd8cd] hover:bg-[#fff5f0] transition-colors"
             >
               Manage knowledge
@@ -410,7 +363,7 @@ export default function DashboardPage() {
             </h3>
             <div className="space-y-2">
               <Link
-                href="/dashboard/intelligence?section=campaigns"
+                href={campaigns}
                 className="flex items-center gap-3 p-3 rounded-lg hover:bg-muted transition-colors group"
               >
                 <div className="h-9 w-9 bg-muted rounded-lg flex items-center justify-center group-hover:bg-accent transition-colors">

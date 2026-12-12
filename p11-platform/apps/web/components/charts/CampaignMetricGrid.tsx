@@ -48,7 +48,7 @@ export function CampaignMetricGrid({ report, showPrevious, showChange }: {
     label: getMarketingChannelLabel(values.channel),
     color: providerColors[values.channel] ?? otherColors[index % otherColors.length],
   }))
-  const previous = showPrevious && report.coverage.previousRecords > 0
+  const previous = showPrevious && report.coverage.comparable
   const multiple = platforms.length > 1
 
   return (
@@ -82,7 +82,7 @@ export function CampaignMetricGrid({ report, showPrevious, showChange }: {
               <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <p className="text-2xl font-semibold tabular-nums text-slate-900">{metric.format(report.totals[key])}</p>
                 {change != null && <p className="text-xs tabular-nums text-slate-500">
-                  {change > 0 ? '+' : ''}{change.toFixed(1)}% vs previous
+                  {change > 0 ? '+' : ''}{change.toFixed(1)}{key === 'ctr' ? ' pp' : '%'} vs previous
                 </p>}
               </div>
               {hasValues ? (

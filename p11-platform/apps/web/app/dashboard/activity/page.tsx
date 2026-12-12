@@ -1,7 +1,9 @@
 'use client'
 import { formatWhen } from '@/utils/format/display'
 import {integrationFailureMessage} from '@/utils/services/integration-result-message'
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useRef,useState,Suspense} from 'react'
+import {useSearchParams} from 'next/navigation'
+import Link from 'next/link'
 import {usePropertyContext} from '@/components/layout/PropertyContext'
 import {ACTION_LABELS,PRODUCT_LABELS,type ProductKey} from '@/utils/actions/catalog'
 import type {ActionEvent} from '@/utils/actions/history'
@@ -32,6 +34,12 @@ function statusLabel(event:Event){
   const reason=authorizationReason(event)
   return reason==='authorization_denied'?'Cancelled':reason==='expired_state'?'Expired':'Could not complete'
  }
+ if(event.action==='delivery.report_transition' && event.after_state && typeof event.after_state==='object' && !Array.isArray(event.after_state)){
+  const status=event.after_state.state
+  if(status==='approved')return 'Approved · private'
+  if(status==='published')return 'Published to clients'
+  if(status==='withdrawn')return 'Withdrawn'
+ }
  return event.phase==='succeeded'?'Saved':event.phase==='failed'?'Could not complete':'Observed'
 }
 function transitionSummary(event:Event){
@@ -39,36 +47,39 @@ function transitionSummary(event:Event){
  if(event.product==='integrations'&&event.phase==='failed'&&event.after_state&&typeof event.after_state==='object'&&!Array.isArray(event.after_state)&&event.after_state.authorizationChangedConnection===false)return 'This request did not change the connected account.'
  return summary(event.before_state)||summary(event.after_state)?`${summary(event.before_state)||'Earlier state not recorded'} → ${summary(event.after_state)||'No saved change'}`:''
 }
-export default function ActivityPage(){
+export default function ActivityPage(){return <Suspense fallback={<p role='status'>Loading activity…</p>}><ActivityContent/></Suspense>}
+function ActivityContent(){
+ const params = useSearchParams()
  const {currentProperty,hasLoadedProperties}=usePropertyContext()
- return <div className="mx-auto max-w-5xl p-4 sm:p-0"><h1 className="text-2xl font-semibold text-slate-900">Activity history</h1><p className="mt-2 text-sm text-slate-600">Decisions and recorded results for {currentProperty.name}.</p>{hasLoadedProperties&&<ActivityList key={currentProperty.id} propertyId={currentProperty.id}/>}</div>
+ return <div className="mx-auto max-w-5xl p-4 sm:p-0"><h1 className="text-2xl font-semibold text-slate-900">Activity history</h1><p className="mt-2 text-sm text-slate-600">Decisions and recorded results for {currentProperty.name}.</p>{hasLoadedProperties&&<ActivityList key={currentProperty.id + params.toString()} propertyId={currentProperty.id} eventId={params.get("propertyId") === currentProperty.id ? params.get("eventId") : null}/>}</div>
 }
-function ActivityList({propertyId}:{propertyId:string}) {
- const [product,setProduct]=useState(''),[evidence,setEvidence]=useState('server_confirmed'),[revision,setRevision]=useState(0)
+function ActivityList({propertyId,eventId}:{propertyId:string;eventId:string|null}) {
+ const [phase, setPhase]=useState(''),[product,setProduct]=useState(''),[evidence,setEvidence]=useState('server_confirmed'),[revision,setRevision]=useState(0)
  return <><div className="my-6 flex flex-wrap gap-3">
-  <label className="text-sm text-slate-600">Product<select aria-label="Product" value={product} onChange={e=>setProduct(e.target.value)} className="ml-2 rounded border bg-white p-2"><option value="">All products</option>{Object.entries(PRODUCT_LABELS).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-  <label className="text-sm text-slate-600">Show<select aria-label="Show" value={evidence} onChange={e=>setEvidence(e.target.value)} className="ml-2 rounded border bg-white p-2"><option value="server_confirmed">Confirmed actions</option><option value="browser_observed">Page observations</option><option value="">All activity</option></select></label>
+  {eventId ? <><p className="text-sm">Selected activity record</p><Link className="text-sm underline" href={`/dashboard/activity?propertyId=${propertyId}`}>View all activity</Link></> :
+  <><label className="text-sm text-slate-600">Product<select aria-label="Product" value={product} onChange={e=>setProduct(e.target.value)} className="ml-2 rounded border bg-white p-2"><option value="">All products</option>{Object.entries(PRODUCT_LABELS).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+  <label className="text-sm text-slate-600">Show<select aria-label="Show" value={evidence} onChange={e=>{setEvidence(e.target.value);setPhase('')}} className="ml-2 rounded border bg-white p-2"><option value="server_confirmed">Confirmed actions</option><option value="browser_observed">Page observations</option><option value="">All activity</option></select></label>
+  <label className="text-sm text-slate-600">Result<select aria-label="Result" value={phase} onChange={e=>{setPhase(e.target.value); if(e.target.value)setEvidence('server_confirmed')}} className="ml-2 rounded border bg-white p-2"><option value="">All results</option><option value="failed">Failed</option><option value="succeeded">Succeeded</option></select></label></>}
   <button className="rounded border bg-white px-3 py-2 text-sm" onClick={()=>setRevision(x=>x+1)} aria-label="Refresh history">Refresh</button>
- </div><HistoryRows key={`${product}/${evidence}/${revision}`} propertyId={propertyId} product={product} evidence={evidence}/></>
+ </div><HistoryRows key={`${product}/${evidence}/${revision}/${phase}`} eventId={eventId} phase={phase} propertyId={propertyId} product={product} evidence={evidence}/></>
 }
-function HistoryRows({propertyId,product,evidence}:{propertyId:string;product:string;evidence:string}) {
+function HistoryRows({propertyId,product,evidence,eventId,phase}:{propertyId:string;product:string;evidence:string;eventId:string|null;phase:string}) {
  const [events,setEvents]=useState<Event[]|null>(null),[cursor,setCursor]=useState<Cursor|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const active=useRef<AbortController|null>(null)
- async function load(next:Cursor|null,signal:AbortSignal){
-  const params=new URLSearchParams({propertyId,...(product?{product}:{}),...(evidence?{evidence}:{}),...(next||{})})
+ async function read(next:Cursor|null,signal:AbortSignal){
+  const params=new URLSearchParams({propertyId,...(eventId?{eventId}:{}),...(phase?{phase}:{}),...(product?{product}:{}),...(evidence?{evidence}:{}),...(next||{})})
   const response=await fetch(`/api/activity?${params}`,{signal});const data=await response.json();if(!response.ok)throw new Error(data.error||'History could not be loaded')
-  if(!signal.aborted){setEvents(previous=>next?[...(previous||[]),...data.events]:data.events);setCursor(data.nextCursor);setError('')}
+  return data as {events:Event[];nextCursor:Cursor|null}
  }
  useEffect(()=>{
   const controller=new AbortController();active.current=controller
-  void load(null,controller.signal).catch(e=>{if(!controller.signal.aborted)setError(e.message)})
+  void read(null,controller.signal).then(data=>{if(!controller.signal.aborted){setEvents(data.events);setCursor(data.nextCursor)}}).catch(e=>{if(!controller.signal.aborted)setError(e.message)})
   return()=>{controller.abort();active.current?.abort()}
   // This component is keyed by its filters; each mount represents one immutable query.
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[])
- async function more(){if(busy||!cursor)return;setBusy(true);const controller=new AbortController();active.current=controller;try{await load(cursor,controller.signal)}catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'History could not be loaded')}finally{if(!controller.signal.aborted)setBusy(false)}}
+ async function more(){if(busy||!cursor)return;setBusy(true);const controller=new AbortController();active.current=controller;try{const data=await read(cursor,controller.signal);if(!controller.signal.aborted){setEvents(previous=>[...(previous||[]),...data.events]);setCursor(data.nextCursor);setError('')}}catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'History could not be loaded')}finally{if(!controller.signal.aborted)setBusy(false)}}
  return <section aria-label="Recorded activity" className="space-y-4">
-  <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">Recording coverage is being completed across products. Page observations, leasing-assistant settings, tour outcomes/corrections, schedule decisions, external-calendar reviews, reminder reviews, integration requests and follow-up controls/reviews are available here. A page observation does not confirm a task result.</p>
   {error&&<p role="alert" className="text-sm text-red-700">{error} Use Refresh history to try again.</p>}
   {!events&&!error&&<p className="text-sm text-slate-500">Loading activity…</p>}
   {events?.length===0&&<p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-500">No recorded activity matches these filters.</p>}
@@ -79,6 +90,9 @@ function HistoryRows({propertyId,product,evidence}:{propertyId:string;product:st
    {event.product==='integrations'&&event.phase==='failed'&&event.result&&typeof event.result==='object'&&!Array.isArray(event.result)&&typeof event.result.state==='string'&&<p className="mt-2 text-sm text-amber-900">{integrationFailureMessage(event.result.state)}</p>}
    <details className="mt-3 text-xs text-slate-500"><summary className="cursor-pointer">Record details</summary><p className="mt-2 break-all">Action: {event.id}</p><p className="mt-1 break-all">Task: {event.episode_id}</p><p className="mt-1">{event.evidence==='server_confirmed'?'Confirmed by the server':'Observed in the browser'}</p></details>
   </article>)}
+  <details className="rounded-lg border bg-slate-50 p-4 text-sm text-slate-600"><summary>What activity history covers</summary>
+    <p className="mt-2">Saved team decisions, changes and system results are listed where products record them. Earlier work and some provider actions may be missing. Page visits show what someone opened. Check a product’s saved outcome to confirm completion.</p>
+  </details>
   {cursor&&<button disabled={busy} onClick={()=>void more()} className="rounded border bg-white px-4 py-2 text-sm disabled:opacity-50">{busy?'Loading…':'Load older activity'}</button>}
  </section>
 }

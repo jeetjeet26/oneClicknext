@@ -2,11 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createClient } from '@/utils/supabase/server'
 import { createServiceClient } from '@/utils/supabase/admin'
-import { validatePropertyAccess } from '@/utils/services/auth-guard'
+import { validatePropertyAccess, validatePropertyManagerAccess } from '@/utils/services/auth-guard'
 import { createRequestContext } from '@/utils/services/request-context'
 import { confirmFloorPlanImport } from '@/utils/siteforge/providers/floor-plan-repository'
 import {
-  archiveMissingPropertyConsoleFloorPlans,
   PROPERTY_CONSOLE_SOURCE_IDENTITY,
 } from '@/utils/siteforge/providers/manual-floor-plan-workflow'
 
@@ -52,7 +51,7 @@ export async function POST(request: NextRequest) {
     const service = createServiceClient()
     const { data: importRecord, error: importError } = await service
       .from('property_unit_imports')
-      .select('id, org_id, property_id, status, error_count, source_type, source_identity')
+      .select('id, org_id, property_id, status, error_count, source_type, source_identity, row_count, preview, created_by')
       .eq('id', parsed.data.importId)
       .eq('property_id', parsed.data.propertyId)
       .eq('org_id', access.orgId)
@@ -76,20 +75,28 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const result = await confirmFloorPlanImport(importRecord.id, user.id, service)
-    if (
-      importRecord.source_type === 'manual' &&
-      importRecord.source_identity === PROPERTY_CONSOLE_SOURCE_IDENTITY
-    ) {
-      await archiveMissingPropertyConsoleFloorPlans(
-        {
-          propertyId: parsed.data.propertyId,
-          importId: importRecord.id,
-          orgId: access.orgId,
-        },
-        service
-      )
+    // A manual save is a patch. A partial list, stale client or empty preview
+    // cannot implicitly archive another plan. Archive is a separate named action.
+    if (importRecord.source_identity === PROPERTY_CONSOLE_SOURCE_IDENTITY) {
+      const draft = importRecord.preview as {rows?: {canonical_key: string}[], base?: {id: string; updatedAt: string | null} | null}
+      if (importRecord.source_type !== 'manual' || !draft || !('base' in draft) ||
+          !draft.rows || draft.rows.length !== 1 || !draft.rows[0].canonical_key || importRecord.created_by !== user.id) {
+        return NextResponse.json({ error: 'Open this plan and review the latest changes before saving.' }, { status: 409 })
+      }
+      const manager = await validatePropertyManagerAccess(user.id, parsed.data.propertyId)
+      if (!manager.authorized || manager.orgId !== access.orgId) return NextResponse.json({ error: 'Manager access required.' }, {status:403})
+      if (importRecord.status !== 'applied') {
+        const {data: current, error} = await service.from('property_units')
+          .select('id, last_updated_at, active').eq('property_id', parsed.data.propertyId)
+          .eq('org_id', access.orgId).eq('source_identity', PROPERTY_CONSOLE_SOURCE_IDENTITY)
+          .eq('canonical_key', draft.rows[0].canonical_key).maybeSingle()
+        if (error || (current ? !current.active || current.id !== draft.base?.id ||
+            current.last_updated_at !== draft.base.updatedAt : draft.base !== null)) {
+          return NextResponse.json({ error: 'This plan changed. Reopen it and review the current values before saving.' }, { status: 409 })
+        }
+      }
     }
+    const result = await confirmFloorPlanImport(importRecord.id, user.id, service)
     ctx.logSuccess(200, {
       importId: importRecord.id,
       applied: result.applied,

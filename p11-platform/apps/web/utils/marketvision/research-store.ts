@@ -11,10 +11,10 @@ import { discoverResearchSources } from './research-discovery'
 import { renderResearchDocument } from './research-renderer'
 import { hasLegacyResearchCitationFailure } from './research-contracts'
 
-interface ResearchContext {model:CommunityModel;targets:ResearchTarget[]}
+interface ResearchContext {model:CommunityModel;targets:ResearchTarget[];skipped?:string[]}
 type Job = {id:string;property_id:string;context_hash:string;context:ResearchContext;state:string;lease_token:string|null;result:Partial<ResearchResult>;error_message:string|null;created_at:string;updated_at:string}
 const asJson=(value:unknown)=>JSON.parse(JSON.stringify(value)) as Json
-export const researchHash=(context:ResearchContext)=>createHash('sha256').update(JSON.stringify(context)).digest('hex')
+export const researchHash=(context:ResearchContext)=>createHash('sha256').update(JSON.stringify({model:context.model,targets:context.targets})).digest('hex')
 
 export async function loadResearchContext(propertyId:string):Promise<ResearchContext>{
   const db=createServiceClient()
@@ -25,14 +25,14 @@ export async function loadResearchContext(propertyId:string):Promise<ResearchCon
   if(property.error || !property.data || competitors.error)throw new MarketStoreError('The current community research scope could not be loaded.')
   const p=property.data,settings=p.settings as Record<string,unknown>|null,onboarding=settings?.onboarding as {sources?:Array<{reference?:string;kind?:string}>}|undefined
   const subjectSources=(onboarding?.sources || []).flatMap(source=>source.reference && publicResearchUrl(source.reference)?[{url:source.reference,kind:(new URL(source.reference).hostname===new URL(p.website_url || source.reference).hostname?'official':/\.gov\//i.test(source.reference)?'planning':'reference') as ResearchDocument['kind']}]:[])
-  const targets:ResearchTarget[]=[]
+  const targets:ResearchTarget[]=[],skipped:string[]=[]
   if(p.website_url && publicResearchUrl(p.website_url))targets.push({entityKey:'subject',competitorId:null,name:p.name,website:p.website_url,propertyType:p.property_type,additionalSources:subjectSources})
   for(const competitor of competitors.data || []){
-    if(!competitor.website_url || !publicResearchUrl(competitor.website_url))continue
+    if(!competitor.website_url || !publicResearchUrl(competitor.website_url)){skipped.push(competitor.name);continue}
     const listings=competitor.ils_listings as Record<string,unknown>|null
     targets.push({entityKey:competitor.id,competitorId:competitor.id,name:competitor.name,website:competitor.website_url,propertyType:competitor.property_type,additionalSources:Object.values(listings || {}).flatMap(value=>typeof value==='string' && publicResearchUrl(value)?[{url:value,kind:'listing' as const}]:[])})
   }
-  return {model:communityModel(p),targets}
+  return {model:communityModel(p),targets,skipped}
 }
 export async function enqueueResearch(propertyId:string,actorId:string|null,force=false){
   const context=await loadResearchContext(propertyId)
@@ -133,5 +133,5 @@ export async function researchWorkspace(propertyId:string){
   const documents=saved?await readResearchDocuments(saved.id,propertyId):[]
   const partial=saved?.result as Partial<ResearchResult>|undefined
   const result:ResearchResult|null=saved?{version:1,model:context.model,profiles:partial?.profiles || [],insights:partial?.insights || [],comparisons:partial?.comparisons || [],changes:partial?.changes || [],sourceCount:partial?.sourceCount??documents.filter(d=>d.status==='captured').length,failedSources:partial?.failedSources??documents.filter(d=>d.status==='failed').length,generatedAt:partial?.generatedAt || saved.updated_at,limitations:partial?.limitations || ['Collection is in progress. Completed entity evidence is available; comparative analysis follows after collection.']}:null
-  return {model:context.model,targets:context.targets,job:latest?{id:latest.id,state:latest.state,error:latest.error_message,updatedAt:latest.updated_at,current:latest.context_hash===hash}:null,result,documents:documents.map(({text,...document})=>({...document,excerpt:text.slice(0,1600)})),history:jobs.map(j=>({id:j.id,state:j.state,createdAt:j.created_at,current:j.context_hash===hash}))}
+  return {model:context.model,targets:context.targets,skipped:context.skipped,job:latest?{id:latest.id,processed:((latest.result as Partial<ResearchResult>)?.profiles || []).length,state:latest.state,error:latest.error_message,updatedAt:latest.updated_at,current:latest.context_hash===hash}:null,result,documents:documents.map(({text,...document})=>({...document,excerpt:text.slice(0,1600)})),history:jobs.map(j=>({id:j.id,state:j.state,createdAt:j.created_at,current:j.context_hash===hash}))}
 }

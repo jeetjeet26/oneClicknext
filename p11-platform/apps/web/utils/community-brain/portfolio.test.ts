@@ -83,6 +83,15 @@ describe('campaign portfolio answers',()=>{
     expect(readMarketingFacts).toHaveBeenCalledWith(undefined,{propertyId:id,startDate:input.start,endDate:input.end})
   })
 
+  it('keeps a campaign handoff scoped and withholds community-wide receipts',async()=>{
+    savedAnalysis(campaignAnswer('Google Ads recorded 7 conversions.'))
+    vi.mocked(readMarketingFacts).mockResolvedValue([fact])
+    const segment={channel:'google_ads',account:'1234567890'}
+    const result=await readPortfolioBrain(id,{...input,segment})
+    expect(readMarketingFacts).toHaveBeenCalledWith(undefined,expect.objectContaining({propertyId:id,sourceAccountId:segment.account,channels:expect.arrayContaining([segment.channel])}))
+    expect(result).toMatchObject({groups:[{data:{providerReceipts:null}}]})
+  })
+
   it('repairs an unsupported calculation using a separate saved model receipt',async ()=>{
     savedAnalysis(campaignAnswer('The campaigns delivered 999 conversions.'))
     const base=vi.mocked(brainRpc).getMockImplementation()!

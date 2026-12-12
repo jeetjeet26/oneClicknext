@@ -1,4 +1,5 @@
 'use client'
+import { useUnsavedChanges } from '@/utils/use-unsaved-changes'
 
 import { brandRequest, brandResponse } from '@/utils/brandforge/client-requests'
 
@@ -28,6 +29,7 @@ export function ConversationInterface({
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
+  useUnsavedChanges(Boolean(input.trim()))
   const [isLoading, setIsLoading] = useState(true)
   const [brandAssetId, setBrandAssetId] = useState<string | null>(null)
   const [activeOperation, setActiveOperation] = useState<{id:string;kind:string} | null>(null)

@@ -18,7 +18,7 @@ it('requires same-origin generation and an explicit valid community and closed r
 it('delegates only the selected property and dates, returning a private non-cached analysis', async () => {
   const response = await POST(request(body))
   expect(response.status).toBe(200); expect(response.headers.get('Cache-Control')).toContain('no-store')
-  expect(mocks.generate).toHaveBeenCalledWith(propertyId, body.start, body.end)
+  expect(mocks.generate).toHaveBeenCalledWith(propertyId, body.start, body.end, undefined)
 })
 it('preserves authentication and property authorization failures without leaking provider errors', async () => {
   for (const status of [401, 403]) {
@@ -28,4 +28,11 @@ it('preserves authentication and property authorization failures without leaking
   mocks.generate.mockRejectedValueOnce(new Error('Sensitive provider URL and credentials'))
   const response = await POST(request(body))
   expect(response.status).toBe(503); expect(JSON.stringify(await response.json())).not.toContain('credentials')
+})
+
+it('forwards explicit filters and rejects unscoped accounts', async () => {
+  const segment={channel:'meta_ads',account:'123'}
+  expect((await POST(request({...body,segment:{account:'123'}}))).status).toBe(400)
+  expect((await POST(request({...body,segment}))).status).toBe(200)
+  expect(mocks.generate).toHaveBeenCalledExactlyOnceWith(propertyId,body.start,body.end,segment)
 })

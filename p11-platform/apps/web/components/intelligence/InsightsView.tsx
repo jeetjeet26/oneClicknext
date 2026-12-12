@@ -1,12 +1,18 @@
 "use client";
+import Link from "next/link";
+import { DateRangePicker } from "@/components/charts/DateRangePicker";
+import { ReportCoverage } from "@/components/charts/ReportCoverage";
+import { completedPeriod, reportHref, type ReportScope } from "@/utils/analytics/reporting-period";
+import { selectedSegment, describeSegment } from "@/utils/analytics/report-segment";
+import { outcomeLabels } from "@/utils/delivery/outcome-scope";
 import { ReportingDetail } from "./ReportingDetail";
 import { MarketObservations } from "./MarketObservations";
 import { WorkspaceDisclosure, WorkspaceNotice } from "@/components/ui/WorkspaceSection";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { fieldRegistry } from "@/utils/intelligence/contracts";
 import type { Portfolio } from "@/utils/intelligence/portfolio";
 const displayDate = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-const day = (date: Date) => date.toISOString().slice(0, 10);
+
 const number = (v: number | null) =>
   v === null
     ? "Unavailable"
@@ -16,25 +22,25 @@ export function InsightsView({
   propertyId,
   propertyName,
   periodDays = 30,
+  reportScope,
 }: {
   client?: boolean;
   propertyId?: string;
   propertyName?: string;
   periodDays?: number;
+  reportScope?: ReportScope;
 }) {
-  const [end, setEnd] = useState(() => day(new Date())),
-    [start, setStart] = useState(() =>
-      day(new Date(Date.now() - (periodDays - 1) * 86400000)),
-    ),
-    [data, setData] = useState<Portfolio | null>(null),
+  const { start, end } = reportScope ?? completedPeriod(periodDays)
+  const segment = useMemo(() => selectedSegment(reportScope), [reportScope])
+  const [data, setData] = useState<Portfolio | null>(null),
     [errorState, setErrorState] = useState<{ scope: string; message: string } | null>(null),
     [question, setQuestion] = useState(""),
-    [answerState, setAnswerState] = useState<{ scope: string; lines: string[] } | null>(null),
+    [answerState, setAnswerState] = useState<{ scope: string; lines: string[]; question: string } | null>(null),
     [busyScope, setBusyScope] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [loadedScope, setLoadedScope] = useState("");
   const questionRequest = useRef<AbortController | null>(null);
-  const scope = `${propertyId ?? "portfolio"}:${start}:${end}:${client}`;
+  const scope = `${propertyId ?? "portfolio"}:${start}:${end}:${client}:${JSON.stringify(segment)}`;
   const error = errorState?.scope === scope ? errorState.message : "";
   const answer = answerState?.scope === scope ? answerState.lines : [];
   const busy = busyScope === scope;
@@ -48,13 +54,15 @@ export function InsightsView({
         start,
         end,
         ...(propertyId ? { propertyId } : {}),
+        ...(segment ? {channel: segment.channel} : {}),
+        ...(segment?.account != null ? {account: segment.account} : {}),
       });
       const r = await fetch(`${endpoint}?${params}`, { signal });
       const body = await r.json();
       if (!r.ok) throw new Error(body.error);
       return body;
     },
-    [start, end, endpoint, propertyId, client],
+    [start, end, endpoint, propertyId, client, segment],
   );
   useEffect(() => {
     const c = new AbortController();
@@ -100,11 +108,12 @@ export function InsightsView({
               start,
               end,
               propertyId,
+              segment,
             }),
           });
       const body = await r.json();
       if (!r.ok) throw new Error(body.error);
-      if (!controller.signal.aborted) setAnswerState({ scope, lines: body.answer });
+      if (!controller.signal.aborted) setAnswerState({ scope, lines: body.answer, question });
     } catch (e) {
       if (!controller.signal.aborted) setError((e as Error).message);
     } finally {
@@ -114,36 +123,13 @@ export function InsightsView({
   return (
     <div className="space-y-6 text-gray-900">
       <div className="flex flex-wrap items-end gap-4">
-        {!client && <><label className="text-sm">
-          From
-          <input
-            aria-label="Insights start date"
-            type="date"
-            value={start}
-            onChange={(e) => {
-              setData(null);
-              setStart(e.target.value);
-              setAnswerState(null);
-              setError("");
-            }}
-            className="mt-1 block rounded-lg border bg-white p-2"
-          />
-        </label>
-        <label className="text-sm">
-          To
-          <input
-            aria-label="Insights end date"
-            type="date"
-            value={end}
-            onChange={(e) => {
-              setData(null);
-              setEnd(e.target.value);
-              setAnswerState(null);
-              setError("");
-            }}
-            className="mt-1 block rounded-lg border bg-white p-2"
-          />
-        </label>
+        {!client && reportScope && <>
+          <DateRangePicker value={{start, end, label: "Reporting dates"}} onChange={range => {
+            window.history.replaceState(null, '', reportHref('insights', {...reportScope, start: range.start, end: range.end}))
+            setAnswerState(null)
+          }} />
+          <span className="self-center text-sm">{describeSegment(segment)}</span>
+          {segment && <Link className="self-center text-sm underline" href={reportHref('insights', {...reportScope, channel: 'all', account: 'all'})}>Clear campaign filters</Link>}
         </>}
         <button
           className="console-action"
@@ -160,15 +146,20 @@ export function InsightsView({
       {(!data || loadedScope !== scope) && !error && <p role="status">Loading results…</p>}
       {data && loadedScope === scope && (
         <>
+          <p className="text-sm">{displayDate(start)} to {displayDate(end)} UTC · Prior {displayDate(data.priorStart)} to {displayDate(data.priorEnd)}</p>
+          {!client && propertyId && data.properties[0]?.accountCoverage && <ReportCoverage coverage={data.properties[0].accountCoverage} scope={{ propertyId,start,end,...segment }} />}
+          {segment && <p className="text-sm">Campaign filters apply to marketing figures. Inquiries and outcomes cover the whole community.</p>}
           {data.properties.length === 1 ? <section className="console-panel p-6" aria-label="Performance summary">
             <h2 className="text-xl font-semibold">{data.properties[0].score.name} at a glance</h2>
             <dl className="workspace-stat-grid mt-5">{[
-              ["Marketing spend", data.properties[0].score.observedDays ? `$${number(data.properties[0].score.spend)}` : "Unavailable", `${data.properties[0].score.observedDays} of ${data.properties[0].score.days} days recorded`],
+              ["Marketing spend", data.properties[0].score.spend != null ? `$${number(data.properties[0].score.spend)}` : "Unavailable", `${data.properties[0].score.observedDays} of ${data.properties[0].score.days} days recorded`],
               ["Recorded inquiries", number(data.properties[0].score.inquiries), "Inquiries first recorded in this period"],
-              ["Recorded tours", number(data.properties[0].score.tours), "Outcomes for those inquiries"],
-              ["Reported leases", number(data.properties[0].score.leases), "Outcomes for those inquiries"],
+              [outcomeLabels(data.properties[0].score.outcome ?? "other").booked, number(data.properties[0].score.tours), "Outcomes for those inquiries"],
+              data.properties[0].score.outcome === "rental" ?
+                ["Reported leases", number(data.properties[0].score.leases), "Outcomes for those inquiries"] :
+                [data.properties[0].score.outcome === "for_sale" ? "Contracts and closings" : "Final outcomes", "Not tracked", "Requires verified transaction records"],
             ].map(([label, value, note]) => <div className="workspace-stat" key={label}><dt>{label}</dt><dd>{value}</dd><p>{note}</p></div>)}</dl>
-            <p className="mt-4 text-sm text-gray-600">Marketing clicks: {data.properties[0].score.observedDays ? number(data.properties[0].score.clicks) : "Unavailable"}. These counts do not establish a connection between advertising and signed leases.</p>
+            <p className="mt-4 text-sm text-gray-600">Marketing clicks: {data.properties[0].score.observedDays ? number(data.properties[0].score.clicks) : "Unavailable"}. Reported ad conversions can overlap and do not establish a completed transaction.</p>
           </section> : <>          <section className="console-panel overflow-x-auto p-6">
             <h2 className="text-xl font-semibold">{propertyId ? `${propertyName ?? "Property"} performance` : "Property comparison"}</h2>
             <table className="mt-4 w-full text-left text-sm">
@@ -180,8 +171,8 @@ export function InsightsView({
                     "Spend (USD)",
                     "Clicks",
                     "Inquiries",
-                    "Tours",
-                    "Reported leases",
+                    "Bookings",
+                    "Final outcomes",
                   ].map((s) => (
                     <th key={s} className="border-b p-3 font-medium">
                       {s}
@@ -199,7 +190,7 @@ export function InsightsView({
                       s.observedDays ? number(s.clicks) : "Unavailable",
                       number(s.inquiries),
                       number(s.tours),
-                      number(s.leases),
+                      s.outcome === "rental" ? number(s.leases) + " leases" : "Not tracked",
                     ].map((v, i) => (
                       <td className="border-b p-3" key={i}>
                         {v}
@@ -211,7 +202,7 @@ export function InsightsView({
             </table>
             <p className="mt-3 text-xs text-gray-500">
               Inquiries and outcomes are recorded cohorts, not a joined
-              advertising-to-lease funnel.
+              advertising-to-outcome funnel.
             </p>
           </section>
 </>}
@@ -238,17 +229,19 @@ export function InsightsView({
             </ul>
           </section>
           <section className="console-panel p-6">
-            <h2 className="text-xl font-semibold">Ask about these results</h2>
+            <h2 className="text-xl font-semibold">Look up a recorded result</h2>
             <p className="mt-2 text-sm text-gray-600">
               {propertyId ? (client ? "Review this community’s changes and next steps. Select All properties to compare your communities." : "Review this property’s changes, missing sources and experiment results. Use the portfolio assistant to compare communities.") : "Compare properties, review changes, find missing sources, or check experiment results. Answers use only your assigned properties."}
             </p>
+            <p className="mt-2 text-sm text-muted-foreground">This lookup uses preset calculations. Try a question about inquiries, bookings, clicks or missing data.</p>
+            {!client && propertyId && <Link className="mt-3 inline-block text-sm underline" href={`/dashboard/portfolio?${new URLSearchParams({propertyId,start,end,source:"campaigns",...segment})}`}>Ask the portfolio assistant about campaign results</Link>}
             <form onSubmit={ask} className="mt-4 flex flex-wrap gap-3">
               <input
                 aria-label="Question about property results"
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 maxLength={2000}
-                placeholder={propertyId ? "What changed in recorded tours?" : "Which properties have the most recorded tours?"}
+                placeholder={propertyId ? "What changed in recorded bookings?" : "Which properties have the most bookings?"}
                 className="min-w-0 basis-64 flex-1 rounded-lg border p-3"
               />
               <button
@@ -260,6 +253,8 @@ export function InsightsView({
             </form>
             {answer.length > 0 && (
               <div role="status" className="mt-4 space-y-2 border-t pt-4">
+                <p className="font-medium">{answerState?.question}</p>
+                {question !== answerState?.question && <p className="text-sm">Previous answer. Submit the updated question to run another lookup.</p>}
                 {answer.map((a, i) => (
                   <p key={i} className="text-sm leading-6">
                     {a}
@@ -298,7 +293,7 @@ export function InsightsView({
                 </details>
               )}
               {p.incompleteMarketingRows > 0 && <p role="status" className="mt-3 text-sm">Results exclude {p.incompleteMarketingRows} incomplete marketing records. Totals may understate activity; missing measures are not zero.</p>}
-              <div className="my-5"><WorkspaceDisclosure title="How these results are calculated" description="Source totals, stage comparisons, spending and attribution"><ReportingDetail measures={p.periodMeasures} rates={p.stageRatios} attribution={p.attribution} spending={p.spending} /></WorkspaceDisclosure></div>
+              <div className="my-5"><WorkspaceDisclosure title="How these results are calculated" description="Source totals, stage comparisons, spending and attribution"><ReportingDetail outcome={p.score.outcome} measures={p.periodMeasures} rates={p.stageRatios} attribution={p.attribution} spending={p.spending} /></WorkspaceDisclosure></div>
               {p.score.observedDays < p.score.days && <WorkspaceNotice title="Marketing data is incomplete"><p>{p.score.observedDays} of {p.score.days} days have recorded marketing data. Totals may understate activity.</p></WorkspaceNotice>}
               <div className="my-5"><WorkspaceDisclosure title="Check data coverage" description="Connected sources and the latest records">
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -376,8 +371,8 @@ export function InsightsView({
                 </p>
               )}
               </WorkspaceDisclosure></div>
-              <MarketObservations property={p} client={client} />
-              <div className="mt-4"><WorkspaceDisclosure title="Compare with similar communities">
+              {p.score.outcome === 'rental' ? <MarketObservations property={p} client={client} /> : !client && <Link href={`/dashboard/marketvision?propertyId=${p.score.id}`} className="console-action">Review market evidence</Link>}
+              {data.properties.length > 1 && <div className="mt-4"><WorkspaceDisclosure title="Compare with similar communities">
               {data.benchmarks
                 .filter((b) => b.propertyId === p.score.id)
                 .map((b) => (
@@ -390,7 +385,7 @@ export function InsightsView({
                     <span className="text-gray-500">{b.note}</span>
                   </p>
                 ))}
-              </WorkspaceDisclosure></div>
+              </WorkspaceDisclosure></div>}
               <details className="mt-5">
                 <summary className="cursor-pointer text-sm font-medium">
                   Recorded changes in this period

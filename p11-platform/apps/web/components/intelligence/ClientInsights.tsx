@@ -7,12 +7,12 @@ import { InsightsView } from "./InsightsView";
 export function ClientInsights({
   name,
   products,
-  hasConversations,
+  conversationPropertyIds,
   properties = [],
 }: {
   name: string;
   products?: import("@/utils/client-portal/products").PortalProduct[];
-  hasConversations: boolean;
+  conversationPropertyIds: string[];
   properties?: Array<{ id: string; name: string }>;
 }) {
   const params = useSearchParams();
@@ -32,7 +32,7 @@ export function ClientInsights({
         products={products}
         view="insights"
         name={name}
-        hasConversations={hasConversations}
+        hasConversations={propertyId ? conversationPropertyIds.includes(propertyId) : conversationPropertyIds.length > 0}
         href={href}
       />
       <main
@@ -44,7 +44,7 @@ export function ClientInsights({
           <div><p className="console-kicker">{properties.find(p => p.id === propertyId)?.name ?? 'Your portfolio'}</p><h1>Changes &amp; explanations</h1><p>Understand recent changes and reviewed next steps.</p></div>
           <div className="portal-filters">
             <label><span className="sr-only">Property</span><select aria-label="Property" value={propertyId ?? ''} onChange={e => router.push(href('/client/insights', {propertyId: e.target.value}))}><option value="">All properties</option>{properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-            <label><span className="sr-only">Reporting period</span><select aria-label="Reporting period" value={days} onChange={e => router.push(href('/client/insights', {days: e.target.value}))}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></label>
+            <label><span className="sr-only">Reporting period</span><select aria-label="Reporting period" value={days} onChange={e => router.push(href('/client/insights', {days: e.target.value}))}><option value="7">Last 7 completed days</option><option value="30">Last 30 completed days</option><option value="90">Last 90 completed days</option></select></label>
           </div>
         </header>
         <InsightsView key={`${propertyId ?? 'all'}:${days}`} client propertyId={propertyId} propertyName={properties.find(p => p.id === propertyId)?.name} periodDays={Number(days)} />

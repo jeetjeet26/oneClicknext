@@ -36,6 +36,24 @@ export function answerPortfolioQuestion(question: string, data: Portfolio) {
         (e) => `${p.score.name} — ${e.title}: ${e.result}. ${e.limitations}`,
       ),
     );
+  else if (/tour|appointment|booking/.test(q) && /drop|decline|change|increase|difference|compar/.test(q))
+    answer = selected.map(({ score: s }) => {
+      const delta = s.tours - s.previous.tours
+      const label = s.outcome === 'for_sale' ? 'appointments' : s.outcome === 'rental' ? 'tours' : 'bookings'
+      return `${s.name} recorded ${s.tours} ${label} vs ${s.previous.tours} previously (${delta > 0 ? '+' : ''}${delta}). Counts reflect the inquiry cohorts. Recent inquiries have had less time to progress.`
+    })
+  else if (/click|spend|lead|inquir/.test(q) && /drop|decline|change|increase|difference|compar/.test(q))
+    answer = selected.map(({ score: s }) => {
+      const metric = /spend/.test(q) ? 'spend' : /click/.test(q) ? 'clicks' : 'inquiries'
+      if (metric !== 'inquiries' && (s.comparisonReason || s.observedDays < s.days || s.previousObservedDays < s.days))
+        return s.name + ' · ' + (s.comparisonReason || 'Comparison unavailable. Check marketing records for both periods.')
+      const current = s[metric], previous = s.previous[metric]
+      if (current == null || previous == null) return s.name + ' · A value is unavailable for this comparison.'
+      const format = (n:number) => metric === 'spend' ? '$' + n.toFixed(2) : n.toLocaleString()
+      const difference = current - previous
+      return s.name + ' · Recorded ' + metric + ' ' + format(current) + ' vs ' + format(previous) +
+        ' previously (' + (difference > 0 ? '+' : difference < 0 ? '−' : '') + format(Math.abs(difference)) + ').'
+    })
   else if (/why|drop|decline|change|driver|weak|friction/.test(q))
     answer = selected.flatMap((p) =>
       p.insights.map(
@@ -44,11 +62,11 @@ export function answerPortfolioQuestion(question: string, data: Portfolio) {
       ),
     );
   else if (
-    /which|rank|compare|highest|lowest|most|fewest|performance|summary|tour|lead|inquir|spend|click|lease|application/.test(
+    /which|rank|compare|highest|lowest|most|fewest|performance|summary|tour|appointment|booking|lead|inquir|spend|click|lease|application/.test(
       q,
     )
   ) {
-    const metric = /tour/.test(q)
+    const metric = /tour|appointment|booking/.test(q)
       ? "tours"
       : /lease/.test(q)
         ? "leases"
@@ -64,8 +82,9 @@ export function answerPortfolioQuestion(question: string, data: Portfolio) {
     );
     if (/lowest|fewest/.test(q)) sorted.reverse();
     answer = sorted.map(
-      (p) =>
-        `${p.score.name}: ${["spend", "clicks"].includes(metric) && p.score.observedDays === 0 ? "unavailable" : (p.score[metric] ?? "unavailable")} recorded ${metric}; ${p.score.observedDays}/${p.score.days} marketing days. Recorded leases reflect reported outcomes, not automatic signature verification.`,
+      (p) => (metric === "leases" || metric === "applications") && p.score.outcome && p.score.outcome !== "rental" ?
+        `${p.score.name}: this business model does not track rental outcomes.` :
+        `${p.score.name}: ${["spend", "clicks"].includes(metric) && p.score.observedDays === 0 ? "unavailable" : (p.score[metric] ?? "unavailable")} recorded ${metric === 'tours' && p.score.outcome !== 'rental' ? p.score.outcome === 'for_sale' ? 'appointments' : 'bookings' : metric}. Marketing records cover ${p.score.observedDays}/${p.score.days} dates. Recorded outcomes are staff or system reports.`,
     );
   } else supported = false;
   return {
@@ -75,7 +94,7 @@ export function answerPortfolioQuestion(question: string, data: Portfolio) {
       : [
           supported
             ? "No matching observations are available for this period."
-            : "I can compare recorded inquiries, tours, leases, spend and clicks; explain observed changes; and review coverage or experiments.",
+            : "I can compare recorded inquiries, bookings, spend and clicks, explain observed changes, and review coverage or experiments.",
         ],
     evidence: selected.map((p) => ({
       propertyId: p.score.id,

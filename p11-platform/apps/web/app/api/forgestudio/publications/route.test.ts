@@ -1,7 +1,7 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest'
 import type {NextRequest} from 'next/server'
 const getUser=vi.fn(),access=vi.fn(),save=vi.fn(),lookup=vi.fn(),queryResult=vi.fn(),filter=vi.fn()
-function builder(){const q={select:()=>q,eq:(...args:unknown[])=>{filter(...args);return q},order:()=>q,limit:()=>q,or:()=>q,gte:()=>q,lte:()=>q,single:lookup,then:(yes:(v:unknown)=>unknown,no:(e:unknown)=>unknown)=>Promise.resolve(queryResult()).then(yes,no)};return q}
+function builder(){const q={select:()=>q,in:(...args:unknown[])=>{filter(...args);return q},eq:(...args:unknown[])=>{filter(...args);return q},order:(...args:unknown[])=>{filter(...args);return q},limit:()=>q,or:(value:string)=>{filter(value);return q},gte:()=>q,lte:()=>q,single:lookup,then:(yes:(v:unknown)=>unknown,no:(e:unknown)=>unknown)=>Promise.resolve(queryResult()).then(yes,no)};return q}
 vi.mock('@/utils/supabase/server',()=>({createClient:async()=>({auth:{getUser}})}))
 vi.mock('@/utils/supabase/admin',()=>({createServiceClient:()=>({from:builder})}))
 vi.mock('@/utils/services/auth-guard',()=>({validatePropertyAccess:access}))
@@ -21,6 +21,21 @@ describe('publication scheduling boundary',()=>{
 
 describe('publication history pages',()=>{
  const get=(query:string)=>new Request('http://localhost/api/forgestudio/publications?'+query) as NextRequest
+ it('filters scheduled work before pagination',async()=>{
+   const response=await (await import('./route')).GET(get('propertyId=property&view=upcoming'))
+   expect(response.status).toBe(200)
+   expect(filter).toHaveBeenCalledWith('status',['scheduled','queued','publishing','reconciling'])
+   expect(filter).toHaveBeenCalledWith('scheduled_for',{ascending:true})
+ })
+ it('pages backwards from newest history entries and breaks ties using the same direction',async()=>{
+   const at='2027-01-01T12:00:00Z'
+   const cursor=Buffer.from(JSON.stringify({at,id})).toString('base64url')
+   const response=await (await import('./route')).GET(get('propertyId=property&view=history&cursor='+cursor))
+   expect(response.status).toBe(200)
+   expect(filter).toHaveBeenCalledWith('status',['published','cancelled','failed'])
+   expect(filter).toHaveBeenCalledWith('scheduled_for',{ascending:false})
+   expect(filter).toHaveBeenCalledWith(`scheduled_for.lt.${at},and(scheduled_for.eq.${at},id.lt.${id})`)
+ })
  it('rejects an invalid page before querying publication rows',async()=>{expect((await (await import('./route')).GET(get('propertyId=property&cursor=not-a-page'))).status).toBe(400);expect(queryResult).not.toHaveBeenCalled()})
  it('does not expose history from an unauthorized property',async()=>{access.mockResolvedValue({authorized:false});expect((await (await import('./route')).GET(get('propertyId=foreign'))).status).toBe(403);expect(queryResult).not.toHaveBeenCalled()})
  it('returns a next page when more than one hundred publications exist',async()=>{queryResult.mockReturnValue({data:Array.from({length:101},(_,i)=>({id:'row-'+i,scheduled_for:'2027-01-01T12:00:00Z'})),error:null});const response=await (await import('./route')).GET(get('propertyId=property'));expect(response.status).toBe(200);const value=await response.json();expect(value.publications).toHaveLength(100);expect(value.nextCursor).toBeTruthy();expect(JSON.parse(Buffer.from(value.nextCursor,'base64url').toString())).toEqual({at:'2027-01-01T12:00:00Z',id:'row-99'});expect(filter).toHaveBeenCalledWith('property_id','property')})

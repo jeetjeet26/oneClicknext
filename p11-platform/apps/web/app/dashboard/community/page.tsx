@@ -1,5 +1,7 @@
 'use client'
 
+import Link from 'next/link'
+import {mayLeaveEditor} from '@/utils/use-unsaved-changes'
 import { ManualFloorPlansConsole } from '@/components/siteforge/ManualFloorPlansConsole'
 import { useSearchParams } from 'next/navigation'
 import { ReviewedRecordsWorkspace } from '@/components/intelligence/ReviewedRecordsWorkspace'
@@ -12,7 +14,6 @@ import {
   IntegrationStatusList,
   KnowledgeSourcesList,
   OnboardingChecklist,
-  PropertyUnitsCard,
   ChatbotContextStatusCard
 } from '@/components/community'
 import { PropertyControls } from '@/components/community/PropertyControls'
@@ -48,13 +49,15 @@ function PropertyDashboardPage() {
   const query = useSearchParams()
   const section = query.get('section')
   const activeTab: Tab = query.has('unitReview') ? 'floorplans' : section === 'floorplans' ? 'floorplans' : section === 'facts' || section === 'knowledge' || section === 'files' || section === 'checklist' ? section : ['knowledgeGroup', 'knowledgeFile', 'knowledgeSource', 'assistantFactVersion', 'unitReview', 'knowledgeCapture'].some(key => query.has(key)) ? 'knowledge' : 'overview'
-  function setActiveTab(tab: Tab) {
+  async function setActiveTab(tab: Tab) {
+    if (tab===activeTab || !(await mayLeaveEditor('switch sections'))) return
     const url = new URL(window.location.href)
     url.search = ''
+    url.hash = ''
+    url.searchParams.set('propertyId',currentProperty.id)
     url.searchParams.set('section', tab)
     window.history.pushState(null, '', url)
   }
-  const [floorPlanRevision, setFloorPlanRevision] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   
@@ -72,7 +75,6 @@ function PropertyDashboardPage() {
     categories: Record<string, number>
     insights: string[]
   } | null>(null)
-  const [propertyUnits, setPropertyUnits] = useState<ComponentProps<typeof PropertyUnitsCard>['units']>([])
   
   const requestRef = useRef<AbortController | null>(null)
 
@@ -88,12 +90,11 @@ function PropertyDashboardPage() {
 
     try {
       // Fetch all data in parallel
-      const [profileRes, contactsRes, integrationsRes, knowledgeRes, unitsRes] = await Promise.all([
+      const [profileRes, contactsRes, integrationsRes, knowledgeRes] = await Promise.all([
         fetch(`/api/community/profile?propertyId=${currentProperty.id}`, { signal: controller.signal, cache: 'no-store' }),
         fetch(`/api/community/contacts?propertyId=${currentProperty.id}`, { signal: controller.signal, cache: 'no-store' }),
         fetch(`/api/community/integrations?propertyId=${currentProperty.id}`, { signal: controller.signal, cache: 'no-store' }),
         fetch(`/api/community/knowledge-sources?propertyId=${currentProperty.id}`, { signal: controller.signal, cache: 'no-store' }),
-        fetch(`/api/properties/${currentProperty.id}/units`, { signal: controller.signal, cache: 'no-store' }),
       ])
 
       const failures: string[] = []
@@ -109,17 +110,11 @@ function PropertyDashboardPage() {
       if (!knowledgeRes.ok) {
         failures.push(`knowledge: ${await extractFetchError(knowledgeRes, 'Failed to fetch knowledge sources')}`)
       }
-      if (!unitsRes.ok) {
-        failures.push(`units: ${await extractFetchError(unitsRes, 'Failed to fetch property units')}`)
-      }
-
-
-      const [profileData, contactsData, integrationsData, knowledgeDataRes, unitsData] = await Promise.all([
+      const [profileData, contactsData, integrationsData, knowledgeDataRes] = await Promise.all([
         profileRes.ok ? profileRes.json() : Promise.resolve(null),
         contactsRes.ok ? contactsRes.json() : Promise.resolve(null),
         integrationsRes.ok ? integrationsRes.json() : Promise.resolve(null),
         knowledgeRes.ok ? knowledgeRes.json() : Promise.resolve(null),
-        unitsRes.ok ? unitsRes.json() : Promise.resolve(null),
       ])
 
       if (controller.signal.aborted) return
@@ -129,7 +124,6 @@ function PropertyDashboardPage() {
       setContacts(contactsData?.contacts || [])
       setIntegrations(integrationsData?.integrations || [])
       setKnowledgeData(knowledgeDataRes)
-      setPropertyUnits(unitsData?.units || [])
     } catch (err) {
       if (controller.signal.aborted) return
       console.error('Error fetching community data:', err)
@@ -144,6 +138,12 @@ function PropertyDashboardPage() {
     queueMicrotask(() => { if (!disposed) void fetchData() })
     return () => { disposed = true; requestRef.current?.abort() }
   }, [fetchData])
+
+  useEffect(() => {
+    if (loading || !location.hash) return
+    const frame = requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView({block:'start'}))
+    return () => cancelAnimationFrame(frame)
+  }, [loading, activeTab])
 
   const tabs = [
     { id: 'overview' as Tab, label: 'Overview', icon: Building2 },
@@ -166,7 +166,7 @@ function PropertyDashboardPage() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={fetchData}
+            onClick={async()=>{if(await mayLeaveEditor('refresh this community'))void fetchData()}}
             disabled={loading}
             className="flex items-center gap-2 px-4 py-2 bg-card border border-border rounded-lg hover:bg-muted transition-colors text-sm font-medium text-card-foreground disabled:opacity-50"
           >
@@ -188,6 +188,7 @@ function PropertyDashboardPage() {
             {tab.label}
           </button>
         ))}
+        <Link href={`/dashboard/brandforge/${currentProperty.id}`}>Brand</Link>
       </div>
 
       {/* Error State */}
@@ -257,14 +258,8 @@ function PropertyDashboardPage() {
           )}
 
           {activeTab === 'facts' && <ReviewedRecordsWorkspace key={currentProperty.id} propertyId={currentProperty.id} propertyName={currentProperty.name} mode="facts" />}
-          {activeTab === 'files' && <CommunityBrainWorkspace key={currentProperty.id} propertyId={currentProperty.id} propertyName={currentProperty.name} />}
-          {activeTab === 'floorplans' && (
-            <div className="space-y-6">
-              <div><h2 className="text-xl font-semibold">Floor plans</h2><p className="mt-1 text-sm text-muted-foreground">Upload your floorplan images, enter the details, then review and save. Manage imported plans below.</p></div>
-              <ManualFloorPlansConsole key={currentProperty.id} onSaved={() => setFloorPlanRevision(value => value + 1)} />
-              <PropertyUnitsCard key={`${currentProperty.id}:${floorPlanRevision}`} propertyId={currentProperty.id} units={propertyUnits} allowCreate={false} />
-            </div>
-          )}
+          {activeTab === 'files' && <CommunityBrainWorkspace showFolders={query.get('setupPanel')==='folders'} key={currentProperty.id} propertyId={currentProperty.id} propertyName={currentProperty.name} />}
+          {activeTab === 'floorplans' && <ManualFloorPlansConsole key={currentProperty.id}/>}
           {/* Knowledge Base Tab */}
           {activeTab === 'knowledge' && (
             <div className="space-y-6">
@@ -292,13 +287,10 @@ function PropertyDashboardPage() {
           {/* Onboarding Checklist Tab */}
           {activeTab === 'checklist' && (
             <div className="space-y-6">
+              <OnboardingChecklist openNext={query.get('openNext')==='1'} key={currentProperty.id} propertyId={currentProperty.id} />
               <PropertyControls key={currentProperty.id} propertyId={currentProperty.id} propertyName={currentProperty.name} />
-              <OnboardingTruthEditor propertyId={currentProperty?.id || ''} />
-              <SiteForgeReadinessCard propertyId={currentProperty?.id || ''} />
-              <OnboardingChecklist
-                key={currentProperty?.id}
-                propertyId={currentProperty?.id || ''}
-              />
+              <OnboardingTruthEditor propertyId={currentProperty.id} />
+              <SiteForgeReadinessCard propertyId={currentProperty.id} />
             </div>
           )}
         </>

@@ -1,4 +1,3 @@
-import type { Database } from '@/types/supabase'
 /**
  * Workflow Templates API
  * Manage workflow definitions and templates
@@ -7,11 +6,35 @@ import type { Database } from '@/types/supabase'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { createServiceClient } from '@/utils/supabase/admin'
-import { validatePropertyAccess } from '@/utils/services/auth-guard'
+import { createHash } from 'node:crypto'
+import { followUpDefaults } from '@/utils/services/follow-up-defaults'
+import { isDeliveryPaused } from '@/utils/services/delivery-guard'
+import { validatePropertyManagerAccess, validatePropertyAccess } from '@/utils/services/auth-guard'
 import { adminLimiter, getRateLimitKey, rateLimitHeaders } from '@/utils/services/rate-limiter'
 import { validateBody, workflowCreateSchema } from '@/utils/services/validation'
 import { unauthorized, forbidden, badRequest, serverError, rateLimited } from '@/utils/services/api-helpers'
 import { auditLog, getRequestIp } from '@/utils/services/audit-logger'
+
+async function workspace(service: ReturnType<typeof createServiceClient>, propertyId: string) {
+  const [definitions, content] = await Promise.all([
+    service
+      .from('workflow_definitions')
+      .select('*')
+      .eq('property_id', propertyId)
+      .order('created_at', { ascending: false })
+      .order('id'),
+    service
+      .from('follow_up_templates')
+      .select('slug,subject,body,channel,is_active')
+      .eq('property_id', propertyId)
+      .order('slug'),
+  ])
+  if (definitions.error || content.error) throw new Error('The follow-ups could not be loaded.')
+  const workflows = definitions.data || [],
+    templates = content.data || []
+  const revision = createHash('sha256').update(JSON.stringify({ propertyId, workflows, templates })).digest('hex')
+  return { workflows, templates, revision }
+}
 
 // GET - List workflow templates for a property
 export async function GET(req: NextRequest) {
@@ -22,7 +45,10 @@ export async function GET(req: NextRequest) {
     if (!rl.allowed) return rateLimited(rateLimitHeaders(rl))
 
     const supabase = await createClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser()
     if (authError || !user) return unauthorized()
 
     const searchParams = req.nextUrl.searchParams
@@ -32,22 +58,30 @@ export async function GET(req: NextRequest) {
     // Org ownership check
     const access = await validatePropertyAccess(user.id, propertyId)
     if (!access.authorized) {
-      auditLog({ eventType: 'property_access_denied', userId: user.id, propertyId, ip: getRequestIp(req), resource: 'workflows/templates' })
+      auditLog({
+        eventType: 'property_access_denied',
+        userId: user.id,
+        propertyId,
+        ip: getRequestIp(req),
+        resource: 'workflows/templates',
+      })
       return forbidden()
     }
 
     const serviceClient = createServiceClient()
 
-    // Get all workflow definitions for this property
-    const { data: workflows, error } = await serviceClient
-      .from('workflow_definitions')
-      .select('*')
-      .eq('property_id', propertyId)
-      .order('created_at', { ascending: false })
-
-    if (error) return serverError(error)
-
-    return NextResponse.json({ workflows: workflows || [] })
+    const result = await workspace(serviceClient, propertyId)
+    const manage = await validatePropertyManagerAccess(user.id, propertyId)
+    return NextResponse.json(
+      {
+        ...result,
+        canManage: manage.authorized,
+        propertyId,
+        defaults: result.workflows.length ? null : followUpDefaults(propertyId),
+        paused: isDeliveryPaused() || process.env.WORKFLOW_DELIVERY_PAUSED?.trim().toLowerCase() === 'true',
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    )
   } catch (error) {
     return serverError(error)
   }
@@ -62,7 +96,10 @@ export async function POST(req: NextRequest) {
     if (!rl.allowed) return rateLimited(rateLimitHeaders(rl))
 
     const supabase = await createClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser()
     if (authError || !user) return unauthorized()
 
     const rawBody = await req.json()
@@ -73,149 +110,67 @@ export async function POST(req: NextRequest) {
     // Org ownership check
     const access = await validatePropertyAccess(user.id, propertyId)
     if (!access.authorized) {
-      auditLog({ eventType: 'property_access_denied', userId: user.id, propertyId, ip: getRequestIp(req), resource: 'workflows/templates/create' })
+      auditLog({
+        eventType: 'property_access_denied',
+        userId: user.id,
+        propertyId,
+        ip: getRequestIp(req),
+        resource: 'workflows/templates/create',
+      })
       return forbidden()
     }
 
     const serviceClient = createServiceClient()
 
+    if (!(await validatePropertyManagerAccess(user.id, propertyId)).authorized) return forbidden()
+    if (rawBody.is_active === true) return badRequest('Save the draft and review its messages before activation.')
     // If seedDefaults is true, create the 3 default workflow templates
     if (seedDefaults) {
-      // First, create default templates if they don't exist
-      const defaultTemplates = [
-        {
-          property_id: propertyId,
-          slug: 'new-lead-welcome',
-          name: 'New Lead Welcome',
-          channel: 'sms',
-          body: 'Hi {first_name}! Thanks for your interest in {property_name}. We\'d love to help you find your perfect home. Reply with any questions or visit us to schedule a tour: {tour_link}',
-          variables: ['first_name', 'property_name', 'tour_link'],
-          is_active: true
-        },
-        {
-          property_id: propertyId,
-          slug: 'new-lead-email',
-          name: 'New Lead Email Follow-up',
-          channel: 'email',
-          subject: 'Welcome to {property_name}!',
-          body: 'Hi {first_name},\n\nThank you for your interest in {property_name}! We\'re excited to help you find your perfect home.\n\nWould you like to schedule a tour? You can book a time that works for you here: {tour_link}\n\nIf you have any questions, feel free to reply to this email or give us a call.\n\nBest regards,\nThe {property_name} Team',
-          variables: ['first_name', 'property_name', 'tour_link'],
-          is_active: true
-        },
-        {
-          property_id: propertyId,
-          slug: 'new-lead-reminder',
-          name: 'New Lead Reminder',
-          channel: 'sms',
-          body: 'Hi {first_name}, just following up! Still interested in touring {property_name}? We have availability this week. Book here: {tour_link}',
-          variables: ['first_name', 'property_name', 'tour_link'],
-          is_active: true
-        },
-        {
-          property_id: propertyId,
-          slug: 'tour-no-show-followup',
-          name: 'Tour No-Show Follow-up',
-          channel: 'sms',
-          body: 'Hi {first_name}, we missed you at {property_name} today! Life happens - would you like to reschedule? {tour_link}',
-          variables: ['first_name', 'property_name', 'tour_link'],
-          is_active: true
-        },
-        {
-          property_id: propertyId,
-          slug: 'tour-no-show-email',
-          name: 'Tour No-Show Email',
-          channel: 'email',
-          subject: 'We missed you at {property_name}',
-          body: 'Hi {first_name},\n\nWe noticed you weren\'t able to make your tour at {property_name} today. No worries - we understand things come up!\n\nWe\'d still love to show you around. You can reschedule at a time that works better for you: {tour_link}\n\nLooking forward to meeting you!\n\nBest,\nThe {property_name} Team',
-          variables: ['first_name', 'property_name', 'tour_link'],
-          is_active: true
-        },
-        {
-          property_id: propertyId,
-          slug: 'post-tour-thanks',
-          name: 'Post-Tour Thank You',
-          channel: 'sms',
-          body: 'Thanks for touring {property_name} today, {first_name}! What did you think? Any questions? We\'re here to help!',
-          variables: ['first_name', 'property_name'],
-          is_active: true
-        },
-        {
-          property_id: propertyId,
-          slug: 'post-tour-application',
-          name: 'Post-Tour Application Reminder',
-          channel: 'email',
-          subject: 'Ready to apply at {property_name}?',
-          body: 'Hi {first_name},\n\nIt was great meeting you at {property_name}! We hope you loved what you saw.\n\nIf you\'re ready to make {property_name} your new home, you can start your application online anytime. We\'re here if you have any questions!\n\nBest regards,\nThe {property_name} Team',
-          variables: ['first_name', 'property_name'],
-          is_active: true
-        }
-      ]
-
+      const { templates: defaultTemplates, workflows: defaultWorkflows } = followUpDefaults(propertyId)
+      const existing = await serviceClient
+        .from('workflow_definitions')
+        .select('id')
+        .eq('property_id', propertyId)
+        .limit(1)
+      if (existing.error) return serverError(existing.error)
+      if (existing.data?.length) return badRequest('Follow-ups already exist. Refresh to review them.')
       // Insert templates (ignore conflicts)
-      const { error: templatesError } = await serviceClient
-        .from('follow_up_templates')
-        .upsert(defaultTemplates, {
-          onConflict: 'property_id,slug',
-          ignoreDuplicates: true
-        })
+      const { error: templatesError } = await serviceClient.from('follow_up_templates').upsert(defaultTemplates, {
+        onConflict: 'property_id,slug',
+        ignoreDuplicates: true,
+      })
 
       if (templatesError) return serverError(templatesError)
 
-      // Now create the 3 default workflow definitions
-      const defaultWorkflows = [
-        {
-          property_id: propertyId,
-          name: 'New Lead Nurture',
-          description: 'Automated follow-up sequence for new leads',
-          trigger_on: 'lead_created',
-          steps: [
-            { id: 0, delay_hours: 0.083, action: 'sms', template_slug: 'new-lead-welcome' },
-            { id: 1, delay_hours: 24, action: 'email', template_slug: 'new-lead-email' },
-            { id: 2, delay_hours: 48, action: 'sms', template_slug: 'new-lead-reminder' }
-          ],
-          exit_conditions: ['tour_booked', 'leased', 'lost'],
-          is_active: true
-        },
-        {
-          property_id: propertyId,
-          name: 'Tour No-Show Recovery',
-          description: 'Re-engage leads who missed their scheduled tour',
-          trigger_on: 'tour_no_show',
-          steps: [
-            { id: 0, delay_hours: 2, action: 'sms', template_slug: 'tour-no-show-followup' },
-            { id: 1, delay_hours: 24, action: 'email', template_slug: 'tour-no-show-email' }
-          ],
-          exit_conditions: ['tour_booked', 'leased', 'lost'],
-          is_active: true
-        },
-        {
-          property_id: propertyId,
-          name: 'Post-Tour Follow-Up',
-          description: 'Nurture leads after they complete a tour',
-          trigger_on: 'tour_completed',
-          steps: [
-            { id: 0, delay_hours: 4, action: 'sms', template_slug: 'post-tour-thanks' },
-            { id: 1, delay_hours: 48, action: 'email', template_slug: 'post-tour-application' }
-          ],
-          exit_conditions: ['leased', 'lost'],
-          is_active: true
-        }
-      ]
-
       const { data: createdWorkflows, error: workflowsError } = await serviceClient
         .from('workflow_definitions')
-        .insert(defaultWorkflows)
+        .insert(
+          defaultWorkflows.map((workflow) => ({
+            ...workflow,
+            // Concurrent "Save as drafts" requests must address the same three rows.
+            id: createHash('sha256')
+              .update('follow-up-draft/' + propertyId + '/' + workflow.trigger_on)
+              .digest('hex')
+              .slice(0, 32)
+              .replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12})$/, '$1-$2-5$3-a$4-$5'),
+          })),
+        )
         .select()
 
       if (workflowsError) return serverError(workflowsError)
 
-      auditLog({ eventType: 'workflow_triggered', userId: user.id, propertyId, details: { action: 'seed_defaults' } })
+      auditLog({
+        eventType: 'workflow_triggered',
+        userId: user.id,
+        propertyId,
+        details: { action: 'seed_defaults' },
+      })
 
       return NextResponse.json({
         success: true,
         message: 'Default workflows and templates created',
         workflows: createdWorkflows,
-        templatesCount: defaultTemplates.length
+        templatesCount: defaultTemplates.length,
       })
     }
 
@@ -223,7 +178,7 @@ export async function POST(req: NextRequest) {
     const validation = validateBody(rawBody, workflowCreateSchema)
     if (!validation.success) return badRequest(validation.error)
 
-    const { name, description, trigger_on, steps, exit_conditions, is_active } = validation.data
+    const { name, description, trigger_on, steps, exit_conditions } = validation.data
 
     if (!name || !trigger_on || !steps) {
       return badRequest('name, trigger_on, and steps are required')
@@ -238,7 +193,7 @@ export async function POST(req: NextRequest) {
         trigger_on,
         steps,
         exit_conditions: exit_conditions || ['tour_booked', 'leased', 'lost'],
-        is_active: is_active !== undefined ? is_active : true
+        is_active: false,
       })
       .select()
       .single()
@@ -260,57 +215,116 @@ export async function PATCH(req: NextRequest) {
     if (!rl.allowed) return rateLimited(rateLimitHeaders(rl))
 
     const supabase = await createClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser()
     if (authError || !user) return unauthorized()
 
     const body = await req.json()
-    const { workflowId, is_active, name, description, steps, exit_conditions } = body
-
-    if (!workflowId) return badRequest('workflowId required')
-
-    const serviceClient = createServiceClient()
-
-    // Look up the workflow to get its property_id for access check
-    const { data: existingWorkflow } = await serviceClient
+    // Legacy editors can still update a draft or pause a running sequence.
+    // Publishing or changing a live message always requires a new review.
+    if (typeof body.workflowId === 'string' && body.workflowIds === undefined) {
+      if (body.is_active !== undefined && body.is_active !== false)
+        return badRequest('Review and authorize these messages before activation.')
+      const service = createServiceClient()
+      const { data: row, error: readError } = await service
+        .from('workflow_definitions')
+        .select('property_id,is_active,updated_at')
+        .eq('id', body.workflowId)
+        .maybeSingle()
+      if (readError) return serverError(readError)
+      if (!row?.property_id || (body.propertyId && body.propertyId !== row.property_id))
+        return badRequest('Workflow not found')
+      if (!(await validatePropertyManagerAccess(user.id, row.property_id)).authorized) return forbidden()
+      const parsed = validateBody({ ...body, propertyId: row.property_id }, workflowCreateSchema)
+      if (!parsed.success) return badRequest(parsed.error)
+      const { name, description, steps, exit_conditions, is_active } = parsed.data
+      if (row.is_active && is_active !== false) return badRequest('Pause the follow-up before editing the draft.')
+      if (steps?.length === 0) return badRequest('Include at least one step.')
+      let query = service
+        .from('workflow_definitions')
+        .update({
+          name,
+          description,
+          steps,
+          exit_conditions,
+          is_active: false,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('property_id', row.property_id)
+        .eq('id', body.workflowId)
+        .eq('is_active', !!row.is_active)
+      if (row.updated_at) query = query.eq('updated_at', row.updated_at)
+      const { data: workflow, error } = await query.select().maybeSingle()
+      if (error) return serverError(error)
+      if (!workflow)
+        return NextResponse.json(
+          { error: 'The saved follow-up changed. Refresh before editing.' },
+          { status: 409 },
+        )
+      return NextResponse.json({ workflow })
+    }
+    const { propertyId, workflowIds, revision, is_active } = body
+    if (
+      typeof propertyId !== 'string' ||
+      !Array.isArray(workflowIds) ||
+      workflowIds.length < 1 ||
+      workflowIds.length > 100 ||
+      workflowIds.some((id) => typeof id !== 'string') ||
+      new Set(workflowIds).size !== workflowIds.length ||
+      typeof revision !== 'string' ||
+      typeof is_active !== 'boolean'
+    )
+      return badRequest('Choose the reviewed follow-ups and action.')
+    if (!(await validatePropertyManagerAccess(user.id, propertyId)).authorized) return forbidden()
+    const service = createServiceClient()
+    const saved = await workspace(service, propertyId)
+    const changed = () =>
+      NextResponse.json({ error: 'A follow-up changed. Refresh to review the current messages.' }, { status: 409 })
+    const chosen = saved.workflows.filter((w) => workflowIds.includes(w.id))
+    if (
+      saved.revision !== revision ||
+      chosen.length !== workflowIds.length ||
+      chosen.some((w) => !!w.is_active === is_active)
+    )
+      return changed()
+    if (is_active) {
+      if (body.activateReviewed !== true)
+        return badRequest('Review and authorize these messages before activation.')
+      for (const row of chosen) {
+        if (
+          !Array.isArray(row.steps) ||
+          !row.steps.length ||
+          row.steps.some((step) => {
+            if (!step || typeof step !== 'object' || Array.isArray(step)) return true
+            return (
+              step.action !== 'wait' &&
+              !saved.templates.some(
+                (t) => t.slug === step.template_slug && t.channel === step.action && t.is_active && t.body?.trim(),
+              )
+            )
+          })
+        )
+          return badRequest('Review missing or inactive message templates before activation.')
+      }
+    }
+    const { data, error } = await service
       .from('workflow_definitions')
-      .select('property_id')
-      .eq('id', workflowId)
-      .single()
-
-    if (!existingWorkflow) return badRequest('Workflow not found')
-    if (typeof existingWorkflow.property_id !== 'string') {
-      return badRequest('Workflow property missing')
-    }
-
-    const workflowPropertyId = existingWorkflow.property_id
-
-    // Org ownership check
-    const access = await validatePropertyAccess(user.id, workflowPropertyId)
-    if (!access.authorized) {
-      auditLog({ eventType: 'property_access_denied', userId: user.id, propertyId: workflowPropertyId, ip: getRequestIp(req), resource: 'workflows/templates/update' })
-      return forbidden()
-    }
-
-    const updateData: Database['public']['Tables']['workflow_definitions']['Update'] = {
-      updated_at: new Date().toISOString()
-    }
-
-    if (is_active !== undefined) updateData.is_active = is_active
-    if (name) updateData.name = name
-    if (description !== undefined) updateData.description = description
-    if (steps) updateData.steps = steps
-    if (exit_conditions) updateData.exit_conditions = exit_conditions
-
-    const { data: workflow, error } = await serviceClient
-      .from('workflow_definitions')
-      .update(updateData)
-      .eq('id', workflowId)
-      .select()
-      .single()
-
+      .update({ is_active, updated_at: new Date().toISOString() })
+      .eq('property_id', propertyId)
+      .in('id', workflowIds)
+      .eq('is_active', !is_active)
+      .select('id')
     if (error) return serverError(error)
-
-    return NextResponse.json({ workflow })
+    if (data?.length !== chosen.length) return changed()
+    auditLog({
+      eventType: 'workflow_triggered',
+      userId: user.id,
+      propertyId,
+      details: { action: is_active ? 'activate_reviewed' : 'pause', workflowIds },
+    })
+    return NextResponse.json({ success: true, updated: data.length })
   } catch (error) {
     return serverError(error)
   }

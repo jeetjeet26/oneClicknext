@@ -35,14 +35,16 @@ const dialog=(page:import('@playwright/test').Page)=>page.getByRole('dialog',{na
 test('lost edit and approval responses recover saved revisions, preserve links and record each decision once',async({page,fixture},info)=>{
  const seed=await seeded(fixture);await openCampaign(page,fixture)
  await dialog(page).getByRole('button',{name:'Edit facebook caption'}).click();await dialog(page).getByRole('textbox',{name:'facebook caption',exact:true}).fill('Explore the community with our team.')
- await expect(dialog(page).getByRole('button',{name:'Save as revision 2'})).toBeDisabled();await dialog(page).getByLabel('Reason for this revision').fill('Clarify the next step')
+ await dialog(page).getByLabel('Revision note (optional)').fill('x')
+ await expect(dialog(page).getByRole('button',{name:'Save as revision 2'})).toBeDisabled()
+ await dialog(page).getByLabel('Revision note (optional)').fill('Clarify the next step')
  let lostEdit=true
  await page.route('**/api/forgestudio/packages/*/revisions',async route=>{if(route.request().method()==='POST'&&lostEdit){lostEdit=false;const saved=await route.fetch();expect(saved.status()).toBe(201);await route.abort('connectionreset')}else await route.continue()})
  await dialog(page).getByRole('button',{name:'Save as revision 2'}).click();await expect(dialog(page).getByRole('alert')).toBeVisible()
  await dialog(page).getByRole('button',{name:'Save as revision 2'}).click();await expect(dialog(page).getByText('Explore the community with our team.',{exact:true})).toBeVisible()
  const revisions=await fixture.db.from('social_content_revisions').select('*').eq('package_id',seed.packageId).order('revision_number');expect(revisions.data).toHaveLength(2);expect(revisions.data![0].approval_status).toBe('superseded');expect(revisions.data![1].approval_status).toBe('pending')
  const variant=await fixture.db.from('social_content_variants').select('link_url').eq('revision_id',revisions.data![1].id).single();expect(variant.data?.link_url).toBe('https://example.invalid/community')
- await dialog(page).getByPlaceholder('Required rationale: why approved or what must change').fill('Reviewed the exact copy and source')
+ await dialog(page).getByLabel('Review note').fill('Reviewed the exact copy and source')
  let lostApproval=true
  await page.route('**/api/forgestudio/revisions/*/approval',async route=>{if(lostApproval){lostApproval=false;const saved=await route.fetch();expect(saved.ok()).toBe(true);await route.abort('connectionreset')}else await route.continue()})
  await dialog(page).getByRole('button',{name:'Approve this exact revision'}).click();await expect(dialog(page).getByRole('alert')).toBeVisible();await dialog(page).getByRole('button',{name:'Approve this exact revision'}).click();await expect(dialog(page).getByText('approved',{exact:true})).toBeVisible()
@@ -51,10 +53,10 @@ test('lost edit and approval responses recover saved revisions, preserve links a
 })
 test('a stale loaded revision cannot replace another operator edit',async({page,fixture})=>{
  const seed=await seeded(fixture);await openCampaign(page,fixture)
- await dialog(page).getByRole('button',{name:'Edit facebook caption'}).click();await dialog(page).getByRole('textbox',{name:'facebook caption',exact:true}).fill('Older unsaved text');await dialog(page).getByLabel('Reason for this revision').fill('Older edit rationale')
+ await dialog(page).getByRole('button',{name:'Edit facebook caption'}).click();await dialog(page).getByRole('textbox',{name:'facebook caption',exact:true}).fill('Older unsaved text');await dialog(page).getByLabel('Revision note (optional)').fill('Older edit rationale')
  const newId=randomUUID();expect((await rpc(fixture,'save_forgestudio_revision',{p_id:newId,p_property_id:fixture.property,p_actor_id:fixture.actor,p_payload:{packageId:seed.packageId,expectedRevisionId:seed.id,authorKind:'user',reason:'Separate accepted edit',content:{...seed.content,variants:[{...seed.content.variants[0],caption:'Current saved copy'}]},validation:[[]]}})).state).toBe('saved')
  await dialog(page).getByRole('button',{name:'Save as revision 2'}).click();await expect(dialog(page).getByRole('alert').filter({hasText:'The revision changed after you opened it.'})).toHaveText('The revision changed after you opened it. Reload and review the current version.')
- await dialog(page).getByRole('button',{name:'Reload saved revision'}).click();await expect(dialog(page).getByText('Current saved copy',{exact:true})).toBeVisible();expect((await fixture.db.from('social_content_revisions').select('id').eq('package_id',seed.packageId)).data).toHaveLength(2)
+ await dialog(page).getByRole('button',{name:'Reload saved revision'}).click();await dialog(page).getByRole('button',{name:'Discard and reload'}).click();await expect(dialog(page).getByText('Current saved copy',{exact:true})).toBeVisible();expect((await fixture.db.from('social_content_revisions').select('id').eq('package_id',seed.packageId)).data).toHaveLength(2)
 })
 test('campaign loading errors remain explicit and recover without an empty-success screen',async({page,fixture})=>{
  await seeded(fixture);await page.addInitScript(p=>localStorage.setItem('p11_selected_property_id',p),fixture.property)

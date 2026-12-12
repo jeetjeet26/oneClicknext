@@ -140,9 +140,9 @@ export function ClientConversations() {
             <p className="console-kicker">
               {currentProperty?.name ?? "LumaLeasing"}
             </p>
-            <h1>Your leasing conversations.</h1>
+            <h1>Your conversations</h1>
             <p>
-              See what visitors are asking and how your leasing assistant
+              See what visitors are asking and how your assistant
               responds.
             </p>
           </div>
@@ -340,7 +340,7 @@ export function ClientConversations() {
                   <MessageSquare size={34} strokeWidth={1.3} />
                   <h2>Select a conversation</h2>
                   <p>
-                    Read the exchange between a visitor and your leasing
+                    Read the exchange between a visitor and your website
                     assistant or team.
                   </p>
                 </div>

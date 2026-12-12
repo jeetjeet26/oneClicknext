@@ -1,5 +1,6 @@
 'use client'
 
+import { WorkspaceDialog } from "@/components/ui/workspace-dialog"
 import { useCallback, useEffect, useState } from 'react'
 import {
   X, Star, Clock, AlertTriangle, ShieldAlert
@@ -97,17 +98,20 @@ interface ReviewDetailDrawerProps {
   propertyId: string
   review: Review
   onClose: () => void
-  onUpdate?: () => void
+  onUpdate?: (review: Review) => void
+  onNext?: () => void
+  opening?: boolean
+  openError?: string
 }
 
-export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose, onUpdate }: ReviewDetailDrawerProps) {
+export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose, onUpdate, onNext, opening, openError }: ReviewDetailDrawerProps) {
   // The drawer owns its data: it re-fetches the review after every mutation so
   // it never renders stale list state.
   const [review, setReview] = useState<Review>(initialReview)
   const [caseEvents, setCaseEvents] = useState<CaseEvent[]>([])
   const [caseAnalysis, setCaseAnalysis] = useState<CaseAnalysis | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  const refreshReview = useCallback(async () => {
+  const refreshReview = useCallback(async (notify = false) => {
     try {
       const [reviewRes, caseRes] = await Promise.all([
         propertyId
@@ -123,7 +127,7 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
       if (reviewRes?.ok) {
         const data = await reviewRes.json()
         const fresh = Array.isArray(data.reviews) ? data.reviews[0] : null
-        if (fresh) setReview(fresh as Review)
+        if (fresh) {setReview(fresh as Review); if (notify) onUpdate?.(fresh as Review)}
       }
       if (caseRes.ok) {
         const data = await caseRes.json()
@@ -136,19 +140,17 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
     } catch(error) {
       setActionError(error instanceof Error?error.message:'The saved review could not be refreshed.')
     }
-  }, [initialReview,propertyId])
+  }, [initialReview,propertyId,onUpdate])
 
   useEffect(() => {
-    setReview(initialReview)
-    refreshReview()
+    let disposed=false
+    queueMicrotask(()=>{if(!disposed) void refreshReview()})
+    return ()=>{disposed=true}
   }, [initialReview, refreshReview])
 
   const reputationCase = review.reputation_cases?.[0] || null
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
-
-      <div className="relative w-full max-w-2xl bg-white h-full shadow-xl overflow-y-auto">
+    <WorkspaceDialog label="Review details" onDismiss={onClose} className="ml-auto mr-0 my-0 h-dvh max-h-dvh w-full max-w-2xl overflow-y-auto">
         {/* Header */}
         <div className="sticky top-0 bg-white border-b border-slate-200 p-6 z-10">
           <div className="flex items-start justify-between">
@@ -158,7 +160,7 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
                 <h2 className="text-xl font-semibold text-slate-900">
                   Review from {review.reviewer_name || 'Anonymous'}
                 </h2>
-                <div className="flex items-center gap-2 text-sm text-slate-500 mt-1">
+                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500 mt-1">
                   <PlatformName platform={review.platform} />
                   <span>•</span>
                   <RatingDisplay rating={review.rating} />
@@ -181,7 +183,9 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
             </button>
           </div>
 
+          {openError && <p role="alert">{openError}</p>}
           <div className="flex flex-wrap items-center gap-2 mt-4">
+            {onNext && <button className="ml-auto order-last rounded-lg border px-3 py-2 text-sm" disabled={opening} onClick={onNext}>{opening ? 'Opening…' : 'Next review'}</button>}
             <SentimentBadge sentiment={review.sentiment} isUrgent={review.is_urgent} />
             <ResponseStatusBadge status={review.response_status} />
             {reputationCase && <CaseBadge status={reputationCase.status} priority={reputationCase.priority} />}
@@ -197,6 +201,27 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
         {/* Content */}
         <div className="p-6 space-y-6">
           {actionError&&<div role="alert" className="text-sm text-red-600"><p>{actionError}</p><button className="mt-2 rounded-lg border px-3 py-2" onClick={()=>void refreshReview()} aria-label="Reload review">Refresh</button></div>}
+          {/* Review Text (source evidence) */}
+          <div>
+            <h3 className="text-sm font-medium text-slate-500 mb-2">
+              Review content
+            </h3>
+            <div className="bg-slate-50 rounded-xl p-4">
+              <p className="text-slate-700 whitespace-pre-wrap">
+                {review.review_text}
+              </p>
+            </div>
+          </div>
+
+          {(review.is_urgent || reputationCase?.risk_class || caseAnalysis?.recommended_action) && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+              <strong>{review.is_urgent ? 'Urgent · ' : ''}{reputationCase?.risk_class ? formatLabel(reputationCase.risk_class)+' risk' : 'Review before responding'}</strong>
+              {caseAnalysis?.recommended_action && <p>{caseAnalysis.recommended_action}</p>}
+            </div>
+          )}
+          <ReviewResponsePanel propertyId={propertyId} reviewId={review.id} onSaved={()=>{void refreshReview(true)}}/>
+
+          <details><summary className="cursor-pointer py-3 font-medium">Case, assignment and tickets</summary>
           {/* Case panel */}
           {reputationCase && (
             <div className="rounded-xl border border-slate-200 p-4">
@@ -226,23 +251,11 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
             </div>
           )}
 
-          <ReviewCasePanel propertyId={propertyId} reviewId={review.id} refreshVersion={reputationCase?.version} onSaved={()=>{void refreshReview();onUpdate?.()}}/>
+          <ReviewCasePanel propertyId={propertyId} reviewId={review.id} refreshVersion={reputationCase?.version} onSaved={()=>{void refreshReview(true)}}/>
 
-          {/* Review Text (source evidence) */}
-          <div>
-            <h3 className="text-sm font-medium text-slate-500 mb-2">
-              Review content
-            </h3>
-            <div className="bg-slate-50 rounded-xl p-4">
-              <p className="text-slate-700 whitespace-pre-wrap">
-                {review.review_text}
-              </p>
-            </div>
-          </div>
-
-          <ReviewTestimonialPanel propertyId={propertyId} reviewId={review.id} onSaved={()=>{void refreshReview();onUpdate?.()}}/>
-
-          <ReviewAnalysisPanel propertyId={propertyId} reviewId={review.id} onApplied={()=>{void refreshReview();onUpdate?.()}}/>
+          </details>
+          <details><summary className="cursor-pointer py-3 font-medium">Analysis and evidence</summary>
+          <ReviewAnalysisPanel propertyId={propertyId} reviewId={review.id} onApplied={()=>{void refreshReview(true)}}/>
           {/* Classification */}
           {(review.sentiment || caseAnalysis) && (
             <div>
@@ -301,8 +314,12 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
             </div>
           )}
 
-          <ReviewResponsePanel propertyId={propertyId} reviewId={review.id} onSaved={()=>{void refreshReview();onUpdate?.()}}/>
+          </details>
+          <details><summary className="cursor-pointer py-3 font-medium">Testimonial permissions</summary>
+          <ReviewTestimonialPanel propertyId={propertyId} reviewId={review.id} onSaved={()=>{void refreshReview(true)}}/>
 
+          </details>
+          <details><summary className="cursor-pointer py-3 font-medium">Review history</summary>
           {/* Immutable case timeline */}
           {caseEvents.length > 0 && (
             <div>
@@ -336,10 +353,9 @@ export function ReviewDetailDrawer({ propertyId, review: initialReview, onClose,
               </div>
             </div>
           )}
+          </details>
         </div>
-
-      </div>
-    </div>
+    </WorkspaceDialog>
   )
 }
 

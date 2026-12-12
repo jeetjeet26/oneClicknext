@@ -46,3 +46,27 @@ describe('goal period alignment',()=>{
  it.each([{start:'2026-08-02',end:'2026-08-31'},{start:'2026-08-01',end:'2026-08-30'},{start:'2026-07-01',end:'2026-08-31'}])('holds mismatched date range %j',range=>expect(goalReportValue(12,'monthly',range,false,true)).toBeNull())
  it('withholds filtered, incomplete and undefined comparisons',()=>{const range={start:'2026-08-01',end:'2026-08-31'};expect(goalReportValue(12,'monthly',range,true,true)).toBeNull();expect(goalReportValue(12,'monthly',range,false,false)).toBeNull();expect(goalReportValue(null,'monthly',range,false,true)).toBeNull()})
 })
+
+describe('matching account coverage', () => {
+  const pair=(a:string,b:string,overrides:Partial<BiFact>={})=>[a,b].map(date=>fact({date,...overrides}))
+  const current=pair('2026-08-03','2026-08-04',{spend:60,conversions:1,clicks:6})
+  const previous=pair('2026-08-01','2026-08-02',{spend:50,conversions:1,clicks:5})
+  it('reports a higher cost with a positive sign and a rate change in percentage points',()=>{
+    const report=buildBiReport(source(current,previous))
+    expect(report.coverage.comparable).toBe(true)
+    expect(report.comparison?.changes).toMatchObject({cpa:20,ctr:1})
+  })
+  it('withholds all comparisons and explains the gap when another provider only covers one day',()=>{
+    const meta={channel_id:'meta_ads',source_account_id:'123'}
+    const report=buildBiReport(source([...current,fact(meta)],[...previous,...pair('2026-08-01','2026-08-02',meta)]))
+    expect(report.coverage).toMatchObject({observedDays:2,requestedDays:2,complete:false,comparable:false})
+    expect(report.coverage.accounts[1]).toMatchObject({days:1,previousDays:2})
+    expect(Object.values(report.comparison!.changes).every(value=>value===null)).toBe(true)
+    expect(generateCSV(biExportData(report,{id:'saved',label:'Test',sourceHash:'a'.repeat(64),savedAt:'2026-08-05T12:00:00Z'}))).toContain('Comparison paused')
+  })
+  it('does not ignore a missing account on the same channel',()=>{
+    const report=buildBiReport(source(current,[...previous,...pair('2026-08-01','2026-08-02',{source_account_id:'987'})]))
+    expect(report.coverage.comparable).toBe(false)
+    expect(report.coverage.accounts[1]).toMatchObject({days:0,previousDays:2})
+  })
+})

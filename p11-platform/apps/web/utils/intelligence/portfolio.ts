@@ -1,3 +1,6 @@
+import { communityModel } from "@/utils/community-model";
+import { outcomeScope } from "@/utils/delivery/outcome-scope";
+import { marketingFilter, type ReportSegment } from "@/utils/analytics/report-segment";
 import { visibleProducts } from "@/utils/client-portal/products";
 import { reportingRows } from "@/utils/analytics/report-quality";
 import { periodMeasures, funnelRates, leaseAttribution, spendingRatios } from "./reporting";
@@ -36,6 +39,7 @@ export async function readPortfolio(
   propertyId?: string,
   selectedPropertyIds?: string[],
   page = 0,
+  segment?: ReportSegment,
 ) {
   const actor = await portalActor(),
     db = createServiceClient();
@@ -79,6 +83,10 @@ export async function readPortfolio(
     day = (n: number) => new Date(n).toISOString().slice(0, 10),
     priorEnd = day(Date.parse(start) - 86400000),
     priorStart = day(Date.parse(start) - days * 86400000);
+  // Read business models only after the result set has been authorized and paged.
+  const models = properties.length ? await db.from("properties").select("id, property_type, settings")
+    .in("id", properties.map(p => p.id)) : { data: [] };
+  const outcomes = new Map((models.data ?? []).map(p => [p.id, outcomeScope(communityModel(p))]));
   const results = [];
   // Bound concurrency and aggregate only authorized property scopes.
   for (let offset = 0; offset < properties.length; offset += 5) {
@@ -89,11 +97,13 @@ export async function readPortfolio(
           await Promise.all([
             readMarketingFacts(db, {
               propertyId: p.id,
+              ...marketingFilter(segment),
               startDate: start,
               endDate: end,
             }),
             readMarketingFacts(db, {
               propertyId: p.id,
+              ...marketingFilter(segment),
               startDate: priorStart,
               endDate: priorEnd,
             }),
@@ -162,8 +172,8 @@ export async function readPortfolio(
             startDate: start,
             endDate: end,
             compare: true,
-            channel: null,
-            account: null,
+            channel: segment?.channel ?? null,
+            account: segment?.account ?? null,
           },
           currentRows: normalize(current),
           previousRows: normalize(previous),
@@ -176,6 +186,9 @@ export async function readPortfolio(
         const score: PropertyScore = {
           id: p.id,
           name: p.name,
+          outcome: outcomes.get(p.id) ?? "other",
+          comparisonReason: report.coverage.comparisonReason,
+          complete: report.coverage.complete,
           market: facts.find((f) => f.field === "market")?.value ?? null,
           days,
           observedDays: new Set(normalize(current).map((r) => r.date)).size,
@@ -236,18 +249,19 @@ export async function readPortfolio(
           });
         return {
           score,
+          accountCoverage: client ? undefined : report.coverage,
           incompleteMarketingRows: current.length - source.currentRows.length,
           periodMeasures: periodMeasures(observations, start, end),
           stageRatios: funnelRates(funnel),
           attribution: leaseAttribution(observations, start, end),
-          spending: spendingRatios(current.length ? score.spend : null, current.length === source.currentRows.length && score.observedDays === days, funnel),
+          spending: spendingRatios(current.length ? score.spend : null, !segment && current.length === source.currentRows.length && report.coverage.complete, funnel),
           market: {
             competitors: market.data ?? [],
             units: (unitData.data ?? []).map(u => ({ ...u, evidence: (captures.data ?? []).find(c => c.id === u.capture_id && c.competitor_id === u.competitor_id) ?? null })),
             limited:
               (market.data?.length ?? 0) > 50 ||
               (unitData.data?.length ?? 0) > 200,
-            note: "Saved competitor observations; capture date and source remain visible. These are asking rents, not verified leases or market-wide averages.",
+            note: "Saved competitor observations. Advertised figures do not establish final transaction values or market-wide averages.",
           },
           changes: {
             events: (changes.data ?? [])
@@ -291,7 +305,7 @@ export async function readPortfolio(
                 : "No marketing data in this period",
             },
             {
-              provider: "leasing_outcomes",
+              provider: score.outcome === "rental" ? "leasing_outcomes" : "recorded_outcomes",
               records: funnel.reportedRecords,
               latest: funnel.lastOutcomeUpdate?.slice(0, 10) ?? null,
               syncedAt: funnel.lastOutcomeUpdate,
@@ -387,7 +401,7 @@ export async function readPortfolio(
     ),
     limitations: [
       "Recorded inquiry cohorts may mature after the selected period.",
-      "Spend per inquiry is descriptive; people and leases are not attributed across systems without a verified identity link.",
+      "Spend per inquiry is descriptive. Linking people and outcomes across systems requires a verified identity match.",
       "Market comparisons use only the properties this account can see.",
     ],
   };

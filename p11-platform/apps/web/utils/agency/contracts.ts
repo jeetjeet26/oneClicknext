@@ -7,9 +7,9 @@ const id = z.string().uuid(), hash = z.string().regex(/^[a-f0-9]{64}$/)
 export const choices = {investigate:'Investigate in product',watch:'Keep watching',not_actionable:'No follow-up needed'} as const
 export const productLinks: Record<AgencyProduct,string> = {
  siteforge:'/dashboard/siteforge',lumaleasing:'/dashboard/lumaleasing',propertyaudit:'/dashboard/propertyaudit',brandforge:'/dashboard/brandforge',
- tourspark:'/dashboard/leads',leadpulse:'/dashboard/leadpulse',crm:'/dashboard/crm',forgestudio:'/dashboard/forgestudio',reviewflow:'/dashboard/reviewflow',
- marketvision:'/dashboard/marketvision',bi:'/dashboard/bi',knowledge:'/dashboard/knowledge',property:'/dashboard/community',integrations:'/dashboard/integrations',
- reports:'/dashboard/reports',pipelines:'/dashboard/pipelines',settings:'/dashboard/settings',team:'/dashboard/team',platform:'/dashboard/activity'
+ tourspark:'/dashboard/leads',leadpulse:'/dashboard/leadpulse',crm:'/dashboard/settings/crm',forgestudio:'/dashboard/forgestudio',reviewflow:'/dashboard/reviewflow',
+ marketvision:'/dashboard/marketvision',bi:'/dashboard/intelligence?section=campaigns',knowledge:'/dashboard/community?section=facts',property:'/dashboard/community',integrations:'/dashboard/community?section=overview&setupPanel=connections',
+ reports:'/dashboard/delivery',pipelines:'/dashboard/pipelines',settings:'/dashboard/settings',team:'/dashboard/team',platform:'/dashboard/activity'
 }
 const review = z.object({operation:z.literal('review'),product:z.enum(agencyProducts),sourceHash:hash,decision:z.enum(['investigate','watch','not_actionable']),reason:z.string().trim().min(3,'Explain your decision in at least three characters.').max(2000)}).strict()
 const cancel = z.object({operation:z.literal('cancel_unused'),inputHash:hash}).strict()

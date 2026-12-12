@@ -1,6 +1,6 @@
 'use client'
 
-import { Star, MessageCircle, Clock, ChevronRight, Sparkles } from 'lucide-react'
+import { Star, MessageCircle, Clock, ChevronRight, ArrowRight } from 'lucide-react'
 import { SentimentBadge } from './SentimentBadge'
 import { PlatformIcon } from './PlatformIcon'
 import { formatDistanceToNow } from 'date-fns'
@@ -21,6 +21,7 @@ interface Review {
     id: string
     response_text: string
     status: string
+    superseded_at?: string | null
   }>
 }
 
@@ -32,9 +33,12 @@ interface ReviewCardProps {
 }
 
 export function ReviewCard({ review, onClick, onGenerateResponse, compact = false }: ReviewCardProps) {
-  const hasResponse = review.review_responses && review.review_responses.length > 0
-  const latestResponse = hasResponse ? review.review_responses![0] : null
-
+  const latestResponse = review.review_responses?.find(item => !item.superseded_at && ['draft','approved','posted'].includes(item.status))
+  const action = review.response_status === 'approved' ? 'Record publication'
+    : review.response_status === 'draft_ready' ? 'Review reply'
+    : review.response_status === 'pending' ? 'Draft reply' : 'View review'
+  const name = review.reviewer_name || 'Anonymous'
+  const open = onClick || onGenerateResponse
   const statusConfig: Record<string, { label: string; color: string }> = {
     pending: { label: 'Needs response', color: 'bg-amber-100 text-amber-700' },
     draft_ready: { label: 'Draft ready', color: 'bg-blue-100 text-blue-700' },
@@ -47,7 +51,7 @@ export function ReviewCard({ review, onClick, onGenerateResponse, compact = fals
 
   if (compact) {
     return (
-      <div 
+      <button type="button" data-review-id={review.id}
         className="flex items-center gap-4 p-4 hover:bg-slate-50 cursor-pointer transition-colors rounded-lg"
         onClick={onClick}
       >
@@ -63,23 +67,22 @@ export function ReviewCard({ review, onClick, onGenerateResponse, compact = fals
         </div>
         <SentimentBadge sentiment={review.sentiment} isUrgent={review.is_urgent} size="sm" />
         <ChevronRight className="w-4 h-4 text-slate-400" />
-      </div>
+      </button>
     )
   }
 
   return (
-    <div 
-      className="bg-white rounded-xl border border-slate-200 p-5 hover:shadow-md transition-shadow cursor-pointer"
-      onClick={onClick}
-    >
-      {/* Header */}
-      <div className="flex items-start justify-between mb-3">
-        <div className="flex items-center gap-3">
+    <article className="relative min-w-0 break-words rounded-xl border border-slate-200 bg-white p-4 hover:shadow-md sm:p-5">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <PlatformIcon platform={review.platform} />
           <div>
-            <p className="font-semibold text-slate-900">
-              {review.reviewer_name || 'Anonymous'}
-            </p>
+            <h4>
+              <button type="button" data-review-id={review.id} onClick={open}
+                className="text-left font-semibold text-slate-900 after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-indigo-600">
+                {name}<span className="sr-only"> · {action}</span>
+              </button>
+            </h4>
             <div className="flex items-center gap-2 text-sm text-slate-500">
               <RatingStars rating={review.rating} size="sm" />
               {review.review_date && (
@@ -133,21 +136,9 @@ export function ReviewCard({ review, onClick, onGenerateResponse, compact = fals
             {latestResponse.response_text}
           </p>
         </div>
-      ) : (
-        review.response_status === 'pending' && onGenerateResponse && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              onGenerateResponse()
-            }}
-            className="flex items-center gap-2 text-sm text-indigo-600 hover:text-indigo-700 font-medium mt-4"
-          >
-            <Sparkles className="w-4 h-4" />
-            Review response
-          </button>
-        )
-      )}
-    </div>
+      ) : null}
+      <span aria-hidden="true" className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-indigo-700">{action}<ArrowRight className="h-4 w-4"/></span>
+    </article>
   )
 }
 
@@ -160,7 +151,7 @@ function RatingStars({ rating, size = 'md' }: { rating: number | null; size?: 's
   }
 
   return (
-    <div className="flex items-center gap-0.5">
+    <div role="img" aria-label={String(rating) + " of 5 stars"} className="flex items-center gap-0.5">
       {[1, 2, 3, 4, 5].map((star) => (
         <Star
           key={star}

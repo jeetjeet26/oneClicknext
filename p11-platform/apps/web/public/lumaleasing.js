@@ -116,6 +116,8 @@
     } catch (e) { /* storage unavailable */ }
   }
   let leadInfo = { firstName: '', lastName: '', email: '', phone: '' };
+  let pendingQuestion = '';
+  let questionError = '';
   let isTyping = false;
   let visitorId = previewDraft ? null : getVisitorId();
   let isHumanMode = false;
@@ -1045,6 +1047,11 @@
       `;
     }).join('');
 
+    if (pendingQuestion) {
+      messagesHtml += '<div class="ll-message user"><div class="ll-message-bubble">' + escapeHtml(pendingQuestion) + '<br><small>Waiting for email</small></div></div>';
+      messagesHtml += '<div class="ll-system"><div class="ll-system-bubble">' + escapeHtml(config.leadCapturePrompt || 'Enter your email to send this question.') + ' Email required.</div></div>';
+      if (questionError) messagesHtml += '<p role="alert">' + escapeHtml(questionError) + '</p>';
+    }
     if (isTyping) {
       messagesHtml += `
         <div class="ll-message assistant">
@@ -1080,7 +1087,7 @@
               <div class="ll-name" id="ll-dialog-title">${escapeHtml(config.widgetName)}</div>
             </div>
           </div>
-          <button class="ll-close" onclick="lumaleasing('close')" aria-label="Close chat">
+          <button type="button" id="ll-close-chat" class="ll-close" aria-label="${previewDraft?'Restart simulation':'Close chat'}">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
           </button>
         </div>
@@ -1093,11 +1100,12 @@
         >${earlierCursor ? '<button type="button" id="ll-earlier" style="margin:8px;padding:8px" '+(earlierBusy?'disabled':'')+'>'+(earlierBusy?'Loading earlier messages…':'Load earlier messages')+'</button>' : ''}${earlierError ? '<p role="alert">'+escapeHtml(earlierError)+'</p>' : ''}${messagesHtml}</div>
         <div class="ll-input-area">
           <div class="ll-input-row">
-            <input type="text" class="ll-input" id="ll-input" aria-label="Message to the leasing assistant" placeholder="Type a message..." ${isTyping ? 'disabled' : ''}>
+            <input type="text" class="ll-input" id="ll-input" aria-label="${pendingQuestion ? 'Email required to send question' : 'Message to the leasing assistant'}" placeholder="${pendingQuestion ? 'Email address (required)' : 'Type a message...'}" ${pendingQuestion ? 'inputmode="email" autocomplete="email"' : ''} ${isTyping ? 'disabled' : ''}>
             <button class="ll-send" id="ll-send" aria-label="Send message" style="background: ${config.primaryColor}" ${isTyping ? 'disabled' : ''}>
               <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
             </button>
           </div>
+          ${pendingQuestion ? '<button type="button" id="ll-edit-question" style="padding:8px">Edit question</button>' : ''}
           <div class="ll-powered">Powered by P11 Concierge</div>
         </div>
       </div>
@@ -1108,7 +1116,7 @@
   function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
-    return div.innerHTML;
+    return div.innerHTML.replace(/"/g, '&quot;');
   }
 
   // Escape HTML, then turn bare URLs into safe clickable links so the
@@ -1347,26 +1355,26 @@
           </div>
           <form id="ll-booking-form" class="ll-booking-form" onsubmit="return false;">
             <div class="ll-form-group">
-              <label>First Name *</label>
-              <input type="text" id="ll-first-name" required value="${leadInfo.firstName || ''}" />
+              <label for="ll-first-name">First Name *</label>
+              <input type="text" id="ll-first-name" required value="${escapeHtml(leadInfo.first_name || leadInfo.firstName || '')}" />
             </div>
             <div class="ll-form-group">
-              <label>Last Name *</label>
-              <input type="text" id="ll-last-name" required value="${leadInfo.lastName || ''}" />
+              <label for="ll-last-name">Last Name *</label>
+              <input type="text" id="ll-last-name" required value="${escapeHtml(leadInfo.last_name || leadInfo.lastName || '')}" />
             </div>
             <div class="ll-form-group">
-              <label>Email *</label>
-              <input type="email" id="ll-email" required value="${leadInfo.email || ''}" />
+              <label for="ll-email">Email *</label>
+              <input type="email" id="ll-email" required value="${escapeHtml(leadInfo.email || '')}" />
             </div>
             <div class="ll-form-group">
-              <label>Phone</label>
-              <input type="tel" id="ll-phone" value="${leadInfo.phone || ''}" />
+              <label for="ll-phone">Phone (optional)</label>
+              <input type="tel" id="ll-phone" value="${escapeHtml(leadInfo.phone || '')}" />
             </div>
             <div class="ll-form-group">
               <label><input type="checkbox" id="ll-sms-marketing" /> I agree to receive automated marketing texts from this property at the number above. Consent is optional. Message frequency varies. Message and data rates may apply. Reply STOP to opt out.</label>
             </div>
             <div class="ll-form-group">
-              <label>Special Requests</label>
+              <label for="ll-special-requests">Special requests (optional)</label>
               <textarea id="ll-special-requests" rows="3" placeholder="Any specific things you'd like to see?"></textarea>
             </div>
             <div class="ll-form-actions">
@@ -1386,6 +1394,16 @@
   // Attach event listeners
   function attachEventListeners() {
     const input = document.getElementById('ll-input');
+    const close = document.getElementById('ll-close-chat');
+    if (close) close.addEventListener('click', () => window.lumaleasing('close'));
+    const edit = document.getElementById('ll-edit-question');
+    if (edit) edit.addEventListener('click', function() {
+      const original = pendingQuestion;
+      pendingQuestion = ''; questionError = '';
+      renderWidget();
+      const composer = document.getElementById('ll-input');
+      if (composer) { composer.value = original; composer.focus(); }
+    });
     const earlier = document.getElementById('ll-earlier');
     if(earlier)earlier.addEventListener('click',loadEarlierMessages);
     const send = document.getElementById('ll-send');
@@ -1632,6 +1650,7 @@
     leadPromptShown = false;
     tourBooked = false;
     leadInfo = { firstName: '', lastName: '', email: '', phone: '' };
+    pendingQuestion = ''; questionError = '';
     serverHistorySignature = '';
     retainedHistory=[];earlierCursor=null;earlierError='';earlierBusy=false;
     widgetMode = 'chat';
@@ -1778,34 +1797,26 @@
     if (!input || !input.value.trim() || isTyping) return;
 
     historyRevision += 1;
-    const text = input.value.trim();
+    const entered = input.value.trim();
+    const text = pendingQuestion || entered;
     input.value = '';
-
-    // Enforce email capture before chat when configured.
-    if (config.requireEmailBeforeChat && !leadCaptured && !leadInfo.email) {
-      const requiredEmail = extractContactInfo(text);
-      if (!requiredEmail || !requiredEmail.email) {
-        messages.push({
-          id: Date.now().toString(),
-          role: 'assistant',
-          content: config.leadCapturePrompt || 'Before we continue, could you share your email so our team can follow up with accurate pricing and availability?',
-          timestamp: new Date()
-        });
-        renderWidget();
-        return;
+    const supplied = extractContactInfo(entered);
+    if ((pendingQuestion || (config.requireEmailBeforeChat && !leadCaptured && !leadInfo.email)) && !supplied?.email) {
+      questionError = pendingQuestion ? 'Enter a valid email or edit your question.' : '';
+      pendingQuestion = text;
+      renderWidget();
+      const emailInput = document.getElementById('ll-input');
+      if (emailInput) {
+        if (questionError) emailInput.value = entered;
+        emailInput.focus();
       }
+      return;
     }
-
-    // Try to extract contact info from the message
-    const extractedInfo = extractContactInfo(text);
-    if (extractedInfo && !leadCaptured) {
-      // Merge with any existing info
-      Object.assign(leadInfo, extractedInfo);
-      if (extractedInfo.email) {
-        // Save lead immediately when we get an email
-        // Contact capture travels with this chat request and commits once.
-      }
-    }
+    const extractedInfo = pendingQuestion
+      ? { ...(extractContactInfo(text) || {}), email: supplied.email }
+      : supplied;
+    pendingQuestion = ''; questionError = '';
+    if (extractedInfo && !leadCaptured) Object.assign(leadInfo, extractedInfo);
 
     // Add user message
     messages.push({
@@ -1815,6 +1826,17 @@
       timestamp: new Date()
     });
 
+    if (previewDraft) {
+      messages.push({
+        role:'assistant', timestamp:new Date(),
+        content: /tour|visit|appointment/i.test(text)
+          ? 'Sample reply · Which day works for your visit? No appointment will be booked.'
+          : 'Sample reply · Thanks for your question! Would you like to schedule a tour?'
+      });
+      renderWidget();
+      document.getElementById('ll-input')?.focus();
+      return;
+    }
     isTyping = true;
     renderWidget();
 
@@ -1831,7 +1853,7 @@
           result.data && ['invalid_widget_session', 'session_expired'].includes(result.data.code)) {
         clearExpiredSession();
         messages.push({ id: Date.now().toString(), role: 'user', content: text, timestamp: new Date() });
-        result = await postChat({ messages: [{ role: 'user', content: text }] });
+        result = await postChat({ messages: [{ role: 'user', content: text }], leadInfo:extractedInfo || undefined });
       }
 
       const data = result.data;
@@ -2089,11 +2111,23 @@
     };
     config = {
       widgetName: draft.widgetName || 'Leasing assistant',
+      position: 'bottom-right', requireEmailBeforeChat: !!draft.requireEmailBeforeChat, leadCapturePrompt:draft.leadCapturePrompt,
       primaryColor: color(draft.primaryColor), secondaryColor: color(draft.secondaryColor),
       logoUrl: imageUrl(draft.logoUrl), agentAvatarUrl: imageUrl(draft.agentAvatarUrl)
     };
     messages = [{role: 'assistant', content: draft.welcomeMessage || '', timestamp: new Date()}];
     injectStyles();
+    if (draft.simulate) {
+      isOpen = true;
+      window.lumaleasing = function(command) {
+        if (command === 'close') {
+          messages = messages.slice(0, 1); pendingQuestion = ''; questionError = ''; leadInfo = {};
+          renderWidget();
+        }
+      };
+      renderWidget();
+      return;
+    }
     const preview = document.createElement('div');
     preview.className = 'll-widget bottom-right';
     preview.inert = true;

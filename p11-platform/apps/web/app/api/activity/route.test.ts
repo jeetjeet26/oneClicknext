@@ -40,3 +40,12 @@ it('exposes only the integration failure reason, not arbitrary result payloads',
  d.rows.mockResolvedValue({data:[{id,actor_id:actor,action:'integration.authorization.failed',product:'integrations',phase:'failed',request:{},result:{state:'permissions_incomplete',detail:'private-result'},created_at:'2026-09-16T00:00:00Z'},{id:property,actor_id:actor,action:'workflow.pause',product:'tourspark',phase:'succeeded',request:{},result:{detail:'private-result'},created_at:'2026-09-16T00:00:00Z'}]})
  const result=await (await get()).json();expect(result.events[0].result).toEqual({state:'permissions_incomplete'});expect(result.events[1].result).toBeUndefined();expect(JSON.stringify(result)).not.toContain('private-result')
 })
+
+it("scopes a linked failure to the authorized property and organization", async ()=>{
+ d.rows.mockResolvedValue({data:[],error:null});
+ expect((await get(`propertyId=${property}&eventId=${id}&phase=failed`)).status).toBe(200);
+ expect(d.eq).toHaveBeenCalledWith("property_id",property);
+ expect(d.eq).toHaveBeenCalledWith("id",id);
+ expect(d.eq).toHaveBeenCalledWith("phase","failed");
+ expect((await get(`propertyId=${property}&eventId=bad`)).status).toBe(400);
+});

@@ -101,6 +101,9 @@ export function summarizeObservations(
   });
 }
 export type PropertyScore = {
+  outcome?: "for_sale" | "rental" | "other" | "mixed";
+  comparisonReason?: string | null;
+  complete?: boolean;
   id: string;
   name: string;
   market: string | null;
@@ -134,36 +137,38 @@ export function scoreInsights(s: PropertyScore) {
     p > 0 ? Math.round(((n - p) / p) * 100) : null;
   const clicks = pct(s.clicks, s.previous.clicks),
     tours = pct(s.tours, s.previous.tours);
-  if (s.observedDays < s.days || s.previousObservedDays < s.days)
+  const booked = s.outcome === 'for_sale' ? 'appointments' : s.outcome && s.outcome !== 'rental' ? 'bookings' : 'tours'
+  const limited = !!s.comparisonReason || s.observedDays < s.days || s.previousObservedDays < s.days
+  if (limited)
     out.push({
       title: "Reporting coverage is incomplete",
-      observation: `Marketing records cover ${s.observedDays} of ${s.days} requested days; the prior period covers ${s.previousObservedDays} of ${s.days}.`,
+      observation: s.comparisonReason || `Marketing records cover ${s.observedDays} of ${s.days} requested days; the prior period covers ${s.previousObservedDays} of ${s.days}.`,
       interpretation:
         "Missing days can distort comparisons; absence of rows does not prove zero activity.",
       confidence: "low",
       targetMetric: "Data coverage",
       action: "Reconcile the missing source dates before changing marketing.",
     });
-  if (clicks !== null && tours !== null && clicks > 10 && tours < -10)
+  if (!limited && clicks !== null && tours !== null && clicks > 10 && tours < -10)
     out.push({
-      title: "More clicks, fewer recorded tours",
-      observation: `Clicks changed ${clicks}%; recorded tours changed ${tours}%.`,
+      title: `More clicks, fewer recorded ${booked}`,
+      observation: `Clicks changed ${clicks}%; recorded ${booked} changed ${tours}%.`,
       interpretation:
         "These are concurrent changes, not proof that the website caused the decline. Review source mix, inventory and follow-up.",
       confidence: s.observedDays === s.days ? "medium" : "low",
-      targetMetric: "Tour conversion",
+      targetMetric: "Inquiry to booking",
       action:
         "Review the mobile inquiry path and source coverage, then define a measured test.",
     });
   if (s.inquiries > 0 && s.tours === 0)
     out.push({
-      title: "Inquiries have no recorded tours",
-      observation: `${s.inquiries} inquiries and no recorded tours in the selected inquiry cohort.`,
+      title: `Inquiries have no recorded ${booked}`,
+      observation: `${s.inquiries} inquiries and no recorded ${booked} in the selected inquiry cohort.`,
       interpretation:
-        "Tours may be unreported or may occur later. This is not proof that none happened.",
+        "Bookings may be unreported or may occur later. This is not proof that none happened.",
       confidence: "low",
-      targetMetric: "Recorded tour outcomes",
-      action: "Reconcile tour outcomes with the leasing team.",
+      targetMetric: "Recorded booking outcomes",
+      action: "Check booking outcomes with the community team.",
     });
   return out;
 }
@@ -174,12 +179,12 @@ export function portfolioBenchmark(scores: PropertyScore[]) {
         p.id !== s.id &&
         s.market !== null &&
         p.market === s.market &&
-        p.observedDays === p.days &&
+        p.complete !== false && p.outcome === s.outcome && p.observedDays === p.days &&
         p.inquiries >= 10 &&
         p.spend !== null,
     );
     const eligible =
-      s.observedDays === s.days && s.inquiries >= 10 && s.spend !== null;
+      s.complete !== false && s.observedDays === s.days && s.inquiries >= 10 && s.spend !== null;
     const values = peers
       .map((p) => p.spend! / p.inquiries)
       .sort((a, b) => a - b);

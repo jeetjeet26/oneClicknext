@@ -13,6 +13,6 @@ export default async function Page() {
   if (!visibleProducts(scope).includes("reporting")) notFound();
   const luma = await clientLumaProperties(scope);
   return (
-    <Suspense fallback={<p role="status" className="p-6">Loading results…</p>}><ClientInsights products={visibleProducts(scope)} name={scope.name} properties={scope.properties} hasConversations={luma.length > 0} /></Suspense>
+    <Suspense fallback={<p role="status" className="p-6">Loading results…</p>}><ClientInsights products={visibleProducts(scope)} name={scope.name} properties={scope.properties} conversationPropertyIds={luma.map(property => property.id)} /></Suspense>
   );
 }

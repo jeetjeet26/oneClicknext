@@ -2,7 +2,9 @@ import {readMarketingFacts} from '@/utils/analytics/read-marketing-facts'
 import { createClient } from '@/utils/supabase/server'
 import { createServiceClient } from '@/utils/supabase/admin'
 import { NextRequest, NextResponse } from 'next/server'
-import { subDays, format } from 'date-fns'
+import { completedPeriod, addUtcDays } from '@/utils/analytics/reporting-period'
+import { buildBiReport, reportChange } from '@/utils/analytics/report-data'
+import { reportingRows } from '@/utils/analytics/report-quality'
 import {
   badRequest,
   forbidden,
@@ -11,13 +13,6 @@ import {
 } from '@/utils/services/api-helpers'
 import { createRequestContext } from '@/utils/services/request-context'
 import { validatePropertyAccess } from '@/utils/services/auth-guard'
-
-type MetricTotals = {
-  spend: number
-  clicks: number
-  conversions: number
-  impressions: number
-}
 
 type ConversationMessage = {
   conversation_id: string
@@ -87,14 +82,15 @@ export async function GET(request: NextRequest) {
 
   const supabase = createServiceClient()
   
-  const today = new Date()
-  const thirtyDaysAgo = subDays(today, 30)
-  const sixtyDaysAgo = subDays(today, 60)
+  const period = completedPeriod()
+  const firstDay = period.start + 'T00:00:00.000Z'
+  const priorFirstDay = period.priorStart + 'T00:00:00.000Z'
+  const until = addUtcDays(period.end, 1) + 'T00:00:00.000Z'
 
   try {
     const [currentPeriodData, previousPeriodData] = await Promise.all([
-      readMarketingFacts(supabase, {propertyId, startDate: format(thirtyDaysAgo, 'yyyy-MM-dd'), endDate: format(today, 'yyyy-MM-dd')}),
-      readMarketingFacts(supabase, {propertyId, startDate: format(sixtyDaysAgo, 'yyyy-MM-dd'), endDate: format(subDays(thirtyDaysAgo, 1), 'yyyy-MM-dd')}),
+      readMarketingFacts(supabase, {propertyId, startDate: period.start, endDate: period.end}),
+      readMarketingFacts(supabase, {propertyId, startDate: period.priorStart, endDate: period.priorEnd}),
     ])
 
     // Get leads count for current period
@@ -102,29 +98,51 @@ export async function GET(request: NextRequest) {
       .from('leads')
       .select('*', { count: 'exact', head: true })
       .eq('property_id', propertyId)
-      .gte('created_at', thirtyDaysAgo.toISOString())
+      .gte('created_at', firstDay)
+      .lt('created_at', until)
 
     // Get leads count for previous period
     const { count: previousLeads } = await supabase
       .from('leads')
       .select('*', { count: 'exact', head: true })
       .eq('property_id', propertyId)
-      .gte('created_at', sixtyDaysAgo.toISOString())
-      .lt('created_at', thirtyDaysAgo.toISOString())
+      .gte('created_at', priorFirstDay)
+      .lt('created_at', firstDay)
 
-    // Get this property's messages for the last 60 days (current + previous
-    // period) to compute the AI response rate, scoped via the conversation.
-    const { data: aiMessages } = await supabase
-      .from('messages')
-      .select(`
-        conversation_id,
-        role,
-        created_at,
-        conversation:conversations!inner(property_id)
-      `)
-      .eq('conversation.property_id', propertyId)
-      .gte('created_at', sixtyDaysAgo.toISOString())
-      .order('created_at', { ascending: true })
+    if (currentLeads === null || previousLeads === null) {
+      throw new Error('The full inquiry counts are unavailable.')
+    }
+
+    // A capped first page would bias this rate toward earlier conversations.
+    // The fixed completed-day window and ID tie-breaker keep page boundaries stable.
+    const messages: ConversationMessage[] = []
+    let expected = 0
+    let offset = 0
+    let messagesComplete = true
+    do {
+      const {data, count, error} = await supabase
+        .from('messages')
+        .select('conversation_id,role,created_at,conversation:conversations!inner(property_id)',
+          offset === 0 ? { count:'exact' } : {})
+        .eq('conversation.property_id', propertyId)
+        .gte('created_at', priorFirstDay)
+        .lt('created_at', until)
+        .order('created_at', {ascending:true})
+        .order('id', {ascending:true})
+        .range(offset,offset+999)
+      if (error || !data || (offset && !data.length)) {
+        messagesComplete = false
+        break
+      }
+      if (offset === 0) expected = count ?? data.length
+      for (const message of data) {
+        if (message.conversation_id && message.role) messages.push({
+          conversation_id:message.conversation_id, role:message.role, created_at:message.created_at,
+        })
+      }
+      offset += data.length
+    } while (offset < expected)
+    if (offset !== expected) messagesComplete = false
 
     // Get documents count
     const { count: documentsCount } = await supabase
@@ -156,75 +174,38 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: false })
       .limit(5)
 
-    // Calculate totals for current period
-    const currentTotals = (currentPeriodData || []).reduce(
-      (acc: MetricTotals, row) => ({
-        spend: acc.spend + Number(row.spend || 0),
-        clicks: acc.clicks + Number(row.clicks || 0),
-        conversions: acc.conversions + Number(row.conversions || 0),
-        impressions: acc.impressions + Number(row.impressions || 0),
-      }),
-      { spend: 0, clicks: 0, conversions: 0, impressions: 0 }
-    )
-
-    // Calculate totals for previous period
-    const previousTotals = (previousPeriodData || []).reduce(
-      (acc: MetricTotals, row) => ({
-        spend: acc.spend + Number(row.spend || 0),
-        clicks: acc.clicks + Number(row.clicks || 0),
-        conversions: acc.conversions + Number(row.conversions || 0),
-        impressions: acc.impressions + Number(row.impressions || 0),
-      }),
-      { spend: 0, clicks: 0, conversions: 0, impressions: 0 }
-    )
-
-    // Calculate metrics
-    const totalLeads = currentLeads || 0
-
-    // Whether any ad-platform data exists for this property. When it does
-    // not, spend-based metrics are "not connected" rather than legitimately $0.
-    const hasMarketingData =
-      (currentPeriodData?.length || 0) + (previousPeriodData?.length || 0) > 0
-
-    // Cost per lead is only meaningful with connected spend data and at
-    // least one lead in the period; otherwise report null so the UI can
-    // show an honest empty state instead of $0.00.
-    const costPerLead =
-      hasMarketingData && totalLeads > 0 ? currentTotals.spend / totalLeads : null
-    const previousCostPerLead =
-      hasMarketingData && (previousLeads || 0) > 0
-        ? previousTotals.spend / (previousLeads || 1)
-        : null
-
-    // Calculate percentage changes
-    const leadsChange = previousLeads 
-      ? ((totalLeads - previousLeads) / previousLeads) * 100 
-      : 0
-    const cplChange =
-      costPerLead !== null && previousCostPerLead
-        ? ((costPerLead - previousCostPerLead) / previousCostPerLead) * 100
-        : 0
+    const report = buildBiReport({
+      version: 'bi-v1', propertyId, propertyName: '',
+      filters: { startDate: period.start, endDate: period.end, compare: true, channel: null, account: null },
+      currentRows: reportingRows(currentPeriodData), previousRows: reportingRows(previousPeriodData),
+      previousPeriod: { start: period.priorStart, end: period.priorEnd },
+    })
+    const { totals: currentTotals, coverage } = report
+    const complete = coverage.complete && coverage.records === currentPeriodData.length
+    const comparable = complete && coverage.comparable && coverage.previousRecords === previousPeriodData.length
+    const totalLeads = currentLeads
+    const hasMarketingData = coverage.records > 0
+    const previousSpend = report.comparison?.totals.spend ?? null
+    const costPerLead = complete && currentTotals.spend !== null && totalLeads > 0
+      ? currentTotals.spend / totalLeads : null
+    const previousCostPerLead = comparable && previousSpend !== null && previousLeads > 0
+      ? previousSpend / previousLeads : null
+    const leadsChange = reportChange(totalLeads, previousLeads)
+    const cplChange = reportChange(costPerLead, previousCostPerLead)
+    const comparisonReason = coverage.comparisonReason ??
+      (!comparable ? 'Some marketing records are incomplete. Review imports before comparing.' : null)
 
     // AI response rate: % of this property's user messages (last 30d) that
     // received an assistant reply in the same conversation.
-    const thirtyDayCutoff = thirtyDaysAgo.toISOString()
-    const scopedMessages: ConversationMessage[] = (aiMessages || []).flatMap(msg =>
-      msg.conversation_id && msg.role
-        ? [{ conversation_id: msg.conversation_id, role: msg.role, created_at: msg.created_at }]
-        : []
-    )
-    const currentAiMessages = scopedMessages.filter(
-      msg => (msg.created_at || '') >= thirtyDayCutoff
-    )
-    const previousAiMessages = scopedMessages.filter(
-      msg => (msg.created_at || '') < thirtyDayCutoff
-    )
-    const aiResponseRate = computeAiResponseRate(currentAiMessages)
-    const previousAiResponseRate = computeAiResponseRate(previousAiMessages)
+    const cutoff = Date.parse(firstDay)
+    const aiResponseRate = messagesComplete
+      ? computeAiResponseRate(messages.filter(m => m.created_at && Date.parse(m.created_at) >= cutoff)) : null
+    const previousAiResponseRate = messagesComplete
+      ? computeAiResponseRate(messages.filter(m => m.created_at && Date.parse(m.created_at) < cutoff)) : null
     const aiResponseRateChange =
       aiResponseRate !== null && previousAiResponseRate !== null
         ? aiResponseRate - previousAiResponseRate
-        : 0
+        : null
 
     // Format recent activity
     const recentActivity = [
@@ -256,6 +237,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(
       {
+        propertyId, period, coverage: { ...coverage, comparable, complete, comparisonReason },
         metrics: {
           totalLeads: {
             value: totalLeads,
@@ -265,25 +247,23 @@ export async function GET(request: NextRequest) {
           costPerLead: {
             value: costPerLead,
             change: cplChange,
+            previous: previousCostPerLead,
             period: '30d',
           },
           aiResponseRate: {
             value: aiResponseRate,
+            messagesComplete,
             change: aiResponseRateChange,
             period: '30d',
           },
           totalSpend: {
             value: currentTotals.spend,
-            change: previousTotals.spend 
-              ? ((currentTotals.spend - previousTotals.spend) / previousTotals.spend) * 100 
-              : 0,
+            change: comparable ? report.comparison?.changes.spend : null,
             period: '30d',
           },
           conversions: {
             value: currentTotals.conversions,
-            change: previousTotals.conversions
-              ? ((currentTotals.conversions - previousTotals.conversions) / previousTotals.conversions) * 100
-              : 0,
+            change: comparable ? report.comparison?.changes.conversions : null,
             period: '30d',
           },
           documentsCount: documentsCount || 0,
@@ -292,9 +272,7 @@ export async function GET(request: NextRequest) {
         summary: {
           impressions: currentTotals.impressions,
           clicks: currentTotals.clicks,
-          ctr: currentTotals.impressions > 0 
-            ? (currentTotals.clicks / currentTotals.impressions) * 100 
-            : 0,
+          ctr: currentTotals.ctr,
           hasMarketingData,
         },
       },
@@ -305,30 +283,3 @@ export async function GET(request: NextRequest) {
     return serverError(error, ctx.responseHeaders)
   }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

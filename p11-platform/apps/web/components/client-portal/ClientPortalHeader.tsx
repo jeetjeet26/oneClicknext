@@ -67,6 +67,7 @@ export function ClientPortalHeader({
             <strong>{name ?? "Client workspace"}</strong>
             <small>Your P11 workspace</small>
           </span>
+          <Link className="text-sm underline" href="/account/security">Account</Link>
           <button
             className="console-action border-0! p-2!"
             aria-label="Sign out"

@@ -1,3 +1,5 @@
+import type { OutcomeScope } from "@/utils/delivery/outcome-scope";
+import type { publishedCoverage, propertyCoverage } from "./coverage";
 import { propertyIdSchema } from '@/utils/property-setup/contracts'
 import type { BiReport } from "@/utils/analytics/report-data";
 import type { Funnel, Goal, ReportEvidence } from "@/utils/delivery/contracts";
@@ -92,6 +94,7 @@ export type Totals = {
   ctr: number | null;
 };
 export type ClientReport = {
+  outcomeScope: OutcomeScope;
   id: string;
   name: string;
   propertyName: string;
@@ -104,11 +107,11 @@ export type ClientReport = {
   nextSteps: string;
   evidence: ReportEvidence;
   comparison: BiReport["comparison"];
-  coverage: Omit<BiReport["coverage"], "sources"> & {
-    sources: Omit<BiReport["coverage"]["sources"][number], "account">[];
-  };
+  coverage: ReturnType<typeof publishedCoverage>;
 };
 export type PortalData = {
+  outcomeScope: OutcomeScope;
+  chatbotProperties: string[];
   products?: PortalProduct[];
   name: string;
   hasLumaLeasing: boolean;
@@ -133,14 +136,7 @@ export type PortalData = {
   funnel: Funnel;
   previousFunnel: Funnel;
   comparison: BiReport["comparison"];
-  coverage: {
-    propertyId: string;
-    propertyName: string;
-    observedDays: number;
-    requestedDays: number;
-    latestDate: string | null;
-    records: number;
-  }[];
+  coverage: ReturnType<typeof propertyCoverage>[];
   goals: (Goal & { propertyName: string })[];
 };
 export type AccessAccount = {

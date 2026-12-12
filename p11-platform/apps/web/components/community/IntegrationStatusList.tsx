@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import { 
   Link2,
@@ -8,8 +9,7 @@ import {
   AlertCircle,
   XCircle,
   ChevronRight,
-  ExternalLink,
-  RefreshCw,
+
   Loader2
 } from 'lucide-react'
 
@@ -99,9 +99,11 @@ const STATUS_CONFIG = {
 
 export function IntegrationStatusList({ integrations, propertyId, onUpdate }: Props) {
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<{ error: boolean; text: string }>()
   const [updatingId, setUpdatingId] = useState<string | null>(null)
 
   const handleStatusUpdate = async (integrationId: string, newStatus: string) => {
+    setFeedback(undefined)
     setUpdatingId(integrationId)
     try {
       const response = await fetch('/api/community/integrations', {
@@ -113,10 +115,11 @@ export function IntegrationStatusList({ integrations, propertyId, onUpdate }: Pr
         }),
       })
 
-      if (!response.ok) throw new Error('Failed to update')
+      if (!response.ok) throw new Error(response.status === 403 ? 'A community manager must update this status.' : 'Could not save this status. Try again.')
+      setFeedback({error:false, text:'Status recorded. No request was sent and no account was tested.'})
       onUpdate?.()
     } catch (error) {
-      console.error('Error updating integration:', error)
+      setFeedback({error:true, text:error instanceof Error ? error.message : 'Could not save this status.'})
     } finally {
       setUpdatingId(null)
     }
@@ -132,8 +135,10 @@ export function IntegrationStatusList({ integrations, propertyId, onUpdate }: Pr
       <div className="px-6 py-4 border-b border-slate-200">
         <h3 className="font-semibold text-slate-900 flex items-center gap-2">
           <Link2 className="h-5 w-5 text-slate-400" />
-          Integrations status
+          Integration status
         </h3>
+        <Link className="mt-2 inline-block text-sm underline" href={`/dashboard/pipelines?propertyId=${propertyId}#connections`}>Open ad connections and import history</Link>
+        {feedback && <p className="mt-2 text-sm" role={feedback.error?'alert':'status'}>{feedback.text}</p>}
       </div>
 
       <div className="p-6 space-y-6">
@@ -232,10 +237,13 @@ function IntegrationItem({
   const statusConfig = STATUS_CONFIG[integration.status]
   const platformInfo = PLATFORM_INFO[integration.platform] || { icon: '🔗' }
   const StatusIcon = statusConfig.icon
+  const ads = ['google_ads', 'meta_ads'].includes(integration.platform)
+  const crm = ['crm','yardi','realpage','salesforce','hubspot','lasso'].includes(integration.platform)
 
   return (
     <div className="border border-slate-200 rounded-lg overflow-hidden">
       <button
+        aria-expanded={isExpanded}
         onClick={onToggle}
         className="w-full flex items-center justify-between p-3 hover:bg-slate-50 transition-colors"
       >
@@ -255,7 +263,7 @@ function IntegrationItem({
           </span>
           {integration.statusSource === 'verified_state' && (
             <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-indigo-50 text-indigo-600">
-              Auto-verified
+              {integration.readiness?.ready ? 'Readiness confirmed' : 'Needs review'}
             </span>
           )}
           <ChevronRight className={`h-4 w-4 text-slate-400 transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
@@ -265,7 +273,7 @@ function IntegrationItem({
       {isExpanded && (
         <div className="px-3 pb-3 pt-0 border-t border-slate-100 bg-slate-50">
           {/* Setup Guide */}
-          {platformInfo.setupGuide && integration.status !== 'verified' && (
+          {!ads && !crm && platformInfo.setupGuide && integration.status !== 'verified' && (
             <div className="mt-3 p-3 bg-white rounded-lg border border-slate-200">
               <p className="text-xs font-medium text-slate-700 mb-1">Setup Instructions:</p>
               <p className="text-xs text-slate-600">{platformInfo.setupGuide}</p>
@@ -294,42 +302,24 @@ function IntegrationItem({
             </p>
           )}
 
-          {/* Actions */}
-          <div className="flex items-center gap-2 mt-3">
-            {integration.status === 'pending' && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+            {ads ? <Link className="underline" href={`/dashboard/pipelines?propertyId=${integration.property_id}#connections`}>Review connection and import history</Link>
+             : crm ? <Link className="underline" href={`/dashboard/settings/crm?propertyId=${integration.property_id}`}>Review CRM connection</Link>
+             : ['pending','requested','expired','error'].includes(integration.status) && <>
+              <p className="w-full text-xs text-slate-600">This updates the team’s checklist only. Contact the account owner or verify access separately.</p>
               <button
-                onClick={() => onStatusUpdate(integration.id, 'requested')}
+                type="button"
+                onClick={() => onStatusUpdate(integration.id, integration.status==='requested' ? 'connected' : 'requested')}
                 disabled={isUpdating}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
               >
-                {isUpdating ? <Loader2 className="h-3 w-3 animate-spin" /> : <ExternalLink className="h-3 w-3" />}
-                Request Access
+                {isUpdating && <Loader2 className="h-3 w-3 animate-spin" />}
+                {integration.status==='requested' ? 'Mark connected manually' : 'Mark access requested'}
               </button>
-            )}
-            {integration.status === 'requested' && (
-              <button
-                onClick={() => onStatusUpdate(integration.id, 'connected')}
-                disabled={isUpdating}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-primary-foreground bg-primary hover:brightness-95 rounded-lg disabled:opacity-50"
-              >
-                {isUpdating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
-                Mark as Connected
-              </button>
-            )}
-            {(integration.status === 'expired' || integration.status === 'error') && (
-              <button
-                onClick={() => onStatusUpdate(integration.id, 'requested')}
-                disabled={isUpdating}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-amber-600 hover:bg-amber-700 rounded-lg disabled:opacity-50"
-              >
-                {isUpdating ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
-                Retry Connection
-              </button>
-            )}
+            </>}
           </div>
         </div>
       )}
     </div>
   )
 }
-

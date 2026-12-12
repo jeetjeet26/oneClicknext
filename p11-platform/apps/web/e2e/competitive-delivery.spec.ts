@@ -112,7 +112,7 @@ test("reporting keeps Basecamp tasks separate and publishes only reviewed client
     ),
   );
   sql(
-    `begin;insert into public.organizations(id,name)values('${org}','Competitive delivery fixture');select set_config('p11.team_scope','${org}',true);update public.profiles set org_id='${org}',role='admin',full_name='P11 delivery reviewer'where id='${staffId}';insert into public.properties(id,org_id,name,address)values('${property}','${org}','Harbor House — delivery preview','{"city":"Portland","state":"OR"}'),('${hidden}','${org}','Unassigned confidential property','{}');insert into public.leads(id,property_id,org_id,first_name,last_name,email,source,created_at)values('${lead}','${property}','${org}','Taylor','Preview','private-prospect@fixture.invalid','organic',current_date-10);insert into public.fact_marketing_performance(property_id,date,channel_id,source_account_id,currency_code,campaign_id,campaign_name,impressions,clicks,spend,conversions)select '${property}',current_date-n,'google_ads','1234567890','USD','private-campaign','PRIVATE CAMPAIGN',1000,40,35,2 from generate_series(1,59)n;commit;notify pgrst,'reload schema';`,
+    `begin;insert into public.organizations(id,name)values('${org}','Competitive delivery fixture');select set_config('p11.team_scope','${org}',true);update public.profiles set org_id='${org}',role='admin',full_name='P11 delivery reviewer'where id='${staffId}';insert into public.properties(id,org_id,name,address,settings)values('${property}','${org}','Harbor House — delivery preview','{"city":"Portland","state":"OR"}','{"onboarding":{"transaction":"rental"}}'),('${hidden}','${org}','Unassigned confidential property','{}','{}');insert into public.leads(id,property_id,org_id,first_name,last_name,email,source,created_at)values('${lead}','${property}','${org}','Taylor','Preview','private-prospect@fixture.invalid','organic',current_date-10);insert into public.fact_marketing_performance(property_id,date,channel_id,source_account_id,currency_code,campaign_id,campaign_name,impressions,clicks,spend,conversions)select '${property}',current_date-n,'google_ads','1234567890','USD','private-campaign','PRIVATE CAMPAIGN',1000,40,35,2 from generate_series(1,59)n;commit;notify pgrst,'reload schema';`,
   );
   const invitation = randomUUID(),
     token = createHash("sha256").update(suffix).digest("hex");
@@ -126,6 +126,7 @@ test("reporting keeps Basecamp tasks separate and publishes only reviewed client
           name: "Alex Morgan",
           email: clientEmail,
           propertyIds: [property],
+          products: ["reporting"],
         },
         p_token_hash: token,
       })
@@ -190,10 +191,10 @@ test("reporting keeps Basecamp tasks separate and publishes only reviewed client
   });
   await accessible(page);
   await page
-    .getByRole("button", { name: "Leasing outcomes", exact: true })
+    .getByRole("button", { name: "Inquiry outcomes", exact: true })
     .click();
   const outcome = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Record a leasing outcome" }),
+    has: page.getByRole("heading", { name: "Record an inquiry outcome" }),
   });
   await outcome.getByLabel("Inquiry", { exact: true }).selectOption(lead);
   await outcome.getByLabel("Outcome", { exact: true }).selectOption("lease");
@@ -230,7 +231,7 @@ test("reporting keeps Basecamp tasks separate and publishes only reviewed client
     "earlier decision was saved",
   );
   await page
-    .getByRole("button", { name: "Leasing outcomes", exact: true })
+    .getByRole("button", { name: "Inquiry outcomes", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Taylor Preview · Lease signed" }),
@@ -284,11 +285,7 @@ test("reporting keeps Basecamp tasks separate and publishes only reviewed client
   await page
     .getByRole("button", { name: "Prepare monthly draft", exact: true })
     .click();
-  const card = page.locator("article").filter({
-    has: page.getByText("What the results mean for your client", {
-      exact: true,
-    }),
-  });
+  const card = page.locator("article").filter({ hasText: /revision [0-9]+/ });
   await expect(card).toBeVisible();
   await card
     .getByLabel("What the results mean for your client")
@@ -300,19 +297,28 @@ test("reporting keeps Basecamp tasks separate and publishes only reviewed client
     .fill("Review inquiry quality and improve the website follow-up journey.");
   await card.getByRole("button", { name: "Save report narrative" }).click();
   await expect(
-    card.getByRole("button", { name: "Approve this version" }),
+    card.getByRole("button", { name: "Review for approval" }),
   ).toBeEnabled();
   expect(
     (await (await clientPage.request.get("/api/client-portal/overview")).json())
       .reports,
   ).toHaveLength(0);
-  await card.getByRole("button", { name: "Approve this version" }).click();
-  await expect(
-    card.getByRole("button", { name: "Publish to assigned clients" }),
-  ).toBeEnabled();
-  await card
-    .getByRole("button", { name: "Publish to assigned clients" })
-    .click();
+  await card.getByRole("button", { name: "Review for approval" }).click();
+  await expect(card.getByRole("region", {name: "Client report preview"})).toContainText(clientEmail);
+  await card.getByRole("button", {name: "Approve revision 2"}).click();
+  await expect(card.getByLabel("Next steps for the coming month")).toHaveCount(0);
+  await card.getByRole("button", {name: "Create revision"}).click();
+  const correction = "Follow up on the corrected results next week.";
+  await card.getByLabel("Next steps for the coming month").fill(correction);
+  await expect(card.getByRole("button", {name: /Publish|Review for publication/})).toHaveCount(0);
+  await card.getByRole("button", {name: "Save new draft for approval"}).click();
+  await card.getByRole("button", {name: "Review for approval"}).click();
+  await card.getByRole("button", {name: "Approve revision 4"}).click();
+  await card.getByRole("button", {name: "Review for publication"}).click();
+  const preview = card.getByRole("region", {name: "Client report preview"});
+  await expect(preview).toContainText(correction);
+  await expect(preview).toContainText(clientEmail);
+  await preview.getByRole("button", {name: "Publish revision 5"}).click();
   await expect(
     page.locator("article").getByText("published", { exact: true }),
   ).toBeVisible();
@@ -320,6 +326,7 @@ test("reporting keeps Basecamp tasks separate and publishes only reviewed client
     await clientPage.request.get("/api/client-portal/overview")
   ).json();
   expect(published.reports).toHaveLength(1);
+  expect(JSON.stringify(published.reports)).toContain(correction);
   for (const secret of [
     "1234567890",
     "PRIVATE CAMPAIGN",
@@ -332,7 +339,7 @@ test("reporting keeps Basecamp tasks separate and publishes only reviewed client
     fullPage: true,
   });
   await accessible(page);
-  await clientPage.reload();
+  await clientPage.goto("/client/performance");
   await expect(
     clientPage.getByRole("heading", { name: "How this period compares" }),
   ).toBeVisible();
@@ -357,7 +364,7 @@ test("reporting keeps Basecamp tasks separate and publishes only reviewed client
   await accessible(clientPage);
   await clientPage.getByRole("button", { name: "Close report" }).click();
   await clientPage.setViewportSize({ width: 390, height: 844 });
-  await clientPage.goto("/client");
+  await clientPage.goto("/client/performance");
   await expect(
     clientPage.getByRole("heading", { name: "How this period compares" }),
   ).toBeVisible();
@@ -377,6 +384,7 @@ test("reporting keeps Basecamp tasks separate and publishes only reviewed client
     .locator("article")
     .getByRole("button", { name: "Withdraw report", exact: true })
     .click();
+  await page.getByRole("button", { name: "Confirm withdrawal" }).click();
   await expect(
     page.locator("article").getByText("withdrawn", { exact: true }),
   ).toBeVisible();

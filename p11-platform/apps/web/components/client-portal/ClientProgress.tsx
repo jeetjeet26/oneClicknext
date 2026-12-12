@@ -32,32 +32,13 @@ export function ClientProgress({ data }: { data: PortalData }) {
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
                   {change == null
-                    ? "A comparable, nonzero baseline is not available"
+                    ? data.comparison ? "Previous value unavailable or zero" : "Coverage is incomplete or accounts cannot be matched across both periods"
                     : "Compared with the previous period"}
                 </p>
               </div>
             );
           })}
         </div>
-        <details className="mt-5 text-sm">
-          <summary className="cursor-pointer text-slate-600">
-            Data coverage and freshness
-          </summary>
-          <p className="my-3 text-xs leading-5 text-slate-500">
-            Coverage reflects dates with stored marketing records. It does not
-            prove all provider data has arrived. A refreshed page may still
-            contain older source data.
-          </p>
-          {data.coverage?.map((c) => (
-            <p key={c.propertyId} className="my-2 text-sm">
-              {c.propertyName}: {c.observedDays} of {c.requestedDays} dates with
-              records ·{" "}
-              {c.latestDate
-                ? "Latest date: " + c.latestDate
-                : "Awaiting marketing data"}
-            </p>
-          ))}
-        </details>
         {!!data.goals?.length && (
           <div className="mt-5 border-t border-slate-100 pt-4">
             <h3 className="text-sm font-medium">Agreed goals</h3>
@@ -68,14 +49,14 @@ export function ClientProgress({ data }: { data: PortalData }) {
               </p>
             ))}
             <p className="mt-2 text-xs text-slate-500">
-              Goals are shown as configured by your team; their reporting
+              Your team sets these goals. Their reporting
               periods may differ from the dates above.
             </p>
           </div>
         )}
       </section>
       {data.funnel && (
-        <FunnelSummary current={data.funnel} previous={data.previousFunnel} />
+        <FunnelSummary scope={data.outcomeScope} current={data.funnel} previous={data.previousFunnel} />
       )}
     </>
   );

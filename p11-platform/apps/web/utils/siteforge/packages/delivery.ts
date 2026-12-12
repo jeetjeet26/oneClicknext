@@ -22,7 +22,25 @@ const db=()=>createClient<DB>(getSupabaseUrl(),getSupabaseServiceRoleKey(),{auth
 export async function deliveryView(propertyId:string){
  const [targets,history]=await Promise.all([createServiceClient().from('siteforge_wordpress_targets').select('id,website_id,target_type,site_url,provider,credential_ref,provider_server_id,provider_application_id').eq('property_id',propertyId).eq('is_active',true).eq('status','ready').eq('provider','cloudways').in('target_type',['staging','production']),db().from('siteforge_package_releases').select('*').eq('property_id',propertyId).order('created_at',{ascending:false}).limit(100)])
  if(targets.error||history.error)throw new PackageError('Website delivery setup could not be loaded. Apply the local delivery migration first.')
- return {targets:(targets.data??[]).filter(t=>t.credential_ref&&t.site_url&&t.provider_application_id&&t.provider_server_id).map(t=>({id:t.id,websiteId:t.website_id,type:t.target_type,url:t.site_url})),releases:(history.data??[]).map(r=>({id:r.id,jobId:r.job_id,kind:r.kind,state:r.state,targetId:r.target_id,url:r.target_snapshot.url,previewId:r.preview_id,approvalId:r.approval_id,createdAt:r.created_at,qualityVerified:!!r.receipt.quality,message:r.receipt.message}))}
+ // Check the complete destination snapshot on the server. Never expose the
+ // credential reference, server ID or application ID in the review response.
+ const connected = (targets.data ?? []).filter(t =>
+   t.credential_ref && t.site_url && t.provider_application_id && t.provider_server_id
+ )
+ const destinations = connected.map(t => ({
+   id:t.id, websiteId:t.website_id, type:t.target_type, url:t.site_url,
+   credentialRef:t.credential_ref, serverId:t.provider_server_id, applicationId:t.provider_application_id,
+ }))
+ return {
+   targets: destinations.map(({id,websiteId,type,url}) => ({id,websiteId,type,url})),
+   releases: (history.data ?? []).map(r => ({
+     id:r.id, jobId:r.job_id, kind:r.kind, state:r.state, targetId:r.target_id,
+     url:r.target_snapshot.url, previewId:r.preview_id, approvalId:r.approval_id,
+     createdAt:r.created_at, qualityVerified:!!r.receipt.quality, message:r.receipt.message,
+     matchesTarget: destinations.some(t => t.id===r.target_id && stableJson(t)===stableJson(r.target_snapshot)),
+   })),
+ }
+
 }
 async function target(id:string,propertyId:string,orgId:string){const {data:t,error}=await createServiceClient().from('siteforge_wordpress_targets').select('*').eq('id',id).eq('property_id',propertyId).eq('org_id',orgId).eq('provider','cloudways').eq('is_active',true).eq('status','ready').single();if(error||!t?.credential_ref||!t.site_url||!t.provider_application_id||!t.provider_server_id)throw new PackageError('Choose a connected Cloudways WordPress destination.',409);const u=new URL(t.site_url);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw new PackageError('A secure Cloudways destination is required.',409);return {id:t.id,websiteId:t.website_id,type:t.target_type,url:t.site_url,credentialRef:t.credential_ref,serverId:t.provider_server_id,applicationId:t.provider_application_id} as TargetSnapshot}
 async function credential(t:TargetSnapshot){

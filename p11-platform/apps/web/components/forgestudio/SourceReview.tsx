@@ -8,11 +8,13 @@ import type {RevisionContent} from '@/utils/forgestudio/content-contract'
 import type {ContextSource,SelectedAsset,ContextWarning} from '@/utils/forgestudio/context-assembler'
 type Issue={code:string;label:string;sourceId?:string;rightsStatus?:string;curationStatus?:string;expiresAt?:string}
 type Review={revisionId:string;state:string;previewHash:string;issues:Issue[];advisories:Issue[];sources:ContextSource[];currentSources:ContextSource[];assets:SelectedAsset[];currentAssets:SelectedAsset[];currentWarnings:ContextWarning[]}
-export function SourceReview({propertyId,packageId,revisionId,content,onSaved,onStatus,onDraftChanged}:{propertyId:string;packageId:string;revisionId:string;content:RevisionContent;onSaved:()=>void;onStatus:(ready:boolean)=>void;onDraftChanged:(changed:boolean)=>void}){
+export function SourceReview({propertyId,packageId,revisionId,content,onSaved,onStatus,onDraftChanged,invalidCaption,onSaving}:{invalidCaption?:boolean;onSaving?:(saving:boolean)=>void;propertyId:string;packageId:string;revisionId:string;content:RevisionContent;onSaved:()=>void;onStatus:(ready:boolean)=>void;onDraftChanged:(changed:boolean)=>void}){
  const [review,setReview]=useState<Review|null>(null),[error,setError]=useState<string|null>(null),[loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[reason,setReason]=useState(''),[claims,setClaims]=useState(content.claims),[currentMedia,setCurrentMedia]=useState(false)
  const [extraAssetIds,setExtraAssetIds]=useState<string[]>([]),[assetSelections,setAssetSelections]=useState<Record<string,string[]>>({}),[formats,setFormats]=useState<Record<string,RevisionContent['variants'][number]['contentFormat']>>({}),[picking,setPicking]=useState<string|null>(null)
- const draftChanged=JSON.stringify(claims)!==JSON.stringify(content.claims)||Object.keys(assetSelections).length>0||Object.keys(formats).length>0||currentMedia
+ const shortNote=!!reason.trim()&&reason.trim().length<3
+ const draftChanged=!!reason.trim()||JSON.stringify(claims)!==JSON.stringify(content.claims)||Object.keys(assetSelections).length>0||Object.keys(formats).length>0||currentMedia
  useEffect(()=>onDraftChanged(draftChanged),[draftChanged,onDraftChanged])
+ useEffect(()=>{onSaving?.(saving)},[saving,onSaving])
  const controller=useRef<AbortController|null>(null)
  const load=useCallback(async()=>{
   controller.current?.abort();const current=new AbortController();controller.current=current
@@ -20,8 +22,9 @@ export function SourceReview({propertyId,packageId,revisionId,content,onSaved,on
   try{const params=new URLSearchParams();for(const id of extraAssetIds)params.append('assetId',id);const response=await fetch(`/api/forgestudio/packages/${packageId}/sources${params.size?'?'+params:''}`,{signal:current.signal}),data=await response.json();if(!response.ok)throw new Error(data.error||'Source review unavailable');if(data.revisionId!==revisionId)throw new Error('The revision changed. Reload the saved revision.');if(current.signal.aborted)return;setReview(data);onStatus(data.state==='current')}
   catch(error){if(!current.signal.aborted){setReview(null);setError(error instanceof Error?error.message:'Source review unavailable')}}finally{if(!current.signal.aborted)setLoading(false)}
  },[packageId,revisionId,onStatus,extraAssetIds])
- useEffect(()=>{void load();return()=>controller.current?.abort()},[load])
- async function save(){if(!review)return;setSaving(true);setError(null)
+ useEffect(()=>{const task = window.setTimeout(()=>void load(), 0)
+    return()=>{window.clearTimeout(task);controller.current?.abort()}},[load])
+ async function save(){if(!review||invalidCaption||shortNote)return;setSaving(true);setError(null)
   try{
    const variants=content.variants.map(v=>{
     const ids=assetSelections[v.variantKey]??v.assetIds,format=formats[v.variantKey]??v.contentFormat
@@ -53,11 +56,12 @@ export function SourceReview({propertyId,packageId,revisionId,content,onSaved,on
      <label className="block text-sm">Content format<select aria-label={`${variant.platform} content format`} value={formats[variant.variantKey]??variant.contentFormat} className="ml-2 rounded border bg-transparent p-2" onChange={e=>setFormats(old=>({...old,[variant.variantKey]:e.target.value as RevisionContent['variants'][number]['contentFormat']}))}>{['text','image','video','reel','carousel','story'].map(f=><option key={f}>{f}</option>)}</select></label>
     </fieldset>})}
     {content.variants.some(v=>v.assetIds.length>0)&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={currentMedia} onChange={e=>setCurrentMedia(e.target.checked)}/>Use the current library files for saved media</label>}
-    {draftChanged&&<button type="button" className="rounded border px-3 py-2 text-sm" onClick={()=>{setClaims(content.claims);setAssetSelections({});setFormats({});setCurrentMedia(false)}}>Discard source edits</button>}
+    {draftChanged&&<button type="button" className="rounded border px-3 py-2 text-sm" onClick={()=>{setClaims(content.claims);setAssetSelections({});setFormats({});setCurrentMedia(false);setReason('');setExtraAssetIds([])}}>Discard source edits</button>}
     <DecisionNote><label className="block text-sm">Note (optional)<textarea className="mt-1 block w-full rounded border bg-transparent p-2" value={reason} maxLength={2000} onChange={e=>setReason(e.target.value)}/></label></DecisionNote>
     <p className="text-xs text-slate-500">This saves your caption edits as a new version that needs its own approval. Scheduled posts for the old version that haven’t started are cancelled. The AI model is not used.</p>
     {review.currentWarnings.map((w,n)=><p key={n} className="text-xs text-amber-800">{w.message}</p>)}
-    <button type="button" disabled={(saving||loading || claims.some(c=>!c.text.trim()))} onClick={()=>void save()} className="rounded-lg bg-violet-600 px-4 py-2 text-sm text-white disabled:opacity-50">{saving?'Saving refreshed revision…':'Save refreshed revision'}</button>
+    {shortNote&&<p role="alert" className="text-sm text-amber-900">Use at least three characters or leave the note blank.</p>}
+    <button type="button" disabled={(invalidCaption||shortNote||saving||loading || claims.some(c=>!c.text.trim()))} onClick={()=>void save()} className="rounded-lg bg-violet-600 px-4 py-2 text-sm text-white disabled:opacity-50">{saving?'Saving refreshed revision…':'Save refreshed revision'}</button>
    </div></details>
   </>}
   {picking&&<AssetPickerModal propertyId={propertyId} onClose={()=>setPicking(null)} onSelect={asset=>{const key=picking;setExtraAssetIds(old=>old.includes(asset.id)?old:[...old,asset.id]);setAssetSelections(old=>({...old,[key]:[...new Set([...(old[key]??content.variants.find(v=>v.variantKey===key)?.assetIds??[]),asset.id])]}));setFormats(old=>({...old,[key]:asset.asset_type==='video'?'video':(content.variants.find(v=>v.variantKey===key)?.contentFormat==='carousel'?'carousel':'image')}));setPicking(null)}}/>}

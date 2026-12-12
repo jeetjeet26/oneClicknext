@@ -1,4 +1,5 @@
 'use client'
+import { useUnsavedChanges } from '@/utils/use-unsaved-changes'
 
 import { brandRequest, brandResponse } from '@/utils/brandforge/client-requests'
 
@@ -108,6 +109,7 @@ export function SectionReview({ brandAssetId, onSectionChange, onComplete }: Sec
   const [editedData, setEditedData] = useState<Record<string, unknown>>({})
   const [showRegenerateModal, setShowRegenerateModal] = useState(false)
   const [regenerateHint, setRegenerateHint] = useState('')
+  useUnsavedChanges(isEditing || Boolean(showRegenerateModal && regenerateHint))
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionInfo, setActionInfo] = useState<string | null>(null)
   const [revision, setRevision] = useState<number | null>(null)
@@ -310,7 +312,7 @@ export function SectionReview({ brandAssetId, onSectionChange, onComplete }: Sec
   }
 
   const savedControls = <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-    <div className="flex items-center justify-between gap-3"><p className="text-sm text-slate-600">{revision ? `Saved version ${revision}` : 'Load the saved brand to continue.'}</p><button type="button" onClick={() => void reloadSavedBrand()} disabled={isGenerating} className="text-sm font-medium text-indigo-700 disabled:opacity-50" aria-label="Reload saved brand">Refresh</button></div>
+    <div className="flex items-center justify-between gap-3"><p className="text-sm text-slate-600">{revision ? `Saved version ${revision}` : 'Load the saved brand to continue.'}</p><button type="button" onClick={() => void reloadSavedBrand()} disabled={isGenerating || isEditing} className="text-sm font-medium text-indigo-700 disabled:opacity-50" aria-label="Reload saved brand">Refresh</button></div>
     {pendingRequest && <div className="text-sm text-amber-900"><p>A {pendingRequest.kind} request is still open. Reload to check for its result, or stop it to prevent a late result from changing this brand.</p><button type="button" onClick={() => void stopRequest()} disabled={isGenerating} className="mt-2 font-medium underline">Stop this request</button></div>}
   </div>
 
@@ -377,8 +379,9 @@ export function SectionReview({ brandAssetId, onSectionChange, onComplete }: Sec
         />
       </div>
 
+      {isEditing && <button type="button" className="my-3 underline" disabled={isGenerating} onClick={()=>setIsEditing(false)}>Discard unsaved edits</button>}
       {/* Actions */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2">
           <button
             onClick={handleEdit}
@@ -390,7 +393,7 @@ export function SectionReview({ brandAssetId, onSectionChange, onComplete }: Sec
           </button>
           <button
             onClick={() => setShowRegenerateModal(true)}
-            disabled={isGenerating || Boolean(pendingRequest)}
+            disabled={isEditing || isGenerating || Boolean(pendingRequest)}
             className="px-4 py-2 border border-slate-300 rounded-lg hover:bg-slate-50 flex items-center gap-2 disabled:opacity-50"
           >
             <Sparkles className="w-4 h-4" />

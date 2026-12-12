@@ -4,7 +4,9 @@ import { DecisionNote } from '@/components/ui/decision-note'
 import { useEffect, useRef, useState } from 'react';
 import type { AuditContext, AuditDecisionController, AuditModels } from '@/utils/propertyaudit/use-audit-decisions';
 import type { Surface } from '@/utils/propertyaudit/types';
-import { getSurfaceLabel } from '@/utils/propertyaudit/types';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog'
+import { auditReadiness } from '@/utils/propertyaudit/measurement-display'
+import { getSurfaceLabel, getSurfaceMeasurementNote } from '@/utils/propertyaudit/types';
 import { AuditPageButtons, useAuditPage, auditButton, auditField, AuditDecisionRecovery } from './AuditDecisionHistory';
 import { AuditEvidence } from './AuditEvidence';
 export { AuditEvidence } from './AuditEvidence';
@@ -62,6 +64,7 @@ export function AuditRunRequest({ controller: c, onClose }: {
     onClose: () => void;
 }) {
     const [source, setSource] = useState<AuditContext | null>(c.context), [models, setModels] = useState<AuditModels | null>(c.models), [surfaces, setSurfaces] = useState<Surface[]>(['chatgpt']), [repeats, setRepeats] = useState(1), [crawl, setCrawl] = useState(Boolean(c.context?.property.website_url));
+    const [retry,setRetry]=useState(0)
     const [preflight, setPreflight] = useState<{
         selection: string;
         surfaces?: Array<{
@@ -76,16 +79,18 @@ export function AuditRunRequest({ controller: c, onClose }: {
         if (!source)
             return;
         const abort = new AbortController();
-        void fetch(`/api/propertyaudit/preflight?propertyId=${source.property.id}&surfaces=${surfaces.join(',')}`, { signal: abort.signal, cache: 'no-store' }).then(async (r) => {
+        if (!surfaces.length) return
+        queueMicrotask(()=>{if(!abort.signal.aborted){setError('');setPreflight(null)}})
+        void fetch(`/api/propertyaudit/preflight?propertyId=${source.property.id}&surfaces=${surfaces.join(',')}`, { signal: AbortSignal.any([abort.signal,AbortSignal.timeout(15000)]), cache: 'no-store' }).then(async (r) => {
             if (!r.ok)
                 throw new Error('Audit readiness could not be checked.');
             return r.json();
-        }).then(r => { setPreflight({ ...r, selection: source.property.id + surfaces.join(',') }); setError(''); }).catch(e => {
+        }).then(r => { if(abort.signal.aborted)return;setPreflight({ ...r, selection: source.property.id + surfaces.join(',') }); setError(''); }).catch(e => {
             if (!abort.signal.aborted)
                 setError(e instanceof Error ? e.message : 'Audit readiness unavailable');
         });
         return () => abort.abort();
-    }, [source, surfaces]);
+    }, [source, surfaces,retry]);
     async function submit() {
         if (!source || !models)
             return;
@@ -100,8 +105,24 @@ export function AuditRunRequest({ controller: c, onClose }: {
             setModels(r.models!);
         }
     }
-    const ready = preflight?.selection === source?.property.id + surfaces.join(',') && preflight?.runtime?.ready && surfaces.every(s => preflight.surfaces?.find(x => x.surface === s)?.ready), count = (source?.queryCount || 0) * repeats;
-    return <div role="dialog" aria-modal="true" aria-label="Review audit request" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><section className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-xl border border-border bg-background p-5"><div className="flex justify-between gap-3"><h2 className="text-lg font-semibold">Review audit request</h2><button className={auditButton} disabled={c.busy} onClick={onClose}>Close audit request</button></div><AuditDecisionRecovery controller={c}/>{error && <p role="alert">{error}</p>}<p className="text-sm">{source?.queryCount || 0} active questions · {count * surfaces.length} requested measurements. Repeats show response variability; they do not establish statistical confidence.</p><fieldset className="space-y-2"><legend className="font-medium">Models to measure</legend>{models?.surfaces.filter(m => m.surface !== 'openai').map(m => <label key={m.surface} className="flex gap-2 text-sm"><input type="checkbox" checked={surfaces.includes(m.surface)} onChange={e => setSurfaces(old => e.target.checked ? [...old, m.surface] : old.filter(s => s !== m.surface))}/>{getSurfaceLabel(m.surface)} · {m.modelName}</label>)}</fieldset><label className="block text-sm">Repeat each question<input type="number" min={1} max={5} step={1} className={auditField} value={repeats} onChange={e => setRepeats(Number(e.target.value))}/></label><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={crawl} disabled={!source?.property.website_url} onChange={e => setCrawl(e.target.checked)}/><span>Include website crawl and grounded recommendations<br /><span className="break-all text-xs text-muted-foreground">{source?.property.website_url || 'Add the property website first'} · up to {source?.configuration?.crawl_page_cap || 500} pages</span></span></label>{!crawl && <p className="text-sm">This request measures AI answers only. New website findings and grounded recommendations require a crawl.</p>}<details><summary>Review the captured question set</summary><ol className="mt-2 max-h-64 space-y-2 overflow-y-auto text-sm">{source?.queries.map(q => <li key={q.id} className="whitespace-pre-wrap break-words">{q.text} · {q.type} · weight {q.weight ?? 1} · {q.geo || 'No location specified'}</li>)}</ol></details>{!ready && <p className="text-sm text-amber-700">This check is waiting to start.</p>}<div className="flex flex-wrap gap-2"><button className={auditButton} disabled={c.busy} onClick={() => void refresh()} aria-label="Refresh reviewed configuration">Refresh</button><button className={auditButton} disabled={!c.canManage || c.busy || !!c.pending || !ready || surfaces.length === 0 || !Number.isInteger(repeats) || repeats < 1 || repeats > 5 || count < 1 || count > 300} onClick={() => void submit()}>Save and queue reviewed audit</button></div></section></div>;
+    const {count,countAll,maximum,problem}=auditReadiness({queries:source?.queryCount || 0,repeats,models:surfaces.length})
+    const checked=preflight?.selection===source?.property.id+surfaces.join(',')
+    const unavailable=surfaces.filter(s=>!preflight?.surfaces?.find(x=>x.surface===s)?.ready)
+    const ready=checked && preflight?.runtime?.ready && !unavailable.length && !problem && !error
+    return <WorkspaceDialog label="Review audit request" onDismiss={()=>{if(!c.busy)onClose()}} className="m-auto max-h-[90dvh] w-[96vw] max-w-2xl overflow-y-auto rounded-xl p-5"><section className="space-y-4"><div className="flex justify-between gap-3"><h2 className="text-lg font-semibold">Review audit request</h2><button className={auditButton} disabled={c.busy} onClick={onClose}>Close audit request</button></div><AuditDecisionRecovery controller={c}/>{error && <p role="alert">{error}</p>}<p className="text-sm">{source?.queryCount || 0} active questions · {surfaces.length} models · {count} measurements per model ({countAll} total). Repeating a question shows how much answers vary.</p><fieldset className="space-y-2"><legend className="font-medium">Models to measure</legend>{models?.surfaces.filter(m => m.surface !== 'openai').map(m => <label key={m.surface} className="flex gap-2 text-sm"><input type="checkbox" checked={surfaces.includes(m.surface)} onChange={e => setSurfaces(old => e.target.checked ? [...old, m.surface] : old.filter(s => s !== m.surface))}/><span>{getSurfaceLabel(m.surface)} · {m.modelName}<span className="block text-xs text-slate-600">{getSurfaceMeasurementNote(m.surface)}</span></span></label>)}</fieldset><label className="block text-sm">Repeat each question<input type="number" min={1} max={5} step={1} className={auditField} value={repeats} onChange={e => setRepeats(Number(e.target.value))}/></label><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={crawl} disabled={!source?.property.website_url} onChange={e => setCrawl(e.target.checked)}/><span>Include website crawl and grounded recommendations<br /><span className="break-all text-xs text-muted-foreground">{source?.property.website_url || 'Add the property website first'} · up to {source?.configuration?.crawl_page_cap || 500} pages</span></span></label>{!crawl && <p className="text-sm">This request measures AI answers only. New website findings and grounded recommendations require a crawl.</p>}<details><summary>Review the captured question set</summary><ol className="mt-2 max-h-64 space-y-2 overflow-y-auto text-sm">{source?.queries.map(q => <li key={q.id} className="whitespace-pre-wrap break-words">{q.text} · {q.type} · weight {q.weight ?? 1} · {q.geo || 'No location specified'}</li>)}</ol></details><div role="status" className="rounded-lg border bg-slate-50 p-3 text-sm">
+   <strong>{c.busy?'Submitting or checking request…':c.pending?'Submission needs confirmation':'Before submission'}</strong>
+   {problem ? <p>{problem}</p> : error ? <p>The request has not been submitted. Recheck availability.</p> : !checked ? <p>Checking selected models…</p> : <>
+     {!preflight?.runtime?.ready && <p>The measurement service is unavailable. Retry the check or ask an administrator to inspect the service.</p>}
+     {unavailable.length>0 && <p>{unavailable.map(getSurfaceLabel).join(', ')} unavailable. Remove the unavailable model or ask an administrator to check its connection.</p>}
+     {ready && <p>All selected models are ready. Submit below to start.</p>}
+   </>}
+   {problem&&maximum>0&&repeats!==maximum&&<button className="underline" onClick={()=>setRepeats(maximum)}>Use {maximum} repeats</button>}
+ </div>
+ <div className="flex flex-wrap gap-2">
+   <button className={auditButton} disabled={c.busy} onClick={()=>setRetry(n=>n+1)}>Recheck availability</button>
+   <button className={auditButton} disabled={c.busy} onClick={() => void refresh()} aria-label="Refresh reviewed configuration">Refresh questions</button>
+   <button className={auditButton} disabled={!c.canManage || c.busy || !!c.pending || !ready} onClick={() => void submit()}>Save and queue reviewed audit</button>
+ </div></section></WorkspaceDialog>;
 }
 function AuditCrawlControls({ id, controller: c }: {
     id: string;

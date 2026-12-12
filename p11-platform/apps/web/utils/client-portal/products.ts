@@ -1,6 +1,6 @@
 import { z } from "zod";
 export const portalProducts = [
-  { id: "reporting", name: "Client reporting", description: "Marketing performance, leasing results and published reports", href: "/client/performance" },
+  { id: "reporting", name: "Client reporting", description: "Marketing performance, inquiry outcomes and published reports", href: "/client/performance" },
   { id: "lumaleasing", name: "LumaLeasing", description: "Website conversations and inquiries", href: "/client/conversations" },
   { id: "marketvision", name: "MarketVision 360", description: "Tracked competitors and market context", href: "/client/marketvision" },
   { id: "reviewflow", name: "ReviewFlow AI", description: "Reviews and reputation", href: "/client/reviewflow" },

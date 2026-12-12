@@ -3,19 +3,43 @@
 import { notify } from '@/components/ui/AppDialogs'
 import { brandRequest, brandResponse } from '@/utils/brandforge/client-requests'
 
-import { use, useEffect, useRef, useState } from 'react'
+import { use, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
 import { 
   ArrowLeft, Download, Sparkles, Palette, Type, 
-  Image as ImageIcon, FileText, CheckCircle, Users,
-  Target, Lightbulb, Camera, PenTool, Loader2, Wand2, Building2
+  FileText, CheckCircle, Users,
+  Target, Lightbulb, Camera, PenTool, Loader2, Wand2
 } from 'lucide-react'
-import { BrandForgeCompetitorCard, type BrandForgeCompetitor } from '@/components/brandforge'
+import { BrandForgeCompetitorCard } from '@/components/brandforge'
+import type { ResearchAnalysis } from '@/utils/brandforge/research'
+
+type BrandColor = { hex:string; name?:string; usage?:string }
+type BrandFont = { name:string; usage?:string }
+type BrandSection = {
+  title?:string; tagline?:string; story?:string; brandEssence?:string; statement?:string
+  differentiators?:string[]; competitiveAdvantage?:string; primary?:string | BrandColor[]
+  demographics?:{age?:string; income?:string; lifestyle?:string}; psychographics?:string
+  personas?:Array<{name:string; description?:string; needs?:string}>
+  name?:string; meaning?:string; concept?:string; style?:string; variations?:string[]
+  logoVariations?:string[]; logoUrl?:string; primary_url?:string; primaryFont?:BrandFont
+  secondaryFont?:BrandFont; hierarchy?:string; palette?:string; secondary?:BrandColor[]
+  patterns?:string; textures?:string; iconography?:string; photography?:string
+  description?:string; mood?:string; examples?:string[]; reasoning?:string
+  signage?:string; collateral?:string; digital?:string; environment?:string
+  moodboardUrls?:string[]; generatedPhotos?:string[]; status?:string
+  _meta?:{approval?:{status?:string}}
+}
+type BrandRecord = Partial<Record<typeof BRAND_SECTION_KEYS[number],BrandSection>> & {
+  id:string; approval_status:string; generation_status:string; current_step:number; revision:number
+  brand_book_pdf_url?:string; competitive_analysis?:Partial<ResearchAnalysis>
+  conversation_summary?:{brandName:string;tagline?:string;targetAudience?:string}
+  gemini_conversation_history?:Array<{role:string;content:string}>
+}
 
 // Component to render full section content
-function SectionContent({ sectionKey, data }: { sectionKey: string; data: any }) {
+function SectionContent({ sectionKey, data }: { sectionKey: string; data: BrandSection }) {
   if (!data) return null
 
   switch (sectionKey) {
@@ -59,7 +83,7 @@ function SectionContent({ sectionKey, data }: { sectionKey: string; data: any })
     case 'section_3_target_audience':
       return (
         <div className="space-y-4">
-          {data.primary && <p className="text-lg font-medium text-slate-900">{data.primary}</p>}
+          {typeof data.primary === 'string' && <p className="text-lg font-medium text-slate-900">{data.primary}</p>}
           {data.demographics && (
             <div className="grid grid-cols-3 gap-4">
               {data.demographics.age && (
@@ -89,7 +113,7 @@ function SectionContent({ sectionKey, data }: { sectionKey: string; data: any })
     case 'section_4_personas':
       return (
         <div className="space-y-4">
-          {data.personas?.map((persona: any, i: number) => (
+          {data.personas?.map((persona, i) => (
             <div key={i} className="bg-slate-50 rounded-lg p-4">
               <h5 className="font-semibold text-slate-900 mb-1">{persona.name}</h5>
               <p className="text-slate-600 text-sm mb-2">{persona.description}</p>
@@ -196,11 +220,11 @@ function SectionContent({ sectionKey, data }: { sectionKey: string; data: any })
       return (
         <div className="space-y-4">
           {data.palette && <p className="text-slate-700 mb-4">{data.palette}</p>}
-          {data.primary && (
+          {Array.isArray(data.primary) && (
             <div>
               <p className="font-medium text-slate-700 mb-2">Primary Colors:</p>
               <div className="flex gap-4">
-                {data.primary.map((c: any, i: number) => (
+                {data.primary.map((c, i) => (
                   <div key={i} className="text-center">
                     <div 
                       className="w-16 h-16 rounded-lg shadow-md mb-2"
@@ -214,11 +238,11 @@ function SectionContent({ sectionKey, data }: { sectionKey: string; data: any })
               </div>
             </div>
           )}
-          {data.secondary && (
+          {Array.isArray(data.secondary) && (
             <div>
               <p className="font-medium text-slate-700 mb-2 mt-4">Secondary Colors:</p>
               <div className="flex gap-4">
-                {data.secondary.map((c: any, i: number) => (
+                {data.secondary.map((c, i) => (
                   <div key={i} className="text-center">
                     <div 
                       className="w-12 h-12 rounded-lg shadow-md mb-2 border"
@@ -318,11 +342,17 @@ const BRAND_SECTION_KEYS = [
   'section_12_implementation',
 ] as const
 
-function countApprovedSections(brandAsset: any) {
-  return BRAND_SECTION_KEYS.filter((key) => Boolean(brandAsset?.[key])).length
+function countApprovedSections(brandAsset: BrandRecord | null) {
+  if (!brandAsset) return 0
+  return BRAND_SECTION_KEYS.filter((key,index) => {
+    const value=brandAsset?.[key]
+    if(!value)return false
+    if(brandAsset.approval_status==='approved')return true
+    return index+1 < Number(brandAsset.current_step||1) && (value.status==='approved'||value._meta?.approval?.status==='approved')
+  }).length
 }
 
-function getBrandStatusWarnings(brandAsset: any) {
+function getBrandStatusWarnings(brandAsset: BrandRecord | null) {
   const warnings: string[] = []
   const logoUrl = brandAsset?.section_6_logo?.primary_url || brandAsset?.section_6_logo?.logoUrl
 
@@ -348,27 +378,17 @@ export default function BrandBookViewerPage({
 }) {
   const { propertyId } = use(params)
   const router = useRouter()
-  const [brandAsset, setBrandAsset] = useState<any>(null)
-  const [property, setProperty] = useState<any>(null)
+  const [loadError,setLoadError] = useState(false)
+  const [brandAsset, setBrandAsset] = useState<BrandRecord|null>(null)
+  const [property, setProperty] = useState<{name:string}|null>(null)
   const [loading, setLoading] = useState(true)
   const [expandedSection, setExpandedSection] = useState<string | null>(null)
   const [generatingImages, setGeneratingImages] = useState<string | null>(null) // 'logo' | 'moodboard' | 'photos'
   const [embeddingToKB, setEmbeddingToKB] = useState(false)
   const [embeddedToKB, setEmbeddedToKB] = useState(false)
-  const [allCompetitors, setAllCompetitors] = useState<any[]>([])
-  const [loadingCompetitors, setLoadingCompetitors] = useState(false)
-
-  useEffect(() => {
-    fetchBrandAsset()
-  }, [propertyId])
-
-  useEffect(() => {
-    if (brandAsset?.competitive_analysis?.competitorIds?.length > 0) {
-      fetchAllCompetitors()
-    }
-  }, [brandAsset])
-
-  async function fetchBrandAsset() {
+  const fetchBrandAsset = useCallback(async () => {
+    setLoadError(false)
+    setLoading(true)
     try {
       const supabase = createBrowserClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -383,7 +403,7 @@ export default function BrandBookViewerPage({
         .single()
 
       if (brandError && brandError.code !== 'PGRST116') {
-        console.error('Brand fetch error:', brandError)
+        throw brandError
       }
 
       // Fetch property info
@@ -395,88 +415,17 @@ export default function BrandBookViewerPage({
 
       setBrandAsset(brand)
       setProperty(prop)
-    } catch (err) {
-      console.error('Failed to fetch brand asset:', err)
+    } catch {
+      setLoadError(true)
     } finally {
       setLoading(false)
     }
-  }
+  }, [propertyId])
 
-  async function fetchAllCompetitors() {
-    if (!brandAsset) return
-    
-    setLoadingCompetitors(true)
-    try {
-      const supabase = createBrowserClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-      )
-
-      // Fetch ALL competitors for this property with full details
-      const { data: competitors } = await supabase
-        .from('competitors')
-        .select(`
-          id,
-          name,
-          address,
-          website_url,
-          phone,
-          property_type,
-          units_count,
-          year_built,
-          amenities,
-          photos,
-          last_scraped_at,
-          brand_intel:competitor_brand_intelligence(
-            brand_voice,
-            brand_personality,
-            positioning_statement,
-            target_audience,
-            unique_selling_points,
-            highlighted_amenities,
-            active_specials,
-            lifestyle_focus
-          )
-        `)
-        .eq('property_id', propertyId)
-        .eq('is_active', true)
-        .order('name')
-
-      if (competitors) {
-        // Transform to BrandForgeCompetitor format
-        const enrichedCompetitors = competitors.map(c => {
-          const intel = Array.isArray(c.brand_intel) ? c.brand_intel[0] : c.brand_intel
-          return {
-            id: c.id,
-            name: c.name,
-            address: c.address,
-            websiteUrl: c.website_url,
-            phone: c.phone,
-            propertyType: c.property_type,
-            unitsCount: c.units_count,
-            yearBuilt: c.year_built,
-            amenities: c.amenities || [],
-            photos: c.photos || [],
-            lastScrapedAt: c.last_scraped_at,
-            brandVoice: intel?.brand_voice || 'Not analyzed',
-            personality: intel?.brand_personality || 'Not analyzed',
-            positioning: intel?.positioning_statement || 'Not analyzed',
-            targetAudience: intel?.target_audience || 'Not analyzed',
-            usps: intel?.unique_selling_points || [],
-            highlightedAmenities: intel?.highlighted_amenities || [],
-            activeSpecials: intel?.active_specials || [],
-            lifestyleFocus: intel?.lifestyle_focus || []
-          }
-        })
-        
-        setAllCompetitors(enrichedCompetitors)
-      }
-    } catch (err) {
-      console.error('Failed to fetch competitors:', err)
-    } finally {
-      setLoadingCompetitors(false)
-    }
-  }
+  useEffect(() => {
+    const timer = setTimeout(() => void fetchBrandAsset(), 0)
+    return () => clearTimeout(timer)
+  }, [fetchBrandAsset])
 
   async function embedToKnowledgeBase() {
     if (!brandAsset) return
@@ -533,6 +482,7 @@ export default function BrandBookViewerPage({
     )
   }
 
+  if(loadError) return <p role="alert">Brand status unavailable. <button type="button" className="underline" onClick={()=>void fetchBrandAsset()}>Try again</button></p>
   const sections = brandAsset ? [
     { key: 'section_1_introduction', title: 'Introduction', icon: Sparkles },
     { key: 'section_2_positioning', title: 'Positioning', icon: Target },
@@ -546,14 +496,15 @@ export default function BrandBookViewerPage({
     { key: 'section_10_photo_yep', title: 'Photo Guidelines (Yep)', icon: Camera },
     { key: 'section_11_photo_nope', title: 'Photo Guidelines (Nope)', icon: Camera },
     { key: 'section_12_implementation', title: 'Implementation', icon: FileText },
-  ] : []
+  ] as const : []
 
   const completedCount = countApprovedSections(brandAsset)
-  const isComplete = completedCount >= 12
+  const isComplete = brandAsset?.approval_status === 'approved'
   const statusWarnings = getBrandStatusWarnings(brandAsset)
+  const research = brandAsset?.competitive_analysis as Partial<ResearchAnalysis> | undefined
 
   return (
-    <div className="max-w-5xl mx-auto p-8">
+    <div className="max-w-5xl mx-auto p-3 sm:p-8">
       {/* Header */}
       <div className="mb-8">
         <button
@@ -564,7 +515,7 @@ export default function BrandBookViewerPage({
           Back
         </button>
         
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold text-slate-900 mb-2">
               {brandAsset?.section_5_name_story?.name || property?.name || 'Brand Book'}
@@ -574,9 +525,12 @@ export default function BrandBookViewerPage({
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {brandAsset && !isComplete && <Link className="console-action console-action-primary" href={`/dashboard/brandforge/${propertyId}/create`}>
+              {['draft','conversation'].includes(brandAsset.generation_status)?'Continue brand strategy':'Continue section '+Math.min(12,brandAsset.current_step||1)+' of 12'}
+            </Link>}
             <Link href={`/dashboard/brandforge/${propertyId}/assets`} className="rounded-lg border border-indigo-200 px-4 py-2 text-indigo-700">Review brand assets</Link>
             {brandAsset && <Link href={`/dashboard/brandforge/${propertyId}/import`} className="rounded-lg border border-indigo-200 px-4 py-2 text-indigo-700">Import replacement brand</Link>}
-            {brandAsset && (
+            {brandAsset && isComplete && (
               <button
                 onClick={embedToKnowledgeBase}
                 disabled={embeddingToKB || embeddedToKB}
@@ -589,12 +543,12 @@ export default function BrandBookViewerPage({
                 {embeddingToKB ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Embedding...
+                    Publishing…
                   </>
                 ) : embeddedToKB ? (
                   <>
                     <CheckCircle className="w-4 h-4" />
-                    Added to KB
+                    Added to knowledge base
                   </>
                 ) : (
                   <>
@@ -651,7 +605,7 @@ export default function BrandBookViewerPage({
                   </h2>
                   <p className="text-white/80 text-sm">
                     {isComplete 
-                      ? 'All 12 sections generated' 
+                      ? 'Approved brand · '+completedCount+' sections'
                       : `${completedCount} of 12 sections complete`
                     }
                   </p>
@@ -730,263 +684,35 @@ export default function BrandBookViewerPage({
             </div>
           )}
 
-          {/* Competitive Research Section */}
-          {brandAsset.competitive_analysis && (
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-              <button
-                onClick={() => setExpandedSection(expandedSection === 'competitive' ? null : 'competitive')}
-                className="w-full p-4 flex items-center gap-3 hover:bg-slate-50 transition-colors"
-              >
-                <div className="p-2 rounded-lg bg-blue-100">
-                  <Target className="w-5 h-5 text-blue-600" />
-                </div>
-                  <div className="flex-1 text-left">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-semibold text-slate-900">Competitive research & market positioning</h3>
-                      <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">
-                        {allCompetitors.length || brandAsset.competitive_analysis.competitorCount || 0} competitors analyzed
-                      </span>
-                    </div>
-                    <p className="text-sm text-slate-500">The market intelligence that informed this brand strategy</p>
-                  </div>
-                <svg 
-                  className={`w-5 h-5 text-slate-400 transition-transform ${expandedSection === 'competitive' ? 'rotate-180' : ''}`}
-                  fill="none" viewBox="0 0 24 24" stroke="currentColor"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-
-              {expandedSection === 'competitive' && (
-                <div className="px-6 pb-6 border-t border-slate-100">
-                  <div className="pt-4 space-y-6">
-                    
-                    {/* Market Overview Stats */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                      <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg p-4 text-center">
-                        <p className="text-3xl font-bold text-indigo-600">{allCompetitors.length || brandAsset.competitive_analysis.competitorCount || 0}</p>
-                        <p className="text-xs text-slate-600 mt-1">Competitors analyzed</p>
-                      </div>
-                      <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-lg p-4 text-center">
-                        <p className="text-3xl font-bold text-green-600">{brandAsset.competitive_analysis.marketGaps?.length || 0}</p>
-                        <p className="text-xs text-slate-600 mt-1">Market gaps found</p>
-                      </div>
-                      <div className="bg-gradient-to-br from-amber-50 to-orange-50 rounded-lg p-4 text-center">
-                        <p className="text-3xl font-bold text-amber-600">{brandAsset.competitive_analysis.recommendations?.length || 0}</p>
-                        <p className="text-xs text-slate-600 mt-1">Strategic recommendations</p>
-                      </div>
-                      <div className="bg-gradient-to-br from-purple-50 to-pink-50 rounded-lg p-4 text-center">
-                        <p className="text-3xl font-bold text-purple-600">High</p>
-                        <p className="text-xs text-slate-600 mt-1">Differentiation potential</p>
-                      </div>
-                    </div>
-
-                    {/* Brand Voice Distribution */}
-                    {brandAsset.competitive_analysis.competitors?.length > 0 && (
-                      <div>
-                        <h4 className="font-medium text-slate-900 mb-3 flex items-center gap-2">
-                          <Palette className="w-4 h-4 text-purple-600" />
-                          Competitive brand voice landscape
-                        </h4>
-                        <div className="bg-slate-50 rounded-lg p-4">
-                          <div className="flex flex-wrap gap-2 mb-4">
-                            {(() => {
-                              const voices: Record<string, number> = {}
-                              brandAsset.competitive_analysis.competitors.forEach((c: any) => {
-                                if (c.brandVoice) {
-                                  voices[c.brandVoice] = (voices[c.brandVoice] || 0) + 1
-                                }
-                              })
-                              return Object.entries(voices).map(([voice, count]) => (
-                                <div key={voice} className="flex items-center gap-2 bg-white rounded-full px-3 py-1 border">
-                                  <span className="text-sm font-medium text-slate-700 capitalize">{voice}</span>
-                                  <span className="text-xs bg-slate-200 text-slate-600 rounded-full px-2 py-0.5">{count}</span>
-                                </div>
-                              ))
-                            })()}
-                          </div>
-                          <p className="text-sm text-slate-600">
-                            <span className="font-medium">Your Position:</span> By adopting a <span className="text-indigo-600 font-medium">{brandAsset.conversation_summary?.brandPersonality || 'unique'}</span> brand voice, 
-                            you differentiate from the competitive landscape dominated by more conventional positioning.
-                          </p>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Market Gaps - Enhanced */}
-                    {brandAsset.competitive_analysis.marketGaps?.length > 0 && (
-                      <div>
-                        <h4 className="font-medium text-slate-900 mb-3 flex items-center gap-2">
-                          <Lightbulb className="w-4 h-4 text-green-600" />
-                          Market opportunities identified
-                        </h4>
-                        <div className="space-y-3">
-                          {brandAsset.competitive_analysis.marketGaps.map((gap: string, i: number) => (
-                            <div key={i} className="bg-gradient-to-r from-green-50 to-emerald-50 border border-green-200 rounded-lg p-4">
-                              <div className="flex items-start gap-3">
-                                <span className="w-8 h-8 bg-green-600 text-white rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0">
-                                  {i + 1}
-                                </span>
-                                <div className="flex-1">
-                                  <p className="font-medium text-green-900">{gap}</p>
-                                  <p className="text-sm text-green-700 mt-1">
-                                    {i === 0 && "This represents a significant whitespace in the market that your brand can own."}
-                                    {i === 1 && "Competitors are not emphasizing this, creating an opportunity for differentiation."}
-                                    {i === 2 && "Early mover advantage available in this positioning territory."}
-                                  </p>
-                                </div>
-                                <div className="bg-green-600 text-white text-xs px-2 py-1 rounded-full">
-                                  High impact
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Strategic Recommendations - Enhanced */}
-                    {brandAsset.competitive_analysis.recommendations?.length > 0 && (
-                      <div>
-                        <h4 className="font-medium text-slate-900 mb-3 flex items-center gap-2">
-                          <Sparkles className="w-4 h-4 text-amber-600" />
-                          Strategic recommendations applied to brand
-                        </h4>
-                        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
-                          <div className="space-y-3">
-                            {brandAsset.competitive_analysis.recommendations.map((rec: string, i: number) => (
-                              <div key={i} className="flex items-start gap-3">
-                                <CheckCircle className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" />
-                                <div>
-                                  <p className="text-amber-900">{rec}</p>
-                                  <p className="text-xs text-amber-700 mt-1">
-                                    → Applied in: {['Brand Positioning', 'Visual Identity', 'Messaging Strategy'][i % 3]}
-                                  </p>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Competitors Analyzed - Rich Cards */}
-                    {(() => {
-                      // Use allCompetitors if we have them (fresh from DB), otherwise fall back to stored data
-                      const competitorsToDisplay = allCompetitors.length > 0 
-                        ? allCompetitors 
-                        : brandAsset.competitive_analysis.competitors || []
-                      
-                      if (competitorsToDisplay.length === 0) return null
-
-                      return (
-                        <div>
-                          <div className="flex items-center justify-between mb-4">
-                            <h4 className="font-semibold text-slate-900 flex items-center gap-2">
-                              <Building2 className="w-5 h-5 text-indigo-600" />
-                              Competitor deep dive
-                              <span className="ml-2 px-2 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-700 rounded-full">
-                                {competitorsToDisplay.length} {competitorsToDisplay.length === 1 ? 'Competitor' : 'Competitors'}
-                              </span>
-                            </h4>
-                            {loadingCompetitors && (
-                              <div className="flex items-center gap-2 text-sm text-slate-500">
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                Loading full competitor details...
-                              </div>
-                            )}
-                          </div>
-                          <div className="grid md:grid-cols-2 gap-5">
-                            {competitorsToDisplay.map((comp: any, idx: number) => (
-                              <BrandForgeCompetitorCard 
-                                key={comp.id || `competitor-${idx}`} 
-                                competitor={{
-                                  id: comp.id || `comp-${idx}`,
-                                  name: comp.name || 'Unknown Competitor',
-                                  address: comp.address || null,
-                                  websiteUrl: comp.websiteUrl || null,
-                                  phone: comp.phone || null,
-                                  propertyType: comp.propertyType || 'multifamily',
-                                  unitsCount: comp.unitsCount || null,
-                                  yearBuilt: comp.yearBuilt || null,
-                                  amenities: comp.amenities || [],
-                                  photos: comp.photos || [],
-                                  lastScrapedAt: comp.lastScrapedAt || null,
-                                  brandVoice: comp.brandVoice || 'Not analyzed',
-                                  personality: comp.personality || 'Not analyzed',
-                                  positioning: comp.positioning || 'Not analyzed',
-                                  targetAudience: comp.targetAudience || 'Not analyzed',
-                                  usps: comp.usps || [],
-                                  highlightedAmenities: comp.highlightedAmenities || [],
-                                  activeSpecials: comp.activeSpecials || [],
-                                  lifestyleFocus: comp.lifestyleFocus || []
-                                }} 
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      )
-                    })()}
-
-                    {/* Positioning Map */}
-                    <div>
-                      <h4 className="font-medium text-slate-900 mb-3 flex items-center gap-2">
-                        <Target className="w-4 h-4 text-blue-600" />
-                        Market positioning map
-                      </h4>
-                      <div className="bg-slate-50 rounded-lg p-6 relative" style={{ height: '300px' }}>
-                        {/* Axes */}
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          <div className="w-full h-px bg-slate-300"></div>
-                        </div>
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          <div className="w-px h-full bg-slate-300"></div>
-                        </div>
-                        
-                        {/* Axis Labels */}
-                        <div className="absolute top-2 left-1/2 -translate-x-1/2 text-xs text-slate-500 font-medium">Premium</div>
-                        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-xs text-slate-500 font-medium">Value</div>
-                        <div className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-slate-500 font-medium">Traditional</div>
-                        <div className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-500 font-medium">Modern</div>
-                        
-                        {/* Competitor Dots */}
-                        {brandAsset.competitive_analysis.competitors?.slice(0, 3).map((comp: any, i: number) => (
-                          <div 
-                            key={i}
-                            className="absolute w-4 h-4 bg-slate-400 rounded-full border-2 border-white shadow-sm"
-                            style={{
-                              left: `${30 + i * 20}%`,
-                              top: `${40 + (i % 2) * 20}%`,
-                            }}
-                            title={comp.name}
-                          >
-                            <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs text-slate-600">
-                              {comp.name?.split(' ').slice(0, 2).join(' ')}
-                            </div>
-                          </div>
-                        ))}
-                        
-                        {/* Your Brand - Highlighted */}
-                        <div 
-                          className="absolute w-6 h-6 bg-indigo-600 rounded-full border-3 border-white shadow-lg flex items-center justify-center"
-                          style={{ right: '25%', top: '25%' }}
-                        >
-                          <Sparkles className="w-3 h-3 text-white" />
-                          <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-bold text-indigo-600">
-                            {brandAsset.conversation_summary?.brandName || 'Your Brand'}
-                          </div>
-                        </div>
-                      </div>
-                      <p className="text-sm text-slate-600 mt-3 text-center">
-                        Your brand occupies a unique position: <span className="font-medium text-indigo-600">Premium + Modern</span> with family-friendly warmth
-                      </p>
-                    </div>
-
-                  </div>
-                </div>
-              )}
+          {research && <details className="workspace-disclosure">
+            <summary>Competitor evidence used for this brand</summary>
+            <div className="workspace-disclosure-body space-y-4">
+              <p className="text-sm">
+                {research.capturedAt ? 'Saved '+new Date(research.capturedAt).toLocaleDateString() : 'Research date unknown'}
+                {research.evidence && <> · At capture, {research.evidence.current} current, {research.evidence.stale} older and {research.evidence.unverified} unverified.</>}
+              </p>
+              <Link href={`/dashboard/marketvision?propertyId=${propertyId}`} className="inline-block text-sm underline">Review current competitors in Market</Link>
+              {research.warnings?.map((warning,i)=><p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" key={i}>{warning}</p>)}
+              {research.marketGaps?.length ? <div>
+                <h3 className="font-medium">Positioning hypotheses to check</h3>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{research.marketGaps.map((item,i)=><li key={i}>{item}</li>)}</ul>
+              </div> : null}
+              {research.recommendations?.length ? <div>
+                <h3 className="font-medium">Research recommendations</h3>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{research.recommendations.map((item,i)=><li key={i}>{item}</li>)}</ul>
+              </div> : null}
+              {research.competitors?.length ? <div className="grid gap-5 md:grid-cols-2">
+                {research.competitors.map((comp,i)=><BrandForgeCompetitorCard key={comp.id || i} competitor={{
+                  ...comp, name:comp.name || 'Unnamed competitor', brandVoice:comp.brandVoice || 'Not analyzed',
+                  evidenceStatus:comp.evidenceStatus || 'unverified', personality:comp.personality || 'Not analyzed',
+                  positioning:comp.positioning || 'Not analyzed', targetAudience:comp.targetAudience || 'Not analyzed',
+                  amenities:comp.amenities || [], photos:comp.photos || [], usps:comp.usps || [],
+                  highlightedAmenities:comp.highlightedAmenities || [], activeSpecials:comp.activeSpecials || [],
+                  lifestyleFocus:comp.lifestyleFocus || []
+                }}/>)}
+              </div> : <p className="text-sm">No individual competitor records were saved with this brand.</p>}
             </div>
-          )}
+          </details>}
 
           {/* Brand Strategy Conversation */}
           {brandAsset.gemini_conversation_history && brandAsset.gemini_conversation_history.length > 0 && (
@@ -1018,7 +744,7 @@ export default function BrandBookViewerPage({
               {expandedSection === 'conversation' && (
                 <div className="px-6 pb-6 border-t border-slate-100">
                   <div className="pt-4 space-y-3 max-h-96 overflow-y-auto">
-                    {brandAsset.gemini_conversation_history.map((msg: any, i: number) => (
+                    {brandAsset.gemini_conversation_history.map((msg, i) => (
                       <div
                         key={i}
                         className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
@@ -1045,6 +771,7 @@ export default function BrandBookViewerPage({
             {sections.map(({ key, title, icon: Icon }) => {
               const sectionData = brandAsset[key]
               const hasData = sectionData && Object.keys(sectionData).length > 0
+              const approved = hasData && (isComplete || sectionData.status==='approved' || sectionData._meta?.approval?.status==='approved')
               const isExpanded = expandedSection === key
               
               return (
@@ -1059,13 +786,13 @@ export default function BrandBookViewerPage({
                     onClick={() => setExpandedSection(isExpanded ? null : key)}
                     className="w-full p-4 flex items-center gap-3 hover:bg-slate-50 transition-colors"
                   >
-                    <div className={`p-2 rounded-lg ${hasData ? 'bg-green-100' : 'bg-slate-100'}`}>
-                      <Icon className={`w-5 h-5 ${hasData ? 'text-green-600' : 'text-slate-400'}`} />
+                    <div className={`p-2 rounded-lg ${approved ? 'bg-green-100' : 'bg-slate-100'}`}>
+                      <Icon className={`w-5 h-5 ${approved ? 'text-green-600' : 'text-slate-400'}`} />
                     </div>
                     <div className="flex-1 text-left">
                       <div className="flex items-center gap-2">
                         <h3 className="font-semibold text-slate-900">{title}</h3>
-                        {hasData && <CheckCircle className="w-4 h-4 text-green-500" />}
+                        {approved ? <CheckCircle aria-label="Approved" className="w-4 h-4 text-green-500" /> : hasData ? <span className="text-xs text-amber-800">Draft</span> : <span className="text-xs text-slate-500">No saved content</span>}
                       </div>
                     </div>
                     <svg 

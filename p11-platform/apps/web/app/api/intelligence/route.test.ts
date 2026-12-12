@@ -17,7 +17,7 @@ describe('property intelligence scope',()=>{
   it('passes the selected property to the authorized report reader',async()=>{
     const response=await GET(new NextRequest('http://localhost/api/intelligence?'+new URLSearchParams({kind:'portfolio',propertyId,...dates})))
     expect(response.status).toBe(200)
-    expect(mocks.portfolio).toHaveBeenCalledWith(dates.start,dates.end,false,propertyId)
+    expect(mocks.portfolio).toHaveBeenCalledWith(dates.start,dates.end,false,propertyId,undefined,0,undefined)
   })
   it('requires the same scope for questions',async()=>{
     const body={action:'question',question:'What changed?',...dates}
@@ -25,6 +25,14 @@ describe('property intelligence scope',()=>{
     expect((await POST(request(body))).status).toBe(400)
     expect(mocks.portfolio).not.toHaveBeenCalled()
     expect((await POST(request({...body,propertyId}))).status).toBe(200)
-    expect(mocks.portfolio).toHaveBeenCalledWith(dates.start,dates.end,false,propertyId)
+    expect(mocks.portfolio).toHaveBeenCalledWith(dates.start,dates.end,false,propertyId,undefined,0,undefined)
+  })
+  it('uses the same filtered campaign scope for a report and a lookup',async()=>{
+    const segment={channel:'google_ads',account:'123'}
+    const query=new URLSearchParams({kind:'portfolio',propertyId,...dates,...segment})
+    expect((await GET(new NextRequest('http://localhost/api/intelligence?'+query))).status).toBe(200)
+    const body={action:'question',question:'What changed?',propertyId,...dates,segment}
+    expect((await POST(new NextRequest('http://localhost/api/intelligence',{method:'POST',body:JSON.stringify(body)}))).status).toBe(200)
+    expect(mocks.portfolio.mock.calls).toEqual(Array(2).fill([dates.start,dates.end,false,propertyId,undefined,0,segment]))
   })
 })

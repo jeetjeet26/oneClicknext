@@ -1,3 +1,4 @@
+import { campaignScope } from '@/utils/analytics/import-status'
 import { createClient } from '@/utils/supabase/server'
 import { createServiceClient } from '@/utils/supabase/admin'
 import { NextRequest, NextResponse } from 'next/server'
@@ -42,13 +43,11 @@ export async function GET(request: NextRequest) {
     }
 
     // Build query
-    let query = supabase
-      .from('ad_account_connections')
-      .select(`
-        ${CONNECTION_COLUMNS},
+    const publicColumns = `${CONNECTION_COLUMNS},
         properties (id, name),
-        connected_by_profile:profiles!ad_account_connections_connected_by_fkey (full_name)
-      `)
+        connected_by_profile:profiles!ad_account_connections_connected_by_fkey (full_name)` as const
+    const table = supabase.from('ad_account_connections')
+    let query = (propertyId ? table.select(`${publicColumns}, platform_metadata`) : table.select(publicColumns))
       .eq('org_id', profile.org_id)
 
     if (propertyId) {
@@ -59,7 +58,7 @@ export async function GET(request: NextRequest) {
       query = query.eq('platform', platform)
     }
 
-    const [{ data: connections, error }, management] = await Promise.all([
+    const [{ data: rows, error }, management] = await Promise.all([
       query.order('created_at', { ascending: false }),
       propertyId && ['admin', 'manager'].includes(profile.role ?? '')
         ? validatePropertyManagerAccess(user.id, propertyId)
@@ -71,6 +70,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
+    const connections = rows?.map(row => {
+      if (!('platform_metadata' in row)) return row
+      const { platform_metadata, ...connection } = row
+      return propertyId ? {
+        ...connection, campaign_scope: campaignScope(connection.platform, platform_metadata),
+      } : connection
+    }) ?? []
     if (!propertyId) return NextResponse.json({ connections })
     const canManage = management?.authorized === true
     return NextResponse.json({
@@ -346,7 +352,10 @@ export async function PATCH(request: NextRequest) {
 
   try {
     const body = await request.json()
-    const { id, is_active } = body
+    const { id, is_active, expectedPropertyId } = body
+    if (typeof is_active !== 'boolean') {
+      return NextResponse.json({ error: 'Choose whether to pause or resume this connection.' }, { status: 400 })
+    }
 
     if (!id) {
       return NextResponse.json({ error: 'Connection ID is required' }, { status: 400 })
@@ -376,7 +385,7 @@ export async function PATCH(request: NextRequest) {
       .eq('id', id)
       .eq('org_id', profile.org_id)
       .single()
-    if (readError || !existingConnection) {
+    if (readError || !existingConnection || (expectedPropertyId && expectedPropertyId !== existingConnection.property_id)) {
       return NextResponse.json({ error: 'Connection not found' }, { status: 404 })
     }
     if (!existingConnection.property_id || !(await validatePropertyManagerAccess(user.id, existingConnection.property_id)).authorized) {
@@ -387,7 +396,7 @@ export async function PATCH(request: NextRequest) {
     const { data: connection, error } = await supabase
       .from('ad_account_connections')
       .update({
-        is_active: is_active ?? true,
+        is_active,
         updated_at: new Date().toISOString(),
       })
       .eq('id', id)

@@ -1,11 +1,10 @@
 'use client'
 
-import { notify } from '@/components/ui/AppDialogs'
 import { formatConversions } from '@/utils/analytics/marketing-fact'
 
-import { useState, useEffect, useCallback } from 'react'
-import { X, Calendar, ExternalLink } from 'lucide-react'
-import { format, parseISO } from 'date-fns'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { X, Calendar, Copy } from 'lucide-react'
+import { eachDayOfInterval, format, parseISO } from 'date-fns'
 import {
   AreaChart,
   Area,
@@ -85,6 +84,14 @@ export function CampaignDetailDrawer({
   storedTrends,
   onClose,
 }: CampaignDetailDrawerProps) {
+  const [copyStatus, setCopyStatus] = useState('')
+  const drawer = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (!campaign) return
+    const dialog = drawer.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [campaign])
   const [trends, setTrends] = useState<CampaignTrend[]>([])
   const [loading, setLoading] = useState(false)
   const [trendError, setTrendError] = useState<string | null>(null)
@@ -122,7 +129,12 @@ export function CampaignDetailDrawer({
 
   useEffect(() => {
     const controller = new AbortController()
-    if (campaign) void fetchTrends(controller.signal)
+    if (campaign) queueMicrotask(() => {
+      if (!controller.signal.aborted) {
+        setCopyStatus('')
+        void fetchTrends(controller.signal)
+      }
+    })
     return () => controller.abort()
   }, [campaign, fetchTrends])
 
@@ -138,10 +150,14 @@ export function CampaignDetailDrawer({
     conversions: { label: 'Conversions', color: '#8b5cf6', format: (v) => formatConversions(v) },
   }
 
-  const formattedTrends = trends.map(t => ({
-    ...t,
-    formattedDate: format(parseISO(t.date), 'MMM d'),
-  }))
+  const observed = new Map(trends.map(t => [t.date, t]))
+  const formattedTrends = trends.length ? eachDayOfInterval({start:parseISO(startDate),end:parseISO(endDate)}).map(day => {
+    const date = format(day, 'yyyy-MM-dd')
+    return {
+      ...(observed.get(date) ?? { date, clicks:null, spend:null, conversions:null, impressions:null }),
+      formattedDate: format(day, 'MMM d'),
+    }
+  }) : []
 
   // Calculate daily averages
   const daysCount = trends.length || 1
@@ -151,14 +167,7 @@ export function CampaignDetailDrawer({
 
   return (
     <>
-      {/* Backdrop */}
-      <div 
-        className="fixed inset-0 bg-black/30 backdrop-blur-sm z-40 transition-opacity"
-        onClick={onClose}
-      />
-      
-      {/* Drawer */}
-      <div role="dialog" aria-modal="true" aria-label="Campaign details" className="fixed inset-y-0 right-0 w-full max-w-xl bg-white shadow-2xl z-50 overflow-hidden flex flex-col animate-slide-in">
+      <dialog ref={drawer} onCancel={onClose} aria-label="Campaign details" className="fixed inset-y-0 right-0 left-auto m-0 flex h-dvh max-h-dvh w-full max-w-xl flex-col overflow-hidden bg-white shadow-2xl backdrop:bg-black/30">
         {/* Header */}
         <div className="flex items-start justify-between p-6 border-b border-slate-200 bg-gradient-to-r from-slate-50 to-white">
           <div className="flex-1 min-w-0 pr-4">
@@ -177,10 +186,10 @@ export function CampaignDetailDrawer({
                 {campaign.first_date} → {campaign.last_date}
               </span>
             </div>
-            <h2 className="text-xl font-bold text-slate-900 truncate" title={campaign.campaign_name}>
+            <h2 className="text-xl font-bold text-slate-900 break-words" title={campaign.campaign_name}>
               {campaign.campaign_name}
             </h2>
-            <p className="text-sm text-slate-500 mt-1 truncate" title={campaign.campaign_id}>
+            <p className="text-sm text-slate-500 mt-1 break-all" title={campaign.campaign_id}>
               ID: {campaign.campaign_id} · {campaign.source_account_id ? `Account ${campaign.source_account_id}` : 'Account needs review'}
             </p>
           </div>
@@ -312,6 +321,7 @@ export function CampaignDetailDrawer({
               </div>
             </div>
 
+            {!loading && !!formattedTrends.length && <p className="mb-2 text-sm text-muted-foreground">{trends.length} of {formattedTrends.length} dates have saved rows. Missing dates appear as gaps.</p>}
             {loading ? (
               <div className="h-[200px] bg-slate-100 rounded-lg animate-pulse flex items-center justify-center">
                 <p className="text-slate-400">Loading trends...</p>
@@ -353,8 +363,8 @@ export function CampaignDetailDrawer({
                       }}
                       labelStyle={{ color: '#94a3b8', marginBottom: '4px' }}
                       formatter={(value) => {
-                        const numeric =
-                          typeof value === 'number' ? value : Number(value ?? 0)
+                        if (value == null) return 'No saved value'
+                        const numeric = Number(value)
                         return [
                           metricConfig[selectedMetric].format(numeric),
                           metricConfig[selectedMetric].label
@@ -362,7 +372,9 @@ export function CampaignDetailDrawer({
                       }}
                     />
                     <Area
-                      type="monotone"
+                      type="linear"
+                      dot={{r:2}}
+                      connectNulls={false}
                       dataKey={selectedMetric}
                       stroke={metricConfig[selectedMetric].color}
                       strokeWidth={2}
@@ -382,6 +394,7 @@ export function CampaignDetailDrawer({
 
         {/* Footer */}
         <div className="p-4 border-t border-slate-200 bg-slate-50">
+          {copyStatus && <p role="status" className="mb-2 text-sm">{copyStatus}</p>}
           <div className="flex gap-3">
             <button
               onClick={onClose}
@@ -391,32 +404,20 @@ export function CampaignDetailDrawer({
             </button>
             <button
               className="flex-1 px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2"
-              onClick={() => {
-                // In a real app, this would open the campaign in the ad platform
-                notify(`Open ${campaign.campaign_id} in ${getMarketingChannelLabel(normalizedChannel)}`)
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(campaign.campaign_id)
+                  setCopyStatus('Campaign ID copied.')
+                } catch {
+                  setCopyStatus('Copy the campaign ID shown below the campaign name.')
+                }
               }}
             >
-              <ExternalLink size={16} />
-              View in {getMarketingChannelLabel(normalizedChannel).split(' ')[0] || 'Platform'}
+              <Copy size={16} aria-hidden /> Copy campaign ID
             </button>
           </div>
         </div>
-      </div>
-
-      <style jsx global>{`
-        @keyframes slide-in {
-          from {
-            transform: translateX(100%);
-          }
-          to {
-            transform: translateX(0);
-          }
-        }
-        .animate-slide-in {
-          animation: slide-in 0.3s ease-out;
-        }
-      `}</style>
+      </dialog>
     </>
   )
 }
-

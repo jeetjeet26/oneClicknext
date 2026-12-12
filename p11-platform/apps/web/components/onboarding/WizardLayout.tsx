@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, type ReactNode } from 'react'
 
-const labels: Record<string, string> = { organization: 'Organization', community: 'Property', contacts: 'Contacts', integrations: 'Products', knowledge: 'Sources', review: 'Review' }
+const labels: Record<string, string> = { organization: 'Organization', community: 'Community', contacts: 'Contacts', integrations: 'Goals', knowledge: 'Sources', review: 'Review' }
 export function WizardLayout({ step, account = false, children }: { step: string; account?: boolean; children: ReactNode }) {
   const content = useRef<HTMLDivElement>(null)
   useEffect(() => { const heading = content.current?.querySelector('h1'); if (heading) { heading.tabIndex = -1; heading.focus() } }, [step])

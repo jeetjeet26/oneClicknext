@@ -1,3 +1,4 @@
+import { reportSegment, segmentFromParams } from '@/utils/analytics/report-segment'
 import {
   releaseActions,
   measurementActions,
@@ -62,6 +63,7 @@ export async function GET(req: NextRequest) {
           range.end,
           false,
           propertyIdSchema.parse(p.get("propertyId")),
+          undefined, 0, segmentFromParams(p),
         ),
       );
     }
@@ -166,6 +168,7 @@ export async function POST(req: NextRequest) {
         .object({
           action: z.literal("question"),
           question: z.string().min(1).max(2000),
+          segment: reportSegment.optional(),
           start: z.string(),
           end: z.string(),
           propertyId: propertyIdSchema,
@@ -178,6 +181,7 @@ export async function POST(req: NextRequest) {
         range.end,
         false,
         q.propertyId,
+        undefined, 0, q.segment,
       );
       return reply(answerPortfolioQuestion(q.question, data));
     }

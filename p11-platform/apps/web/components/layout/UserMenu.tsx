@@ -4,6 +4,7 @@ import { User } from '@supabase/supabase-js'
 import { signOut } from '@/app/auth/actions'
 import { useState, useRef, useEffect } from 'react'
 import { User as UserIcon, LogOut, Settings, ChevronDown } from 'lucide-react'
+import { mayLeaveEditor } from '@/utils/use-unsaved-changes'
 import { useRouter } from 'next/navigation'
 import { useEngineerView } from './EngineerView'
 
@@ -17,6 +18,7 @@ export function UserMenu({ user,displayName=user.email?.split('@')[0]||'User' }:
   const [signingOut,setSigningOut]=useState(false)
   const [signOutError,setSignOutError]=useState('')
   const menuRef = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const router = useRouter()
   const engineerView = useEngineerView()
 
@@ -39,8 +41,9 @@ export function UserMenu({ user,displayName=user.email?.split('@')[0]||'User' }:
     .slice(0, 2)
 
   return (
-    <div className="relative" ref={menuRef}>
+    <div className="relative" ref={menuRef} onKeyDown={e=>{if(e.key==='Escape' && isOpen){setIsOpen(false);trigger.current?.focus()}}}>
       <button
+        ref={trigger} aria-expanded={isOpen} aria-label={`Account menu for ${displayName}`}
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-muted transition-colors"
       >
@@ -68,17 +71,17 @@ export function UserMenu({ user,displayName=user.email?.split('@')[0]||'User' }:
             <button
               onClick={() => {
                 setIsOpen(false)
-                router.push('/dashboard/profile')
+                void mayLeaveEditor('open your account').then(ok => { if (ok) router.push('/dashboard/profile') })
               }}
               className="w-full px-4 py-2 text-left text-sm text-foreground hover:bg-muted flex items-center gap-3 transition-colors"
             >
               <UserIcon size={16} className="text-slate-400" />
-              Profile
+              Your account
             </button>
             <button
               onClick={() => {
                 setIsOpen(false)
-                router.push('/dashboard/settings')
+                void mayLeaveEditor('open settings').then(ok => { if (ok) router.push('/dashboard/settings') })
               }}
               className="w-full px-4 py-2 text-left text-sm text-foreground hover:bg-muted flex items-center gap-3 transition-colors"
             >
@@ -92,7 +95,7 @@ export function UserMenu({ user,displayName=user.email?.split('@')[0]||'User' }:
               <button
                 type="button"
                 disabled={signingOut}
-                onClick={()=>{setSigningOut(true);setSignOutError('');void signOut().catch(()=>{setSignOutError('Sign-out could not be confirmed. Open account security to check its saved request.');setSigningOut(false)})}}
+                onClick={async()=>{if(!await mayLeaveEditor('sign out'))return;setSigningOut(true);setSignOutError('');void signOut().catch(()=>{setSignOutError('Sign-out could not be confirmed. Open account security to check its saved request.');setSigningOut(false)})}}
                 className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-3 transition-colors"
               >
                 <LogOut size={16} />

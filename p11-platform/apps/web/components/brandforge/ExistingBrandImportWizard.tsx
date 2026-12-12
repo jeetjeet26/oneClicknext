@@ -1,5 +1,6 @@
 'use client'
 
+import { useUnsavedChanges } from '@/utils/use-unsaved-changes'
 import { ImportedBrandReview, sourceName, sourceSummary } from './ImportedBrandReview'
 import { brandRequest } from '@/utils/brandforge/client-requests'
 
@@ -42,9 +43,9 @@ export function ExistingBrandImportWizard({
   }
   const [websiteUrl, setWebsiteUrl] = useState('')
   const [brandName, setBrandName] = useState('')
-  const [primaryColor, setPrimaryColor] = useState('#1F2937')
-  const [secondaryColor, setSecondaryColor] = useState('#FFFFFF')
-  const [accentColor, setAccentColor] = useState('#2563EB')
+  const [primaryColor, setPrimaryColor] = useState('')
+  const [secondaryColor, setSecondaryColor] = useState('')
+  const [accentColor, setAccentColor] = useState('')
   const [headlineFont, setHeadlineFont] = useState('')
   const [bodyFont, setBodyFont] = useState('')
   const [voiceRules, setVoiceRules] = useState('')
@@ -60,6 +61,8 @@ export function ExistingBrandImportWizard({
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const [reviewContract, setReviewContract] = useState<Record<string, unknown>>({})
   const [resolutions, setResolutions] = useState<Record<string, unknown>>({})
+  const [edited,setEdited]=useState(false)
+  useUnsavedChanges(preview ? edited : Boolean(websiteUrl || brandName || hasAssets || packageFiles.length || primaryColor || secondaryColor || accentColor || headlineFont || bodyFont || voiceRules || prohibitedUsage))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [savedPreviews, setSavedPreviews] = useState<ImportPreview[]>([])
@@ -71,7 +74,7 @@ export function ExistingBrandImportWizard({
     return () => controller.abort()
   }, [propertyId])
   function openPreview(saved: ImportPreview) {
-    setPreview(saved); setReviewContract(saved.extracted_contract); setError(null)
+    setEdited(false);setPreview(saved); setReviewContract(saved.extracted_contract); setError(null)
     setResolutions(Object.fromEntries((saved.conflicts || []).flatMap(conflict => {
       const preferred = conflict.candidates?.find(candidate => candidate.source === 'manual') || conflict.candidates?.[0]
       return conflict.field && preferred ? [[conflict.field, preferred.value]] : []
@@ -138,6 +141,12 @@ export function ExistingBrandImportWizard({
 
   async function createPreview() {
     if (busy || (hasAssets && !rightsConfirmed)) return
+    if ([primaryColor,secondaryColor,accentColor].some(v=>v&&!/^#[a-f0-9]{6}$/i.test(v))) {
+      setError('Check the manual colors. Each needs a # followed by six hex digits.')
+      return
+    }
+    if((secondaryLogoFile||faviconFile)&&!logoFile){setError('Include the primary logo with secondary logos or favicons.');return}
+    if((headlineFontFile&&!headlineFont.trim())||(bodyFontFile&&!bodyFont.trim())){setError('Enter the font family for each uploaded font.');return}
     setBusy(true)
     setError(null)
     try {
@@ -150,7 +159,7 @@ export function ExistingBrandImportWizard({
         uploadBrandAsset(bodyFontFile, 'font', 'licensed'),
       ])
       const manual = {
-        identity: { name: brandName },
+        ...(brandName.trim()?{identity:{name:brandName.trim()}}:{}),
         ...(logo ? {
           logos: {
             variants: [
@@ -178,26 +187,26 @@ export function ExistingBrandImportWizard({
             ],
           },
         } : {}),
-        colors: {
+        ...(primaryColor||secondaryColor||accentColor?{colors: {
           roles: [
             { role: 'primary', name: 'Primary', hex: primaryColor, usage: 'Primary brand color' },
             { role: 'secondary', name: 'Secondary', hex: secondaryColor, usage: 'Secondary brand color' },
             { role: 'accent', name: 'Accent', hex: accentColor, usage: 'Accent and calls to action' },
-          ],
-        },
-        typography: {
+          ].filter(color=>color.hex),
+        }}:{}),
+        ...(headlineFont||bodyFont?{typography: {
           roles: [
             ...(headlineFont ? [{ role: 'headline', family: headlineFont, weights: [700], usage: 'Headlines', assetId: headlineAsset?.assetId }] : []),
             ...(bodyFont ? [{ role: 'body', family: bodyFont, weights: [400], usage: 'Body copy', assetId: bodyAsset?.assetId }] : []),
           ],
-        },
-        positioning: {
+        }}:{}),
+        ...(voiceRules.trim()||prohibitedUsage.trim()?{positioning: {
           voice: {
             principles: voiceRules.split('\n').map(value => value.trim()).filter(Boolean),
             do: voiceRules.split('\n').map(value => value.trim()).filter(Boolean),
             dont: prohibitedUsage.split('\n').map(value => value.trim()).filter(Boolean),
           },
-        },
+        }}:{}),
       }
       const previewInput = { propertyId, sourceType, ...(websiteUrl ? { websiteUrl } : {}), ...(sourceIds.length ? { sourceIds } : {}), manual }
       const idempotencyKey = JSON.parse(brandRequest(requestMemory, 'preview', previewInput)).requestId
@@ -250,13 +259,14 @@ export function ExistingBrandImportWizard({
           <fieldset key={conflict.field} className="rounded-xl border border-amber-500/30 p-4">
             <legend className="px-2 font-medium capitalize text-amber-200">Choose {conflict.field} source</legend>
             <div className="grid gap-3 sm:grid-cols-2">{(conflict.candidates || []).map((candidate,index) => <label key={index} className="flex cursor-pointer gap-3 rounded-lg bg-slate-900 p-3 text-sm text-slate-300">
-              <input type="radio" name={`source-${conflict.field}`} checked={JSON.stringify(resolutions[conflict.field!]) === JSON.stringify(candidate.value)} onChange={() => setResolutions(current => ({...current,[conflict.field!]:candidate.value}))} />
+              <input type="radio" name={`source-${conflict.field}`} checked={JSON.stringify(resolutions[conflict.field!]) === JSON.stringify(candidate.value)} onChange={() => {setEdited(true);setResolutions(current => ({...current,[conflict.field!]:candidate.value}))}} />
               <span><strong className="block text-white">{sourceName(candidate.source)}</strong><span>{sourceSummary(candidate.value)}</span></span>
             </label>)}</div>
           </fieldset>
         ))}
         <p className="text-sm text-slate-400">Review and edit the saved brand below. Approval saves these choices; publishing to assistant knowledge is a separate step.</p>
         <ImportedBrandReview contract={{...reviewContract,...resolutions}} onChange={(key,value) => {
+          setEdited(true)
           setReviewContract(current => ({...current,[key]:value}))
           if (preview.conflicts.some(conflict => conflict.field === key)) setResolutions(current => ({...current,[key]:value}))
         }} />
@@ -281,6 +291,13 @@ export function ExistingBrandImportWizard({
         <h2 className="font-semibold text-white">Saved import reviews</h2><p className="mt-1 text-sm text-slate-300">Resume an extracted preview without uploading the sources again. Unsaved field edits are not included.</p>
         <div className="mt-3 flex flex-wrap gap-3">{savedPreviews.map((saved,index) => <button key={saved.id} disabled={busy} type="button" onClick={() => openPreview(saved)} className="rounded-lg border border-indigo-400/40 px-3 py-2 text-sm text-indigo-200">Resume saved review {index + 1}</button>)}</div>
       </section>}
+      <p className="text-sm text-slate-300">Start with a package, a website or a brand name. Review extracted colors and type before approving.</p>
+      <label className="block rounded-xl border-2 border-dashed border-slate-600 p-5 text-center text-sm text-slate-400">
+        <Upload className="mx-auto mb-2 h-5 w-5" />
+        Brand package PDFs, TXT, or Markdown
+        <input onChange={event => setPackageFiles(Array.from(event.target.files || []))} type="file" multiple accept=".pdf,.txt,.md" className="mt-3 block w-full text-xs" />
+      </label>
+      <p className="text-sm text-slate-400">Package text stays in this brand review until you approve and publish the brand to assistant knowledge.</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1 text-sm text-slate-300">
           Existing website
@@ -290,6 +307,11 @@ export function ExistingBrandImportWizard({
           Exact brand name
           <input value={brandName} onChange={event => setBrandName(event.target.value)} className="w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-white" />
         </label>
+      </div>
+      <details className="rounded-xl border border-slate-600 p-4">
+        <summary className="cursor-pointer font-medium">Manual details, logos and licensed fonts (optional)</summary>
+        <p className="my-3 text-sm text-slate-300">Leave fields blank to use the supplied source. Enter colors as six-digit hex values.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1 text-sm text-slate-300">
           Headline font
           <input value={headlineFont} onChange={event => setHeadlineFont(event.target.value)} className="w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-white" />
@@ -300,15 +322,15 @@ export function ExistingBrandImportWizard({
         </label>
         <label className="space-y-1 text-sm text-slate-300">
           Primary color
-          <input value={primaryColor} onChange={event => setPrimaryColor(event.target.value)} type="color" className="h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-2" />
+          <input value={primaryColor} onChange={event => setPrimaryColor(event.target.value)} type="text" placeholder="#123456" maxLength={7} className="h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-2 text-white" />
         </label>
         <label className="space-y-1 text-sm text-slate-300">
           Secondary color
-          <input value={secondaryColor} onChange={event => setSecondaryColor(event.target.value)} type="color" className="h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-2" />
+          <input value={secondaryColor} onChange={event => setSecondaryColor(event.target.value)} type="text" placeholder="#123456" maxLength={7} className="h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-2 text-white" />
         </label>
         <label className="space-y-1 text-sm text-slate-300">
           Accent color
-          <input value={accentColor} onChange={event => setAccentColor(event.target.value)} type="color" className="h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-2" />
+          <input value={accentColor} onChange={event => setAccentColor(event.target.value)} type="text" placeholder="#123456" maxLength={7} className="h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-2 text-white" />
         </label>
         <label className="space-y-1 text-sm text-slate-300">
           Primary logo
@@ -339,12 +361,7 @@ export function ExistingBrandImportWizard({
           <textarea value={prohibitedUsage} onChange={event => setProhibitedUsage(event.target.value)} rows={3} className="w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-white" />
         </label>
       </div>
-      <label className="block rounded-xl border-2 border-dashed border-slate-600 p-5 text-center text-sm text-slate-400">
-        <Upload className="mx-auto mb-2 h-5 w-5" />
-        Brand package PDFs, TXT, or Markdown
-        <input onChange={event => setPackageFiles(Array.from(event.target.files || []))} type="file" multiple accept=".pdf,.txt,.md" className="mt-3 block w-full text-xs" />
-      </label>
-      <p className="text-sm text-slate-400">Package text stays in this brand review until you approve and publish the brand to assistant knowledge.</p>
+      </details>
       {hasAssets && <label className="flex items-start gap-3 rounded-lg border border-slate-600 p-3 text-sm text-slate-300">
         <input type="checkbox" checked={rightsConfirmed} onChange={event => setRightsConfirmed(event.target.checked)} />
         I confirm that the uploaded logos belong to this property and that uploaded fonts are licensed for its use. Approve these asset rights when preparing the preview.

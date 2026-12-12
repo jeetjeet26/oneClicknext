@@ -1,4 +1,5 @@
 "use client";
+import {reportOutcomeScope} from "@/utils/delivery/outcome-scope";
 import { FunnelSummary } from "@/components/client-portal/FunnelSummary";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -9,10 +10,11 @@ import {
   type Workspace,
 } from "@/utils/delivery/contracts";
 import { OutcomesPanel, ReportsPanel } from "./DeliveryPanels";
+import { useUnsavedChanges } from "@/utils/use-unsaved-changes";
 import { button } from "./styles";
 const tabs = {
   reports: "Client reports",
-  outcomes: "Leasing outcomes",
+  outcomes: "Inquiry outcomes",
 } as const;
 export function DeliveryWorkspace() {
   const { currentProperty, hasLoadedProperties } = usePropertyContext();
@@ -57,7 +59,9 @@ async function request(url: string, init?: RequestInit) {
   return d;
 }
 function WorkspaceBody({ propertyId }: { propertyId: string }) {
+  const { currentProperty } = usePropertyContext();
   const [data, setData] = useState<Workspace | null>(null),
+    [editing, setEditing] = useState<string | null>(null),
     [tab, setTab] = useState<keyof typeof tabs>("reports"),
     [offset, setOffset] = useState(0),
     [error, setError] = useState(""),
@@ -65,6 +69,7 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
     [busy, setBusy] = useState(false),
     [pending, setPending] = useState<string | null>(null),
     [search, setSearch] = useState("");
+  useUnsavedChanges(!!editing);
   const alive = useRef(false),
     generation = useRef(0),
     lock = useRef(false);
@@ -114,6 +119,18 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
     }
   }
   const key = data ? `p11.delivery.v1:${data.actorId}:${propertyId}` : "";
+  // A receipt can arrive while reloading its new revision fails. Do not
+  // offer another approval or publication against the stale on-screen copy.
+  async function refreshAfterWrite() {
+    if (!alive.current) return;
+    setEditing(null);
+    try {
+      await refresh();
+    } catch {
+      if (alive.current) setData(null);
+      throw Error("Your change was saved. Refresh to load the updated records before continuing.");
+    }
+  }
   async function save(input: DeliveryInput) {
     if (!data || pending || lock.current) return false;
     let success = false;
@@ -140,7 +157,7 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
           setNotice("Saved. The decision is recorded in activity history.");
         }
         success = true;
-        await refresh();
+        await refreshAfterWrite();
       } catch (e) {
         if (
           (e as { status?: number }).status &&
@@ -163,6 +180,7 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
       );
       if (r.id !== pending || r.actorId !== data.actorId)
         throw Error("Sign in with the account that made this request.");
+      let cancelled = false;
       if (r.state === "not_recorded") {
         const closed = await request("/api/delivery", {
           method: "POST",
@@ -176,15 +194,17 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
         });
         if (closed.id !== pending)
           throw Error("The request could not be closed.");
+        cancelled = closed.status === "cancelled";
         setNotice(
-          closed.status === "cancelled"
+          cancelled
             ? "The unused request is closed. Review your changes before submitting again."
             : "Your earlier decision was saved.",
         );
       } else setNotice("Your earlier decision was saved.");
       sessionStorage.removeItem(key);
       setPending(null);
-      await refresh();
+      if (cancelled) await refresh();
+      else await refreshAfterWrite();
     });
   }
   const disabled = busy || !!pending || !data?.canManage;
@@ -202,6 +222,7 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
         {Object.entries(tabs).map(([id, label]) => (
           <button
             key={id}
+            disabled={busy || !!editing}
             aria-current={tab === id ? "page" : undefined}
             onClick={() => {
               setTab(id as keyof typeof tabs);
@@ -215,7 +236,7 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
       </nav>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-500">
-          {data?.canManage
+          {!data ? error ? "Report status unknown" : "Checking access…" : data.canManage
             ? "Internal workspace · Clients see published reports only"
             : "Read-only staff access"}
         </p>
@@ -228,13 +249,14 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
           </Link>
           <button
             className={button}
-            disabled={busy}
+            disabled={busy || !!editing}
             onClick={() => void run(refresh)}
           >
             Refresh
           </button>
         </div>
       </div>
+      {editing && <p role="status" className="mb-4 text-sm text-amber-900">Save or discard the open report edits before switching reports or refreshing.</p>}
       {error && (
         <p
           role="alert"
@@ -264,13 +286,13 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
           </button>
         </section>
       )}
-      {!data ? (
+      {!data && error ? null : !data ? (
         <p role="status">Loading reports and results…</p>
       ) : (
         <>
           {tab === "outcomes" && (
             <>
-              <FunnelSummary
+              <FunnelSummary scope={reportOutcomeScope(currentProperty.model)}
                 current={data.funnel}
                 previous={data.previousFunnel}
               />
@@ -284,7 +306,7 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
             </>
           )}
           {tab === "reports" && (
-            <ReportsPanel data={data} disabled={disabled} save={save} />
+            <ReportsPanel data={data} disabled={disabled} save={save} editing={editing} setEditing={setEditing} />
           )}
           {total > 50 && (
             <div className="mt-6 flex items-center justify-between gap-3 text-sm">
@@ -294,14 +316,14 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
               <div className="flex gap-2">
                 <button
                   className={button}
-                  disabled={busy || offset === 0}
+                  disabled={busy || !!editing || offset === 0}
                   onClick={() => setOffset((n) => Math.max(0, n - 50))}
                 >
                   Previous page
                 </button>
                 <button
                   className={button}
-                  disabled={busy || offset + 50 >= total}
+                  disabled={busy || !!editing || offset + 50 >= total}
                   onClick={() => setOffset((n) => n + 50)}
                 >
                   Next page

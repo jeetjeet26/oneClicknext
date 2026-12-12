@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { validatePropertyAccess } from '@/utils/services/auth-guard'
+import { mentionBases, type MentionBases, type VisibilityEvidence } from '@/utils/propertyaudit/measurement-display'
 import { readMeasurements } from '@/utils/propertyaudit/read-measurements'
 import { capturedAnswers, comparableMeasurements } from '@/utils/propertyaudit/measurement-source'
 import { getScoreBucket } from '@/utils/propertyaudit/evaluator'
@@ -20,6 +21,7 @@ import { getSurfaceLabel, isSupportedSurface, type Surface } from '@/utils/prope
 
 export interface GeoScoreSummary {
   propertyId: string
+  evidence: VisibilityEvidence
   overallScore: number
   visibilityPct: number
   brandedRecognitionPct: number | null
@@ -39,6 +41,7 @@ export interface GeoScoreSummary {
     citationQuality: number | null
     ownedCitationPct: number | null
     measured: boolean
+    basis: MentionBases
   }>
   breakdown: {
     position: number
@@ -169,6 +172,7 @@ export async function GET(req: NextRequest) {
         citationQuality: measured?.citationQuality ?? null,
         ownedCitationPct: measured?.ownedCitationPct ?? null,
         measured: Boolean(measured),
+        basis: mentionBases(rawAnswers.filter(a=>a.run_id===latestRunsBySurface.get(surface)?.id)),
       }
     })
 
@@ -181,6 +185,14 @@ export async function GET(req: NextRequest) {
 
     const summary: GeoScoreSummary = {
       propertyId,
+      evidence:{
+        basis:mentionBases(rawAnswers.filter(a=>latestRunIds.includes(a.run_id!))),
+        previous:comparable && previousHeadline ? {
+          brand:previousHeadline.brandedRecognitionPct, discovery:previousHeadline.discoveryMentionPct,
+          basis:mentionBases(rawAnswers.filter(a=>[...previousRunsBySurface.values()].some(run=>run.id===a.run_id))),
+          runs:[...previousRunsBySurface.values()].map(r=>({id:r.id,surface:r.surface,date:r.started_at}))
+        }:null,
+      },
       overallScore: citationQuality,
       visibilityPct: latestHeadline.discoveryMentionPct ?? 0,
       brandedRecognitionPct: latestHeadline.brandedRecognitionPct,

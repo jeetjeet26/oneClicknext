@@ -13,6 +13,7 @@ export type ExportMetric = {
   label: string
   value: string | number
   change?: number | null
+  changeUnit?: ' pp' | '%'
 }
 
 export type ExportTimeSeriesRow = {
@@ -52,7 +53,7 @@ export type ExportData = {
   sourceHash?: string
   generatedAt?: string
   notes?: string[]
-  sourceCoverage?: Array<{channel:string;account:string;records:number;days:number;firstDate:string;lastDate:string;currency:string}>
+  sourceCoverage?: Array<{channel:string;account:string;records:number;days:number;previousDays?:number;requestedDays?:number;firstDate:string;lastDate:string;currency:string}>
   propertyName: string
   dateRange: {
     start: string
@@ -100,8 +101,8 @@ export function generateCSV(data:ExportData):string{
  const rows:unknown[][]=[['P11 Platform - Marketing Performance Report'],['Property',data.propertyName],['Date range',data.dateRange.start+' to '+data.dateRange.end],[data.generatedAt?'Saved at':'Generated at',data.generatedAt||new Date().toISOString()]]
  if(data.reportId)rows.push(['Saved report ID',data.reportId]);if(data.sourceHash)rows.push(['Source identity',data.sourceHash]);for(const note of data.notes||[])rows.push(['Report note',note])
  rows.push([],['SUMMARY METRICS'],['Metric','Value','Change vs previous period'])
- for(const m of data.metrics)rows.push([m.label,m.value,m.change===null||m.change===undefined?'Not available':m.change.toFixed(2)+'%'])
- if(data.sourceCoverage?.length){rows.push([],['SOURCE COVERAGE'],['Channel','Account','Stored records','Observed days','First date','Last date','Currency']);for(const x of data.sourceCoverage)rows.push([x.channel,x.account,x.records,x.days,x.firstDate,x.lastDate,x.currency])}
+ for(const m of data.metrics)rows.push([m.label,m.value,m.change===null||m.change===undefined?'Not available':m.change.toFixed(2)+(m.changeUnit ?? '%')])
+ if(data.sourceCoverage?.length){rows.push([],['SOURCE COVERAGE'],['Channel','Account','Stored records','Observed days','Prior days','Requested days','First date','Last date','Currency']);for(const x of data.sourceCoverage)rows.push([x.channel,x.account,x.records,x.days,x.previousDays ?? '',x.requestedDays ?? '',x.firstDate,x.lastDate,x.currency])}
  if(data.channels?.length){rows.push([],['CHANNEL BREAKDOWN'],['Channel','Impressions','Clicks','Spend','Conversions','CTR','CPA']);for(const c of data.channels)rows.push([formatChannelName(c.channel),c.impressions,c.clicks,formatCurrency(c.spend),formatConversions(c.conversions),formatPercent(c.ctr),formatCurrency(c.cpa)])}
  if(data.campaigns?.length){rows.push([],['CAMPAIGN BREAKDOWN'],['Campaign','Account','Channel','Campaign ID','Impressions','Clicks','Spend','Conversions','CTR','CPC','CPA']);for(const c of data.campaigns)rows.push([c.campaign_name,c.source_account_id??'Account needs review',formatChannelName(c.channel),c.campaign_id,c.impressions,c.clicks,formatCurrency(c.spend),formatConversions(c.conversions),formatPercent(c.ctr),formatCurrency(c.cpc),formatCurrency(c.cpa)])}
  if(data.timeSeries?.length){rows.push([],['DAILY TOTALS'],['Date','Impressions','Clicks','Spend','Conversions']);for(const r of data.timeSeries)rows.push([r.date,r.impressions,r.clicks,formatCurrency(r.spend),formatConversions(r.conversions)])}
@@ -196,10 +197,10 @@ export function generatePDF(data: ExportData): jsPDF {
 
     // Change indicator
     if (metric.change !== null && metric.change !== undefined) {
-      const changeText = `${metric.change >= 0 ? '+' : '-'}${Math.abs(metric.change).toFixed(1)}%`
+      const changeText = `${metric.change >= 0 ? '+' : '-'}${Math.abs(metric.change).toFixed(1)}${metric.changeUnit ?? '%'}`
       doc.setFontSize(9)
       doc.setFont('helvetica', 'normal')
-      doc.setTextColor(metric.change >= 0 ? 16 : 220, metric.change >= 0 ? 185 : 38, metric.change >= 0 ? 129 : 38)
+      doc.setTextColor(71, 85, 105)
       doc.text(changeText+' vs previous period', x + 4, y + 24)
     }
   })
@@ -301,7 +302,7 @@ export function generatePDF(data: ExportData): jsPDF {
   if(data.sourceCoverage?.length){
     if(yPos>240){doc.addPage();yPos=20}
     doc.setFontSize(14);doc.setTextColor(...textColor);doc.text('Source coverage',14,yPos);yPos+=5
-    autoTable(doc,{startY:yPos,head:[['Channel / account','Records / days','Dates','Currency']],body:data.sourceCoverage.map(x=>[x.channel+'\n'+x.account,x.records+' / '+x.days,x.firstDate+' to '+x.lastDate,x.currency]),theme:'striped',headStyles:{fillColor:primaryColor,fontSize:8},bodyStyles:{fontSize:8},margin:{left:14,right:14}})
+    autoTable(doc,{startY:yPos,head:[['Channel / account','Days / prior / requested','Dates','Currency']],body:data.sourceCoverage.map(x=>[x.channel+'\n'+x.account,x.days+' / '+(x.previousDays ?? '-')+' / '+(x.requestedDays ?? '-'),x.firstDate+' to '+x.lastDate,x.currency]),theme:'striped',headStyles:{fillColor:primaryColor,fontSize:8},bodyStyles:{fontSize:8},margin:{left:14,right:14}})
     yPos=(doc as jsPDF & {lastAutoTable:{finalY:number}}).lastAutoTable.finalY+10
   }
   if(data.timeSeries?.length){

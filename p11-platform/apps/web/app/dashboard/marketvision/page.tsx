@@ -63,7 +63,11 @@ type TabId = 'insights' | 'intake' | 'brief' | 'overview' | 'competitors' | 'bra
 
 export default function MarketVisionPage() {
   const { currentProperty } = usePropertyContext()
-  const forSale=communityModel(currentProperty || {}).transaction==='for_sale'
+  const model=currentProperty?.model || communityModel(currentProperty || {})
+  const forSale=model.transaction==='for_sale'
+  const [saved,setSaved]=useState<{id:string; name:string; website:string}|null>(null)
+  const [collecting,setCollecting]=useState(false)
+  const [researchError,setResearchError]=useState('')
   const router=useRouter()
   const searchParams=useSearchParams(),candidateTab=searchParams.get('tab')
   const routeTab=(['insights','intake','brief','overview','competitors','brand-intel','ask','alerts','monitoring']as const).includes(candidateTab as TabId)?candidateTab as TabId:'insights'
@@ -83,7 +87,20 @@ export default function MarketVisionPage() {
   const handleAddCompetitor = async (data: CompetitorFormData) => {
     if (!currentProperty) return
     await sendMarketDecision('/api/marketvision/competitors','POST', {propertyId:currentProperty.id,action:'create',reason:data.reason,values:competitorValues(data),units:data.units.map(u=>({unit_type:u.unitType,bedrooms:u.bedrooms,bathrooms:marketNumber(u.bathrooms),sqft_min:marketNumber(u.sqftMin),sqft_max:marketNumber(u.sqftMax),rent_min:marketNumber(u.rentMin),rent_max:marketNumber(u.rentMax),available_count:marketNumber(u.availableCount),deposit:null,move_in_specials:null}))})
+    setSaved({id:currentProperty.id,name:data.name,website:data.websiteUrl})
+    setResearchError('')
     handleRefresh()
+  }
+  async function startResearch(){
+    setCollecting(true);setResearchError('')
+    try {
+      const response=await fetch('/api/marketvision/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({propertyId:currentProperty.id,action:'refresh'})})
+      const data=await response.json()
+      if(!response.ok) throw new Error(data.error || 'Research request unconfirmed. Check Insights.')
+      setSaved(null)
+      setActiveTab('insights')
+    } catch(error){setResearchError(error instanceof Error?error.message:'Research request unconfirmed. Check Insights before retrying.')}
+    finally {setCollecting(false)}
   }
   const handleEditCompetitor = async (data: CompetitorFormData) => {
     if (!editingCompetitor || !currentProperty) return
@@ -121,7 +138,7 @@ export default function MarketVisionPage() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <label className="text-sm">Tools <select aria-label="MarketVision tools" value={tools.some(t=>t.id===activeTab)?activeTab:''} onChange={e=>{if(e.target.value)setActiveTab(e.target.value as TabId)}} className="ml-2 rounded border bg-white px-3 py-2 text-slate-900"><option value="">Choose a tool</option>{tools.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
-          <button onClick={() => { if (activeTab === 'overview') overviewProfiles.refresh(); handleRefresh() }} className="flex items-center gap-2 rounded border px-4 py-2 text-sm"><RefreshCw className="h-4 w-4"/>Reload view</button>
+          {activeTab!=='insights' && activeTab!=='competitors' && <button onClick={() => { if (activeTab === 'overview') overviewProfiles.refresh(); handleRefresh() }} className="flex items-center gap-2 rounded border px-4 py-2 text-sm"><RefreshCw className="h-4 w-4"/>Reload view</button>}
         </div>
       </div>
 
@@ -146,6 +163,12 @@ export default function MarketVisionPage() {
       </div>
 
       {tools.some(t=>t.id===activeTab)&&<div className="flex flex-wrap items-center gap-3 text-sm"><button onClick={()=>setActiveTab('competitors')} className="text-indigo-700 underline">Back to competitors</button><span className="text-slate-500">Tools / {tools.find(t=>t.id===activeTab)?.label}</span></div>}
+      {activeTab==='competitors' && saved && saved.id===currentProperty?.id && <section role="status" className="space-y-2 rounded-lg border p-4">
+        <p><strong>{saved.name} saved.</strong> {saved.website ? 'No new research requested yet. Collect evidence for the active set now or wait for the next routine collection.' : 'Add a website from Manage → Edit so this competitor can be researched.'}</p>
+        {saved.website && <button className="rounded-lg border px-3 py-2" disabled={collecting} onClick={startResearch}>{collecting?'Requesting…':'Collect evidence for all active competitors'}</button>}
+        <button className="ml-2 underline" onClick={()=>setSaved(null)}>Dismiss</button>
+        {researchError && <p role="alert">{researchError}</p>}
+      </section>}
       {/* Tab Content */}
       {activeTab === 'insights' && currentProperty?.id && <MarketResearchWorkspace key={currentProperty.id} propertyId={currentProperty.id} />}
       {activeTab === 'brief' && currentProperty?.id && (
@@ -158,8 +181,8 @@ export default function MarketVisionPage() {
       {activeTab === 'overview' && (
         <div className="space-y-6">
           {overviewProfiles.loading ? <p role="status">Loading market pricing…</p> : overviewProfiles.error ?
-            <div role="alert"><p>{overviewProfiles.error}</p><button onClick={overviewProfiles.refresh} className="underline" aria-label="Reload pricing">Refresh</button></div> : overviewProfiles.data?.subject.forSale ?
-            <MarketSalePricing competitors={overviewProfiles.data.competitors}/> : <>
+            <div role="alert"><p>{overviewProfiles.error}</p><button onClick={overviewProfiles.refresh} className="underline" aria-label="Reload pricing">Refresh</button></div> : model.transaction!=='rental' && !forSale ? <p className="rounded-lg border p-4">Use Insights for {model.offeringNoun}. Residential price comparisons require confirmed sales or monthly rent. <button className="underline" onClick={()=>setActiveTab('insights')}>View evidence</button></p> : forSale ?
+            <MarketSalePricing competitors={overviewProfiles.data?.competitors || []}/> : <>
           {/* Market Summary */}
           <MarketSummary 
             key={`summary-${refreshKey}`}
@@ -209,6 +232,7 @@ export default function MarketVisionPage() {
 
       {activeTab === 'competitors' && (
         <CompetitorList
+          model={model}
           key={`competitors-${currentProperty?.id}-${refreshKey}`}
           propertyId={currentProperty?.id}
           onAddClick={() => setShowAddForm(true)}
@@ -261,6 +285,8 @@ export default function MarketVisionPage() {
       {showAddForm && currentProperty && (
         <CompetitorForm
           propertyId={currentProperty.id}
+          key={currentProperty.id}
+          allowRent={model.transaction==="rental"}
           forSale={forSale}
           onSubmit={handleAddCompetitor}
           onClose={() => setShowAddForm(false)}
@@ -271,6 +297,8 @@ export default function MarketVisionPage() {
       {editingCompetitor && currentProperty && editingCompetitor.propertyId===currentProperty.id && (
         <CompetitorForm
           propertyId={currentProperty.id}
+          key={currentProperty.id}
+          allowRent={model.transaction==="rental"}
           forSale={forSale}
           initialData={{
             name: editingCompetitor.name,

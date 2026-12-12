@@ -1,3 +1,7 @@
+import { publishedCoverage, propertyCoverage } from "./coverage";
+import { completedPeriod } from "@/utils/analytics/reporting-period";
+import { communityModel } from "@/utils/community-model";
+import { combinedScope, reportOutcomeScope } from "@/utils/delivery/outcome-scope";
 import { reportingRows } from "@/utils/analytics/report-quality";
 import type { Funnel, Goal, ReportEvidence } from "@/utils/delivery/contracts";
 import { createHash, randomBytes } from "node:crypto";
@@ -115,13 +119,9 @@ export async function readPortal(
   const selected = scope.properties.filter(
     (p) => reporting && (!query.propertyId || p.id === query.propertyId),
   );
-  const end = new Date().toISOString().slice(0, 10);
-  const day = (value: number) => new Date(value).toISOString().slice(0, 10);
-  const start = day(Date.parse(end) - (query.days - 1) * 86400000);
-  const priorEnd = day(Date.parse(start) - 86400000);
-  const priorStart = day(Date.parse(start) - query.days * 86400000);
+  const { start, end, priorStart, priorEnd } = completedPeriod(query.days);
   const db = createServiceClient();
-  const [sources, published, chatbotProperties] = await Promise.all([
+  const [sources, published, chatbotProperties, models] = await Promise.all([
     Promise.all(
       selected.map(async (p) => {
         const [current, previous, delivery] = await Promise.all([
@@ -164,7 +164,14 @@ export async function readPortal(
       p_offset: query.reportOffset,
     }) : Promise.resolve({ reports: [] }),
     clientLumaProperties(scope),
+    selected.length ? db.from("properties").select("id, property_type, settings")
+      .eq("org_id",scope.orgId).in("id", selected.map(p => p.id)) : Promise.resolve({data:[]}),
   ]);
+  const scopes = new Map((models.data ?? []).map(p => [p.id, reportOutcomeScope(communityModel(p))]));
+  const outcome = combinedScope(selected.map(p => scopes.get(p.id) ?? "other"));
+  const coverage = sources.map(s => propertyCoverage(s, query.days));
+  const covered = coverage.length > 0 && coverage.every(c => c.sources.length > 0 &&
+    c.sources.every(s => s.days === query.days && s.previousDays === query.days));
   const normalize = reportingRows;
   const facts = sources.flatMap((s) => s.current);
   const source: BiSource = {
@@ -273,6 +280,7 @@ export async function readPortal(
     const built = buildBiReport(row.source);
     return {
       id: row.id,
+      outcomeScope: scopes.get(row.source.propertyId) ?? outcome,
       name: row.label ?? "Monthly marketing report",
       propertyName: row.property_name,
       createdAt: row.published_at,
@@ -284,17 +292,7 @@ export async function readPortal(
       nextSteps: row.next_steps,
       evidence: row.evidence,
       comparison: built.comparison,
-      coverage: {
-        ...built.coverage,
-        sources: built.coverage.sources.map((s) => ({
-          channel: s.channel,
-          records: s.records,
-          days: s.days,
-          firstDate: s.firstDate,
-          lastDate: s.lastDate,
-          currencyKnown: s.currencyKnown,
-        })),
-      },
+      coverage: publishedCoverage(built.coverage),
     };
   });
   const current = await clientScope(actor);
@@ -313,6 +311,8 @@ export async function readPortal(
     products: visibleProducts(scope),
     name: scope.name,
     hasLumaLeasing: chatbotProperties.length > 0,
+    chatbotProperties: chatbotProperties.map(p => p.id),
+    outcomeScope: outcome,
     properties: scope.properties,
     selectedProperty: query.propertyId ?? null,
     period: { start, end, days: query.days },
@@ -333,19 +333,8 @@ export async function readPortal(
     updatedAt: new Date().toISOString(),
     funnel,
     previousFunnel: sumFunnel("previousFunnel"),
-    comparison: facts.length === source.currentRows.length && sources.flatMap(s => s.previous).length === source.previousRows.length ? report.comparison : null,
-    coverage: sources.map((s) => ({
-      propertyId: s.property.id,
-      propertyName: s.property.name,
-      observedDays: new Set(normalize(s.current).map((r) => r.date)).size,
-      requestedDays: query.days,
-      latestDate:
-        s.current
-          .map((r) => r.date)
-          .sort()
-          .at(-1) ?? null,
-      records: s.current.length,
-    })),
+    comparison: covered && report.coverage.comparable && facts.length === source.currentRows.length && sources.flatMap(s => s.previous).length === source.previousRows.length ? report.comparison : null,
+    coverage,
     goals: sources.flatMap((s) =>
       s.delivery.goals.map((g) => ({ ...g, propertyName: s.property.name })),
     ),

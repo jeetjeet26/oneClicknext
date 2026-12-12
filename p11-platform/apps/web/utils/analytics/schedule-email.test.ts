@@ -14,3 +14,9 @@ describe('retained scheduled email', () => {
     it('rejects invalid facts instead of emailing invented zeroes', () => expect(() => email({ ...source, currentRows: [{ ...fact, clicks: NaN }] })).toThrow());
     it('rejects oversized complete email instead of silently trimming campaigns', () => expect(() => email({ ...source, currentRows: [{ ...fact, campaign_name: 'a'.repeat(530000) }] })).toThrow(/exceeds/));
 });
+
+it('shows per-account coverage and explains paused comparisons in scheduled mail', () => {
+    const html = email().html
+    expect(html).toContain('Comparison paused')
+    expect(html).toContain('1/7 · prior 1/7')
+})
