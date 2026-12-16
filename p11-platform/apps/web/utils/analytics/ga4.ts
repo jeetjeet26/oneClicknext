@@ -6,6 +6,16 @@ export const GA4_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly'
 export const GA4_STATE_COOKIE = 'p11_ga4_oauth'
 const admin = 'https://analyticsadmin.googleapis.com/v1beta'
 const resource = z.string().regex(/^properties\/[1-9]\d{0,19}$/)
+const disabledAdmin = z.object({
+  '@type': z.literal('type.googleapis.com/google.rpc.ErrorInfo'),
+  reason: z.literal('SERVICE_DISABLED'),
+  metadata: z.object({ service: z.literal('analyticsadmin.googleapis.com') }),
+})
+export class AnalyticsAccessError extends Error {
+  constructor(readonly status: 'admin_disabled' | 'denied' | 'quota') {
+    super('Google Analytics access could not be verified.')
+  }
+}
 const grant = z.object({
   clientId: z.string().min(1), clientSecret: z.string().min(1), refreshToken: z.string().min(1),
   authorizedAt: z.string().min(1), revision: z.number().int().positive(),
@@ -13,7 +23,7 @@ const grant = z.object({
 const summaries = z.object({
   accountSummaries: z.array(z.object({
     displayName: z.string().optional(),
-    propertySummaries: z.array(z.object({ property: resource, displayName: z.string().min(1) })).optional(),
+    propertySummaries: z.array(z.object({ property: resource, displayName: z.string().trim().optional() })).optional(),
   })).optional(),
   nextPageToken: z.string().optional(),
 })
@@ -38,11 +48,18 @@ async function google(url: string, access: string, signal: AbortSignal, body?: o
     headers: { Authorization: 'Bearer ' + access, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
   })
+  if (response.status === 429) throw new AnalyticsAccessError('quota')
+  if (response.status === 403) {
+    const details: unknown = (await response.json().catch(() => null))?.error?.details
+    signal.throwIfAborted()
+    const disabled = Array.isArray(details) && details.some(item => disabledAdmin.safeParse(item).success)
+    throw new AnalyticsAccessError(disabled ? 'admin_disabled' : 'denied')
+  }
   if (!response.ok) throw Error('Google Analytics access could not be verified.')
   return response.json()
 }
 
-export async function listAnalyticsProperties(access: string, signal: AbortSignal) {
+export async function listAnalyticsProperties(access: string, signal: AbortSignal, options?: { firstOnly: boolean }) {
   const seen = new Set<string>()
   const properties = new Map<string, string>()
   let next = ''
@@ -54,7 +71,10 @@ export async function listAnalyticsProperties(access: string, signal: AbortSigna
     const page = summaries.parse(await google(admin + '/accountSummaries?' + query, access, signal))
     for (const account of page.accountSummaries ?? []) {
       for (const item of account.propertySummaries ?? []) {
-        properties.set(item.property.slice('properties/'.length), [item.displayName, account.displayName].filter(Boolean).join(' · '))
+        const id = item.property.slice('properties/'.length)
+        const name = [item.displayName || 'Property ' + id, account.displayName].filter(Boolean).join(' · ')
+        if (options?.firstOnly) return [{ id, name }]
+        properties.set(id, name)
       }
     }
     next = page.nextPageToken ?? ''
@@ -69,12 +89,12 @@ export async function verifyAnalyticsProperty(db: DB, orgId: string, id: string)
   if (!saved) return null
   const signal = AbortSignal.timeout(20_000)
   const access = await analyticsAccess(saved, signal)
-  const summary = z.object({ name: z.literal(path), displayName: z.string().min(1).max(255), timeZone: z.string().min(1) })
+  const summary = z.object({ name: z.literal(path), displayName: z.string().trim().max(255).optional(), timeZone: z.string().min(1) })
     .parse(await google(admin + '/' + path, access, signal))
   const probe = await google('https://analyticsdata.googleapis.com/v1beta/' + path + ':runReport', access, signal, {
     dateRanges: [{ startDate: 'yesterday', endDate: 'yesterday' }],
     metrics: [{ name: 'sessions' }], limit: '1',
   })
   z.object({ metricHeaders: z.tuple([z.object({ name: z.literal('sessions') })]) }).parse(probe)
-  return { revision: saved.revision, name: summary.displayName }
+  return { revision: saved.revision, name: summary.displayName || 'Property ' + id }
 }

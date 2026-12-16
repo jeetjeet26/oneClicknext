@@ -9,6 +9,7 @@ const inputClass = 'w-full rounded-lg border border-border bg-background px-3 py
 const buttonClass = 'rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50'
 
 type Setup = {
+  googleProjectNumber: string | null
   analyticsAuthorizedAt: string | null
   analyticsUnavailable: boolean
   appConfigured: boolean
@@ -27,6 +28,23 @@ const callbackMessages: Record<string, string> = {
   changed: 'The Google Ads configuration changed during authorization. Start a new authorization.',
   scope: 'Google did not grant ongoing Google Ads access. Try again and approve Google Ads access.',
   failed: 'Google Ads authorization could not be completed. Check the Google Cloud app and the manager account access, then try again.',
+}
+
+const analyticsMessages: Record<string, string> = {
+  connected: 'Google Analytics is connected. Link a property in Data imports.',
+  empty: 'Google returned no Analytics properties. Choose an account that can view the properties you manage.',
+  admin_disabled: 'Google reports that the Analytics Admin API is disabled. Enable it in the project below, wait a few minutes, then authorize Analytics again.',
+  denied: 'Google refused access to the Analytics property list. Check the account’s Analytics permissions and your organization’s Google app restrictions.',
+  quota: 'Google temporarily limited Analytics requests. Wait a few minutes before trying again.',
+  timeout: 'Google Analytics verification timed out. Try again in a few minutes.',
+  exchange: 'P11 could not exchange the Google sign-in code. Start a new Analytics authorization. If this repeats, check the Google app credentials and redirect URI.',
+  discovery: 'P11 could not read the Analytics property list. Check the Admin API in the Google Cloud project below.',
+  save: 'Google confirmed access, but P11 could not save the connection. Ask a platform operator to check credential storage.',
+  declined: 'Google did not grant Analytics access. Choose an account and allow read-only Analytics access to connect.',
+  invalid: 'The Analytics request expired or could not be matched to this browser. Start again from this page.',
+  changed: 'The Google app or the authorization request changed. Refresh this page and start again.',
+  scope: 'Google did not grant ongoing read-only Analytics access. Allow Analytics access when prompted.',
+  failed: 'P11 could not complete Analytics authorization. Check the Google Cloud project and account permissions below.',
 }
 
 async function requestSetup<T>(options: RequestInit = {}): Promise<T> {
@@ -184,11 +202,16 @@ function AgencyAdvertisingPanel() {
       </section>
       {setup && <section id="analytics" aria-labelledby="agency-ga4" className="space-y-4 rounded-xl border border-border bg-card p-5">
         <h2 id="agency-ga4" className="text-xl font-semibold">Google Analytics 4</h2>
-        <p className="text-sm">Use a separate read-only connection for website traffic. Enable the Google Analytics Admin and Data APIs on the same Google Cloud app, then choose an account with access to the communities you manage.</p>
-        {analytics && <p role={analytics === 'connected' ? 'status' : 'alert'} className="text-sm">
-          {analytics === 'connected' ? 'Google Analytics is connected. Link a property in Data imports.'
-            : analytics === 'empty' ? 'No Analytics properties were found. Choose a Google account with access.'
-              : 'Analytics authorization did not finish. Check Google account permissions and the Analytics APIs, then try again.'}
+        <p className="text-sm">Connect an account with access to your GA4 properties. Analytics uses separate read-only access for website traffic. Your Google Ads connection stays in place.</p>
+        {analytics && <p role={analytics === 'connected' && setup.analyticsAuthorizedAt ? 'status' : 'alert'} className="text-sm">
+          {analytics === 'connected' && !setup.analyticsAuthorizedAt
+            ? 'P11 could not confirm a saved Analytics connection. Refresh to check its status.'
+            : Object.hasOwn(analyticsMessages, analytics) ? analyticsMessages[analytics] : analyticsMessages.failed}
+        </p>}
+        {setup.appConfigured && <p className="text-sm text-muted-foreground">
+          The Google Cloud project for this app{setup.googleProjectNumber && <> (<strong>{setup.googleProjectNumber}</strong>)</>} needs the{' '}
+          <a className="underline" href={'https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com' + (setup.googleProjectNumber ? '?project=' + setup.googleProjectNumber : '')} target="_blank" rel="noopener noreferrer">Analytics Admin API</a> to list properties and the{' '}
+          <a className="underline" href={'https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com' + (setup.googleProjectNumber ? '?project=' + setup.googleProjectNumber : '')} target="_blank" rel="noopener noreferrer">Analytics Data API</a> to read reports.
         </p>}
         {!setup.appConfigured ? <p>Save the agency Google app above first.</p> : <>
           {setup.analyticsUnavailable && <p role="alert">The saved Analytics status is unavailable. Refresh this page before reconnecting.</p>}

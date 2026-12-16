@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
-import { GA4_SCOPE, GA4_STATE_COOKIE, listAnalyticsProperties } from '@/utils/analytics/ga4'
+import { AnalyticsAccessError, GA4_SCOPE, GA4_STATE_COOKIE, listAnalyticsProperties } from '@/utils/analytics/ga4'
 import { z } from 'zod'
 import {
   GOOGLE_ADS_CALLBACK, GOOGLE_ADS_SCOPE, GOOGLE_ADS_SETTINGS, googleAdsCallbackUrl, googleAdsSearch,
@@ -17,6 +17,7 @@ export async function GET(request: NextRequest) {
   const analytics = state?.startsWith('ga4.')
   const cookie = analytics ? GA4_STATE_COOKIE : GOOGLE_ADS_STATE_COOKIE
   let clearState = false
+  let stage: 'failed' | 'exchange' | 'discovery' | 'save' = 'failed'
   const finish = (status: string) => {
     const url = new URL(GOOGLE_ADS_SETTINGS, callbackUrl)
     url.searchParams.set(analytics ? 'analytics' : 'googleAds', status)
@@ -50,17 +51,20 @@ export async function GET(request: NextRequest) {
     if (!saved || saved.revision !== claimed.data.revision) return finish('changed')
 
     const signal = AbortSignal.timeout(20_000)
+    stage = 'exchange'
     const token = await googleAdsTokenRequest(saved.app, {
       grant_type: 'authorization_code', code, code_verifier: claimed.data.verifier, redirect_uri: callbackUrl.href,
     }, signal)
     if (!token.refresh_token || !token.scope?.split(/\s+/).includes(analytics ? GA4_SCOPE : GOOGLE_ADS_SCOPE)) return finish('scope')
     if (analytics) {
-      if (!(await listAnalyticsProperties(token.access_token, signal)).length) return finish('empty')
+      stage = 'discovery'
+      if (!(await listAnalyticsProperties(token.access_token, signal, { firstOnly: true })).length) return finish('empty')
+      stage = 'save'
       const result = await db.rpc('finish_ga4_oauth', {
         p_org_id: orgId, p_actor_id: actorId, p_revision: saved.revision, p_state_hash: stateHash,
         p_refresh_token: token.refresh_token,
       })
-      if (result.error) return finish('failed')
+      if (result.error) return finish('save')
       return finish(result.data === true ? 'connected' : 'changed')
     }
     const manager = managerResult.safeParse(await googleAdsSearch(saved.app.managerId, token.access_token,
@@ -72,7 +76,12 @@ export async function GET(request: NextRequest) {
     })
     if (result.error) throw new Error('Could not save OAuth grant')
     return finish(result.data === true ? 'connected' : 'changed')
-  } catch {
-    return finish('failed')
+  } catch (error) {
+    if (!analytics) return finish('failed')
+    // Never pass provider messages, credentials or database diagnostics to the redirect.
+    if (error instanceof AnalyticsAccessError) return finish(error.status)
+    if ((stage === 'exchange' || stage === 'discovery') && error instanceof Error &&
+      (error.name === 'TimeoutError' || error.name === 'AbortError')) return finish('timeout')
+    return finish(stage)
   }
 }

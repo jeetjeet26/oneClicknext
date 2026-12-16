@@ -22,6 +22,22 @@ describe('GA4 property discovery and verification', () => {
     await expect(listAnalyticsProperties('token', new AbortController().signal)).rejects.toThrow('incomplete')
   })
 
+  it('uses numeric property IDs as labels only when a verified resource has no usable name', async () => {
+    const page = (property: string) => Response.json({
+      accountSummaries: [{ propertySummaries: [{ property }, { property: 'properties/456', displayName: '  ' }] }],
+    })
+    const fetcher = vi.fn().mockResolvedValueOnce(page('properties/123'))
+    vi.stubGlobal('fetch', fetcher)
+    const signal = new AbortController().signal
+    expect(await listAnalyticsProperties('token', signal)).toEqual([
+      { id: '123', name: 'Property 123' }, { id: '456', name: 'Property 456' },
+    ])
+    for (const badId of ['0', '001', '123?view=1', '123/other', '123456789012345678901']) {
+      fetcher.mockResolvedValueOnce(page('properties/' + badId))
+      await expect(listAnalyticsProperties('token', signal, { firstOnly: true })).rejects.toThrow()
+    }
+  })
+
   it('requires the exact property and a successful reporting probe before linking', async () => {
     const token = () => Response.json({ access_token: 'token' })
     const resource = (id: string) => Response.json({ name: 'properties/' + id, displayName: 'Property', timeZone: 'UTC' })
@@ -33,5 +49,8 @@ describe('GA4 property discovery and verification', () => {
     await expect(verifyAnalyticsProperty(db, 'org', '123')).rejects.toThrow()
     fetcher.mockResolvedValueOnce(token()).mockResolvedValueOnce(resource('123')).mockResolvedValueOnce(Response.json({ metricHeaders: [{ name: 'sessions' }] }))
     expect(await verifyAnalyticsProperty(db, 'org', '123')).toEqual({ revision: 1, name: 'Property' })
+    fetcher.mockResolvedValueOnce(token()).mockResolvedValueOnce(Response.json({ name: 'properties/123', timeZone: 'UTC' }))
+      .mockResolvedValueOnce(Response.json({ metricHeaders: [{ name: 'sessions' }] }))
+    expect(await verifyAnalyticsProperty(db, 'org', '123')).toEqual({ revision: 1, name: 'Property 123' })
   })
 })

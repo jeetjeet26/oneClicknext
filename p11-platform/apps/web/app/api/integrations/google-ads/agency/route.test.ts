@@ -16,6 +16,8 @@ const path = '/api/integrations/google-ads/agency'
 const app = { clientId: 'test.apps.googleusercontent.com', clientSecret: 'example-test-secret', managerId: '1630505086' }
 const configured = { app, revision: 1, refreshToken: null, authorizedAt: null }
 const adsScope = 'https://www.googleapis.com/auth/adwords'
+const analyticsGrant = { access_token: 'private-access', refresh_token: 'private-refresh', scope: 'https://www.googleapis.com/auth/analytics.readonly' }
+const analyticsPage = { accountSummaries: [{ propertySummaries: [{ property: 'properties/123' }] }] }
 const state = 'a'.repeat(43)
 const verifier = 'b'.repeat(43)
 
@@ -29,6 +31,13 @@ function callback(parameters = `state=${state}&code=google-code`, cookie = state
   return new NextRequest(`${origin}${path}/callback?${parameters}`, {
     headers: { cookie: `${GOOGLE_ADS_STATE_COOKIE}=${cookie}` },
   })
+}
+
+function analyticsCallback() {
+  const value = 'ga4.' + state
+  return complete(new NextRequest(origin + path + '/callback?state=' + value + '&code=private-code', {
+    headers: { cookie: 'p11_ga4_oauth=' + value },
+  }))
 }
 
 beforeEach(() => {
@@ -106,6 +115,65 @@ describe('Google Ads manager authorization', () => {
 })
 
 describe('Analytics has a dedicated, read-only OAuth grant', () => {
+  it('gives the operator the project number without exposing OAuth client configuration', async () => {
+    const clientId = '434000000001-sample.apps.googleusercontent.com'
+    mocks.rpc.mockResolvedValueOnce({ data: { ...configured, app: { ...app, clientId } }, error: null })
+    const status = await (await GET()).json()
+    expect(status.googleProjectNumber).toBe('434000000001')
+    expect(JSON.stringify(status)).not.toContain(clientId)
+    expect(JSON.stringify(status)).not.toContain(app.clientSecret)
+  })
+
+  it('stops discovery at the first valid property even without a display name', async () => {
+    mocks.fetch.mockResolvedValueOnce(Response.json(analyticsGrant))
+      .mockResolvedValueOnce(Response.json({ nextPageToken: 'two' }))
+      .mockResolvedValueOnce(Response.json({ ...analyticsPage, nextPageToken: 'three' }))
+    expect((await analyticsCallback()).headers.get('location')).toContain('analytics=connected')
+    expect(mocks.fetch).toHaveBeenCalledTimes(3)
+    expect(mocks.rpc).toHaveBeenCalledWith('finish_ga4_oauth', expect.anything())
+  })
+
+  const forbidden = (service: string) => Response.json({ error: { message: 'private-message', details: [{
+    '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'SERVICE_DISABLED', metadata: { service },
+  }] } }, { status: 403 })
+  it.each([
+    ['admin_disabled', forbidden('analyticsadmin.googleapis.com')],
+    ['denied', forbidden('analyticsdata.googleapis.com')],
+    ['denied', new Response('SERVICE_DISABLED private-message', { status: 403 })],
+    ['quota', new Response('private-message', { status: 429 })],
+    ['discovery', new Response('private-message')],
+    ['discovery', Response.json({ accountSummaries: [{ propertySummaries: [{ property: 'properties/123/private' }] }] })],
+    ['empty', Response.json({ accountSummaries: [] })],
+  ] as const)('returns only the safe %s status when discovery fails', async (status, response) => {
+    mocks.fetch.mockResolvedValueOnce(Response.json(analyticsGrant)).mockResolvedValueOnce(response)
+    const result = await analyticsCallback()
+    expect(result.headers.get('location')).toBe(origin + '/dashboard/settings/advertising?analytics=' + status)
+    expect(result.headers.get('cache-control')).toBe('no-store')
+    expect(result.cookies.get('p11_ga4_oauth')?.maxAge).toBe(0)
+    expect(mocks.rpc).not.toHaveBeenCalledWith('finish_ga4_oauth', expect.anything())
+  })
+
+  it('distinguishes a rejected token from a discovery timeout and never forwards provider errors', async () => {
+    mocks.fetch.mockResolvedValueOnce(new Response('private-message', { status: 400 }))
+    expect((await analyticsCallback()).headers.get('location')).toBe(origin + '/dashboard/settings/advertising?analytics=exchange')
+    mocks.fetch.mockResolvedValueOnce(Response.json(analyticsGrant))
+      .mockRejectedValueOnce(new DOMException('private-message', 'TimeoutError'))
+    expect((await analyticsCallback()).headers.get('location')).toBe(origin + '/dashboard/settings/advertising?analytics=timeout')
+    expect(mocks.rpc).not.toHaveBeenCalledWith('finish_ga4_oauth', expect.anything())
+  })
+
+  it('redacts grant storage failures after successful discovery', async () => {
+    mocks.fetch.mockResolvedValueOnce(Response.json(analyticsGrant)).mockResolvedValueOnce(Response.json(analyticsPage))
+    mocks.rpc.mockResolvedValueOnce({ data: { revision: 1, verifier } })
+      .mockResolvedValueOnce({ data: configured }).mockResolvedValueOnce({ error: { message: 'private-message' } })
+    expect((await analyticsCallback()).headers.get('location')).toBe(origin + '/dashboard/settings/advertising?analytics=save')
+  })
+
+  it('keeps Ads errors on the original generic redirect', async () => {
+    mocks.fetch.mockRejectedValueOnce(new DOMException('private-message', 'TimeoutError'))
+    expect((await complete(callback())).headers.get('location')).toBe(origin + '/dashboard/settings/advertising?googleAds=failed')
+  })
+
   it('uses the registered callback while keeping the Ads grant and state cookie separate', async () => {
     const response = await POST(post({ action: 'authorizeAnalytics' }))
     const url = new URL((await response.json()).authorizationUrl)

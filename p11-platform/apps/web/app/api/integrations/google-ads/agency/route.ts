@@ -24,6 +24,7 @@ export async function GET() {
     const legacy = saved?.refreshToken ? null : legacyGoogleAdsGrant()
     const managerId = saved?.app.managerId ?? legacy?.managerId
     return NextResponse.json({
+      googleProjectNumber: saved?.app.clientId.match(/^(\d+)-/)?.[1] ?? null,
       analyticsAuthorizedAt: analytics?.authorizedAt ?? null, analyticsUnavailable: analytics === undefined,
       appConfigured: !!saved, authorized: !!saved?.refreshToken, legacyConfigured: !!legacy,
       revision: saved?.revision ?? 0, authorizedAt: saved?.authorizedAt ?? null,
