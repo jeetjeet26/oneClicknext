@@ -150,3 +150,54 @@ describe("delivery API boundary", () => {
     });
   });
 });
+
+describe("inquiry outcomes from a lead", () => {
+  const linked = () => GET(new Request("http://localhost/api/delivery?propertyId=" + id + "&leadId=" + other));
+  const workspace = { state: "ready", propertyId: id, canManage: true, leads: [] };
+  const lead = {
+    id: other, property_id: id, first_name: "Jordan", last_name: "Smith",
+    source: "web", created_at: "2026-08-15T00:00:00Z", email: "private@example.org", notes: "private",
+  };
+  it("projects only the exact inquiry, including outside the recent results", async () => {
+    m.grant.mockResolvedValue(true);
+    m.rpc.mockResolvedValueOnce({ ...workspace }).mockResolvedValueOnce({ lead });
+    const result = await (await linked()).json();
+    expect(m.rpc).toHaveBeenCalledWith("read_lead_records", {
+      p_actor_id: id, p_property_id: id, p_input: { kind: "lead", id: other },
+    });
+    expect(result.leads).toEqual([{
+      id: other, name: "Jordan Smith", source: "web", created_at: lead.created_at,
+    }]);
+  });
+  it("does not perform the linked lookup without a management grant", async () => {
+    m.grant.mockResolvedValue(false);
+    m.rpc.mockResolvedValueOnce({ ...workspace });
+    expect((await (await linked()).json()).canManage).toBe(false);
+    expect(m.rpc).toHaveBeenCalledTimes(1);
+  });
+  it.each([{ property_id: other }, { id }])("rejects mismatched lead data %o", async mismatch => {
+    m.grant.mockResolvedValue(true);
+    m.rpc.mockResolvedValueOnce({ ...workspace }).mockResolvedValueOnce({ lead: { ...lead, ...mismatch } });
+    expect((await linked()).status).toBe(404);
+  });
+  it.each(["reportId=" + other, "receiptId=" + id, "search=Taylor"])("prevents an ambiguous lookup with %s", async extra => {
+    const response = await GET(new Request("http://localhost/api/delivery?propertyId=" + id + "&leadId=" + other + "&" + extra));
+    expect(response.status).toBe(400);
+    expect(m.rpc).not.toHaveBeenCalled();
+  });
+});
+
+it.each(["contract", "closing"])("submits a dated %s through the existing outcome decision", async stage => {
+  const input = {
+    operation: "outcomes",
+    rows: [{ leadId: other, stage, occurredOn: "2026-11-14", reference: "Reviewed CRM deal 521",
+      source: "staff_reported", revision: null, reason: "" }],
+  };
+  expect((await POST(req({ ...body, input }))).status).toBe(200);
+  expect(m.rpc).toHaveBeenCalledWith("decide_delivery", {
+    p_id: id, p_actor_id: id, p_property_id: id, p_input: input,
+  });
+  input.rows[0].reference = "  ";
+  expect((await POST(req({ ...body, input }))).status).toBe(400);
+  expect(m.rpc).toHaveBeenCalledTimes(1);
+});

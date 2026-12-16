@@ -5,9 +5,15 @@ create function pg_temp.throws(statement text,label text)returns void language p
 create function pg_temp.i(n int)returns uuid language sql immutable as $$select('ee750000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid$$;
 create temp table st(k text primary key,v jsonb);grant all on st,assertion_count to service_role;
 insert into public.organizations(id,name)values(pg_temp.i(1),'Audit decision SQL fixture'),(pg_temp.i(2),'Audit decision other fixture');
-insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,created_at,updated_at)select pg_temp.i(n),'00000000-0000-0000-0000-000000000000','authenticated','authenticated','audit-decision-'||n||'@fixture.invalid',clock_timestamp(),clock_timestamp(),clock_timestamp()from generate_series(101,104)n;
-insert into public.profiles(id,org_id,role)select pg_temp.i(n),pg_temp.i(case when n=103 then 2 else 1 end),case when n=102 then'viewer'else'admin'end from generate_series(101,104)n on conflict(id)do update set org_id=excluded.org_id,role=excluded.role;
+insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,created_at,updated_at)select pg_temp.i(n),'00000000-0000-0000-0000-000000000000','authenticated','authenticated','audit-decision-'||n||'@fixture.invalid',clock_timestamp(),clock_timestamp(),clock_timestamp()from generate_series(101,105)n;
+insert into public.profiles(id,org_id,role)select pg_temp.i(n),pg_temp.i(case when n=103 then 2 else 1 end),case when n=102 then'viewer'else'admin'end from generate_series(101,105)n on conflict(id)do update set org_id=excluded.org_id,role=excluded.role;
 insert into public.properties(id,org_id,name)values(pg_temp.i(201),pg_temp.i(1),'Audit decision SQL property'),(pg_temp.i(202),pg_temp.i(2),'Audit decision other property');
+-- Exercise community access as well as the native operator role and request-owner checks.
+insert into public.community_access_grants(actor_id,property_id,capabilities,granted_by) values
+  (pg_temp.i(101),pg_temp.i(201),array['read','manage'],pg_temp.i(101)),
+  (pg_temp.i(102),pg_temp.i(201),array['read'],pg_temp.i(101)),
+  (pg_temp.i(104),pg_temp.i(201),array['read','manage'],pg_temp.i(101)),
+  (pg_temp.i(103),pg_temp.i(202),array['read','manage'],pg_temp.i(103));
 create function pg_temp.command(n int,input jsonb,a int default 101)returns jsonb language plpgsql as $$declare r jsonb;begin r:=public.decide_geo_operator(pg_temp.i(n),pg_temp.i(a),pg_temp.i(201),input);perform set_config('p11.geo_operator_scope','',true);return r;end$$;
 create function pg_temp.query_fields(text_value text default'Where is the fixture property?')returns jsonb language sql as $$select jsonb_build_object('text',text_value,'type','branded','geo','Fixture City','weight',1.2,'runCount',1,'isActive',true)$$;
 create function pg_temp.creation()returns jsonb language sql as $$select jsonb_build_object('operation','query_create','queries',jsonb_build_array(pg_temp.query_fields()),'sourceKind','manual','sourceEvidence','{}'::jsonb,'sourceHash',public.geo_operator_context(pg_temp.i(201))->>'hash')$$;
@@ -18,6 +24,8 @@ create function pg_temp.run_change(n int,op text,extra jsonb default'{}',which t
 set local role service_role;
 select pg_temp.check_it(public.geo_operator_query_valid(pg_temp.query_fields()),'valid query fields');
 select pg_temp.check_it(not public.geo_operator_query_valid(pg_temp.query_fields()||'{"weight":0}'),'invalid query weight held');
+select pg_temp.check_it(pg_temp.command(301,pg_temp.creation(),105)->>'state'='forbidden','an unassigned administrator in the same organization cannot configure audit');
+select pg_temp.check_it(pg_temp.read_it('queries',null,105)->>'state'='forbidden','an unassigned administrator cannot read audit queries');
 select pg_temp.check_it(pg_temp.command(301,pg_temp.creation(),102)->>'state'='forbidden','viewer cannot configure audit');
 select pg_temp.check_it(pg_temp.command(301,pg_temp.creation(),103)->>'state'='forbidden','other tenant cannot configure audit');
 insert into st values('input',pg_temp.creation());insert into st values('created',pg_temp.command(301,(select v from st where k='input')));

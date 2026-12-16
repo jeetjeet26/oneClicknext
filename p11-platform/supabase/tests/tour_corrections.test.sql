@@ -5,15 +5,19 @@ create function pg_temp.check(passed boolean,label text) returns void language p
  insert into checks values(label);
 end$$;
 DO $$
-declare p uuid:=gen_random_uuid(); other_p uuid:=gen_random_uuid(); actor uuid;
+declare p uuid:=gen_random_uuid(); other_p uuid:=gen_random_uuid(); actor uuid:=gen_random_uuid(); org uuid:=gen_random_uuid(); other_org uuid:=gen_random_uuid();
  l uuid; t uuid; request_id uuid; correction_id uuid; no_show_w uuid:=gen_random_uuid(); completed_w uuid:=gen_random_uuid();
  unrelated_w uuid:=gen_random_uuid(); live_workflow uuid; old_receipt uuid; original_event uuid; other_event uuid;
  source text; r jsonb; replay jsonb; saved_score uuid; old_score integer; manual_score integer; widget_score integer; n integer;
 begin
- select id into actor from public.profiles where org_id='22222222-2222-2222-2222-222222222222' order by id limit 1;
- if actor is null then raise exception 'Local fixture operator is required'; end if;
- insert into public.properties(id,name,org_id,settings) values(p,'Tour correction contract','22222222-2222-2222-2222-222222222222','{"timezone":"UTC"}'),
-   (other_p,'Tour correction forbidden',null,'{"timezone":"UTC"}');
+ insert into public.organizations(id,name) values(org,'Tour correction test organization'),(other_org,'Other organization');
+ insert into auth.users(id,email,email_confirmed_at) values(actor,actor::text||'@fixture.invalid',now());
+ insert into public.profiles(id,org_id,role) values(actor,org,'manager')
+   on conflict(id) do update set org_id=excluded.org_id,role=excluded.role;
+ insert into public.properties(id,name,org_id,settings) values(p,'Tour correction contract',org,'{"timezone":"UTC"}'),
+   (other_p,'Tour correction forbidden',other_org,'{"timezone":"UTC"}');
+ insert into public.community_access_grants(actor_id,property_id,capabilities,granted_by)
+   values(actor,p,array['read','manage'],actor);
  insert into public.workflow_definitions(id,property_id,name,trigger_on,steps,exit_conditions) values
  (no_show_w,p,'No-show fixture','tour_no_show','[{"delay_hours":24,"action":"email","template_slug":"missed"}]','["leased","lost"]'),
  (completed_w,p,'Completed fixture','tour_completed','[{"delay_hours":24,"action":"email","template_slug":"thanks"}]','["leased","lost"]'),

@@ -5,7 +5,7 @@ import {InventoryError} from '@/utils/knowledge/inventory'
 import {NextRequest,NextResponse} from 'next/server'
 import {createClient} from '@/utils/supabase/server'
 import {createServiceClient} from '@/utils/supabase/admin'
-import {validatePropertyAccess} from '@/utils/services/auth-guard'
+import {hasCommunityManagementGrant, validatePropertyAccess} from '@/utils/services/auth-guard'
 import {adminLimiter,getRateLimitKey,rateLimitHeaders} from '@/utils/services/rate-limiter'
 import {validateBody,adminConfigInitializeSchema,adminConfigUpdateSchema} from '@/utils/services/validation'
 import {actionHistoryDb} from '@/utils/actions/history'
@@ -38,6 +38,8 @@ async function handle(request:NextRequest,operation:'read'|'initialize'|'save'){
   const propertyId=input?.propertyId||new URL(request.url).searchParams.get('propertyId')
   if(!z.string().regex(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i).safeParse(propertyId).success)return NextResponse.json({error:'A valid property is required'},{status:400,headers})
   if(!(await validatePropertyAccess(user.id,propertyId!)).authorized)return NextResponse.json({error:'Forbidden'},{status:403,headers})
+  const managementGrant=await hasCommunityManagementGrant(user.id,propertyId!)
+  if(operation!=='read'&&!managementGrant)return NextResponse.json({error:messages.forbidden},{status:403,headers})
   const service=createServiceClient()
   const db=actionHistoryDb(service)
   const saved=operation==='read'?await db.rpc('read_luma_configuration',{p_property_id:propertyId!}):await db.rpc('save_recorded_luma_configuration',{
@@ -47,7 +49,7 @@ async function handle(request:NextRequest,operation:'read'|'initialize'|'save'){
   const result=saved.data
   const {data:profile,error:profileError}=await db.from('profiles').select('role').eq('id',user.id).single()
   if(profileError||!profile)throw new Error('Current configuration access could not be confirmed')
-  const canManage=['admin','manager'].includes(profile.role||'')
+  const canManage=managementGrant&&['admin','manager'].includes(profile.role||'')
   if(operation!=='read'&&!['applied','replayed'].includes(String(result.state))){
    return NextResponse.json({error:messages[String(result.state)]||'Configuration could not be saved.',code:result.state,actionEventId:result.actionEventId},{status:result.state==='forbidden'?403:409,headers})
   }

@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { createServiceClient } from '@/utils/supabase/admin'
 import { createHash } from 'node:crypto'
+import { followUpSave } from '@/utils/services/follow-up-editor'
 import { followUpDefaults } from '@/utils/services/follow-up-defaults'
 import { isDeliveryPaused } from '@/utils/services/delivery-guard'
 import { validatePropertyManagerAccess, validatePropertyAccess } from '@/utils/services/auth-guard'
@@ -16,23 +17,38 @@ import { unauthorized, forbidden, badRequest, serverError, rateLimited } from '@
 import { auditLog, getRequestIp } from '@/utils/services/audit-logger'
 
 async function workspace(service: ReturnType<typeof createServiceClient>, propertyId: string) {
-  const [definitions, content] = await Promise.all([
-    service
-      .from('workflow_definitions')
-      .select('*')
-      .eq('property_id', propertyId)
-      .order('created_at', { ascending: false })
-      .order('id'),
-    service
-      .from('follow_up_templates')
-      .select('slug,subject,body,channel,is_active')
-      .eq('property_id', propertyId)
-      .order('slug'),
-  ])
-  if (definitions.error || content.error) throw new Error('The follow-ups could not be loaded.')
-  const workflows = definitions.data || [],
-    templates = content.data || []
-  const revision = createHash('sha256').update(JSON.stringify({ propertyId, workflows, templates })).digest('hex')
+  const definitions = await service
+    .from('workflow_definitions')
+    .select('*')
+    .eq('property_id', propertyId)
+    .order('created_at', { ascending: false })
+    .order('id')
+  if (definitions.error) throw new Error('The follow-ups could not be loaded.')
+  const workflows = definitions.data || []
+  // Older revisions may still be referenced by delivery receipts. Do not
+  // return their content or let them crowd current messages out of a page.
+  const slugs = new Set<string>()
+  const rows = workflows.length ? workflows : followUpDefaults(propertyId).workflows
+  for (const row of rows) {
+    if (!Array.isArray(row.steps)) continue
+    for (const step of row.steps) {
+      if (step && typeof step === 'object' && !Array.isArray(step) && typeof step.template_slug === 'string')
+        slugs.add(step.template_slug)
+    }
+  }
+  const content = slugs.size
+    ? await service
+        .from('follow_up_templates')
+        .select('slug,subject,body,channel,is_active')
+        .eq('property_id', propertyId)
+        .in('slug', [...slugs])
+        .order('slug')
+    : { data: [], error: null }
+  if (content.error) throw new Error('The follow-up messages could not be loaded.')
+  const templates = content.data || []
+  const revision = createHash('sha256')
+    .update(JSON.stringify({ propertyId, workflows, templates }))
+    .digest('hex')
   return { workflows, templates, revision }
 }
 
@@ -123,7 +139,8 @@ export async function POST(req: NextRequest) {
     const serviceClient = createServiceClient()
 
     if (!(await validatePropertyManagerAccess(user.id, propertyId)).authorized) return forbidden()
-    if (rawBody.is_active === true) return badRequest('Save the draft and review its messages before activation.')
+    if (rawBody.is_active === true)
+      return badRequest('Save the draft and review its messages before activation.')
     // If seedDefaults is true, create the 3 default workflow templates
     if (seedDefaults) {
       const { templates: defaultTemplates, workflows: defaultWorkflows } = followUpDefaults(propertyId)
@@ -135,10 +152,12 @@ export async function POST(req: NextRequest) {
       if (existing.error) return serverError(existing.error)
       if (existing.data?.length) return badRequest('Follow-ups already exist. Refresh to review them.')
       // Insert templates (ignore conflicts)
-      const { error: templatesError } = await serviceClient.from('follow_up_templates').upsert(defaultTemplates, {
-        onConflict: 'property_id,slug',
-        ignoreDuplicates: true,
-      })
+      const { error: templatesError } = await serviceClient
+        .from('follow_up_templates')
+        .upsert(defaultTemplates, {
+          onConflict: 'property_id,slug',
+          ignoreDuplicates: true,
+        })
 
       if (templatesError) return serverError(templatesError)
 
@@ -222,7 +241,9 @@ export async function PATCH(req: NextRequest) {
     if (authError || !user) return unauthorized()
 
     const body = await req.json()
-    // Legacy editors can still update a draft or pause a running sequence.
+    const edit = body.edits === undefined ? null : followUpSave.safeParse(body)
+    if (edit && !edit.success) return badRequest('Check the times, message text and personalization fields.')
+    // Legacy editors can still update metadata or pause a running sequence.
     // Publishing or changing a live message always requires a new review.
     if (typeof body.workflowId === 'string' && body.workflowIds === undefined) {
       if (body.is_active !== undefined && body.is_active !== false)
@@ -240,15 +261,15 @@ export async function PATCH(req: NextRequest) {
       const parsed = validateBody({ ...body, propertyId: row.property_id }, workflowCreateSchema)
       if (!parsed.success) return badRequest(parsed.error)
       const { name, description, steps, exit_conditions, is_active } = parsed.data
-      if (row.is_active && is_active !== false) return badRequest('Pause the follow-up before editing the draft.')
-      if (steps?.length === 0) return badRequest('Include at least one step.')
+      if (row.is_active && is_active !== false)
+        return badRequest('Pause the follow-up before editing the draft.')
+      if (steps || exit_conditions)
+        return badRequest('Open Follow-up workflows to review and edit this sequence.')
       let query = service
         .from('workflow_definitions')
         .update({
           name,
           description,
-          steps,
-          exit_conditions,
           is_active: false,
           updated_at: new Date().toISOString(),
         })
@@ -274,21 +295,39 @@ export async function PATCH(req: NextRequest) {
       workflowIds.some((id) => typeof id !== 'string') ||
       new Set(workflowIds).size !== workflowIds.length ||
       typeof revision !== 'string' ||
-      typeof is_active !== 'boolean'
+      (!edit && typeof is_active !== 'boolean')
     )
       return badRequest('Choose the reviewed follow-ups and action.')
     if (!(await validatePropertyManagerAccess(user.id, propertyId)).authorized) return forbidden()
     const service = createServiceClient()
     const saved = await workspace(service, propertyId)
     const changed = () =>
-      NextResponse.json({ error: 'A follow-up changed. Refresh to review the current messages.' }, { status: 409 })
+      NextResponse.json(
+        { error: 'A follow-up changed. Refresh to review the current messages.' },
+        { status: 409 },
+      )
     const chosen = saved.workflows.filter((w) => workflowIds.includes(w.id))
     if (
       saved.revision !== revision ||
       chosen.length !== workflowIds.length ||
-      chosen.some((w) => !!w.is_active === is_active)
+      chosen.some((w) => (edit ? w.is_active !== false : !!w.is_active === is_active))
     )
       return changed()
+    if (edit?.success) {
+      const steps = chosen[0].steps
+      if (
+        !Array.isArray(steps) ||
+        steps.length !== edit.data.edits.length ||
+        steps.some(
+          (step, index) =>
+            !step ||
+            typeof step !== 'object' ||
+            Array.isArray(step) ||
+            step.action !== edit.data.edits[index].action,
+        )
+      )
+        return badRequest('Edit the timing and text of the existing steps only.')
+    }
     if (is_active) {
       if (body.activateReviewed !== true)
         return badRequest('Review and authorize these messages before activation.')
@@ -301,7 +340,8 @@ export async function PATCH(req: NextRequest) {
             return (
               step.action !== 'wait' &&
               !saved.templates.some(
-                (t) => t.slug === step.template_slug && t.channel === step.action && t.is_active && t.body?.trim(),
+                (t) =>
+                  t.slug === step.template_slug && t.channel === step.action && t.is_active && t.body?.trim(),
               )
             )
           })
@@ -309,22 +349,32 @@ export async function PATCH(req: NextRequest) {
           return badRequest('Review missing or inactive message templates before activation.')
       }
     }
-    const { data, error } = await service
-      .from('workflow_definitions')
-      .update({ is_active, updated_at: new Date().toISOString() })
-      .eq('property_id', propertyId)
-      .in('id', workflowIds)
-      .eq('is_active', !is_active)
-      .select('id')
+    const action = edit ? 'edit' : is_active ? 'activate' : 'pause'
+    const { data, error } = await service.rpc('review_followup_workflows', {
+      p_actor_id: user.id,
+      p_property_id: propertyId,
+      p_action: action,
+      p_expected: chosen,
+      p_templates: saved.templates,
+      p_edits: edit?.success ? edit.data.edits : [],
+    })
+    if (error?.code === '22023' || data === 'invalid') return badRequest('Check each step and its message.')
     if (error) return serverError(error)
-    if (data?.length !== chosen.length) return changed()
+    if (data === 'forbidden') return forbidden()
+    if (data === 'enrolled')
+      return NextResponse.json(
+        { error: 'This sequence has active or paused leads. Their messages and timing are protected.' },
+        { status: 409 },
+      )
+    if (data === 'unchanged') return badRequest('Make a change before saving.')
+    if (data !== 'saved') return changed()
     auditLog({
       eventType: 'workflow_triggered',
       userId: user.id,
       propertyId,
-      details: { action: is_active ? 'activate_reviewed' : 'pause', workflowIds },
+      details: { action: is_active ? 'activate_reviewed' : action, workflowIds },
     })
-    return NextResponse.json({ success: true, updated: data.length })
+    return NextResponse.json({ success: true, updated: chosen.length })
   } catch (error) {
     return serverError(error)
   }

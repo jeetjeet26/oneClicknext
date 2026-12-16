@@ -48,7 +48,7 @@ export function FunnelSummary({
         {leasing
           ? "From inquiry to lease"
           : scope === "for_sale"
-            ? "From inquiry to appointment"
+            ? sales ? "From inquiry to closing" : "From inquiry to appointment"
             : "Inquiry outcomes"}
       </h2>
       <p className="mt-2 text-sm leading-6 text-slate-600">

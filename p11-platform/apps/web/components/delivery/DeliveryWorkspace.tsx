@@ -1,6 +1,7 @@
 "use client";
 import { draftForRequest, recoveryInput, savedState } from "@/utils/delivery/recovery";
-import {reportOutcomeScope} from "@/utils/delivery/outcome-scope";
+import { useSearchParams } from "next/navigation";
+import { inquiryOutcomesHref, reportOutcomeScope } from "@/utils/delivery/outcome-scope";
 import { FunnelSummary } from "@/components/client-portal/FunnelSummary";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +20,10 @@ const tabs = {
 } as const;
 export function DeliveryWorkspace() {
   const { currentProperty, hasLoadedProperties } = usePropertyContext();
+  const params = useSearchParams();
+  const initialTab = params.get("tab") === "outcomes" ? "outcomes" : "reports";
+  const salesLeadId = initialTab === "outcomes" && params.get("propertyId") === currentProperty.id
+    && reportOutcomeScope(currentProperty.model) === "for_sale" ? params.get("lead") : null;
   return (
     <div className="mx-auto max-w-6xl">
       <div className="mb-7">
@@ -32,8 +37,10 @@ export function DeliveryWorkspace() {
       </div>
       {hasLoadedProperties && currentProperty.id ? (
         <WorkspaceBody
-          key={currentProperty.id}
+          key={[currentProperty.id, initialTab, salesLeadId].join("/")}
           propertyId={currentProperty.id}
+          initialTab={initialTab}
+          salesLeadId={salesLeadId}
         />
       ) : (
         <p>Select a property to get started.</p>
@@ -56,11 +63,15 @@ async function request(url: string, init?: RequestInit) {
     );
   return d;
 }
-function WorkspaceBody({ propertyId }: { propertyId: string }) {
+function WorkspaceBody({ propertyId, initialTab, salesLeadId }: {
+  propertyId: string;
+  initialTab: keyof typeof tabs;
+  salesLeadId: string | null;
+}) {
   const { currentProperty } = usePropertyContext();
   const [data, setData] = useState<Workspace | null>(null),
     [editing, setEditing] = useState<string | null>(null),
-    [tab, setTab] = useState<keyof typeof tabs>("reports"),
+    [tab, setTab] = useState<keyof typeof tabs>(initialTab),
     [offset, setOffset] = useState(0),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -77,7 +88,8 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
     const g = ++generation.current;
     const d = await request(
       "/api/delivery?" +
-        new URLSearchParams({ propertyId, offset: String(offset), search }),
+        new URLSearchParams({ propertyId, offset: String(offset), search,
+          ...(salesLeadId ? { leadId: salesLeadId } : {}) }),
     );
     if (d.propertyId !== propertyId || d.state !== "ready")
       throw Error("The response does not match this property.");
@@ -90,7 +102,7 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
       setDraft(saved ? draftForRequest(sessionStorage.getItem(`p11.delivery.v1:${d.actorId}:${propertyId}:month`), saved) : null);
       setPending(saved && /^[a-f0-9-]{36}$/.test(saved) ? saved : null);
     }
-  }, [propertyId, offset, search]);
+  }, [propertyId, offset, search, salesLeadId]);
   useEffect(() => {
     alive.current = true;
     void refresh().catch((e) => {
@@ -137,12 +149,18 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
     if (!data || pending || lock.current) return false;
     let success = false;
     await run(async () => {
-      const c = deliveryCommand.parse({
+      const parsed = deliveryCommand.safeParse({
         requestId: crypto.randomUUID(),
         expectedActorId: data.actorId,
         propertyId,
         input,
       });
+      if (!parsed.success) {
+        throw Error(input.operation === "outcomes"
+          ? "Check the inquiry, outcome, date and source reference. Use at least three characters for the reference."
+          : "Review the required fields before saving.");
+      }
+      const c = parsed.data;
       sessionStorage.setItem(key, c.requestId);
       setUnrecorded(false);
       setDraft(input.operation === "report_draft" ? input : null);
@@ -259,6 +277,11 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
           </button>
         </div>
       </div>
+      {salesLeadId && tab === "outcomes" && (
+        <Link className="mb-4 inline-block text-sm underline" href={inquiryOutcomesHref(propertyId)}>
+          View all inquiry outcomes
+        </Link>
+      )}
       {editing && <p role="status" className="mb-4 text-sm text-amber-900">Save or discard the open report edits before switching reports or refreshing.</p>}
       {error && (
         <p
@@ -299,11 +322,12 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
         <>
           {tab === "outcomes" && (
             <>
-              <FunnelSummary scope={reportOutcomeScope(currentProperty.model)}
+              {!salesLeadId && <FunnelSummary scope={reportOutcomeScope(currentProperty.model)}
                 current={data.funnel}
                 previous={data.previousFunnel}
-              />
+              />}
               <OutcomesPanel
+                salesLeadId={salesLeadId}
                 data={data}
                 disabled={disabled}
                 save={save}

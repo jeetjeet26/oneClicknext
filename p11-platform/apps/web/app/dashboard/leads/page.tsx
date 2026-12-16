@@ -1,4 +1,5 @@
 'use client';
+import { inquiryOutcomesHref, reportOutcomeScope } from '@/utils/delivery/outcome-scope'
 import { leadCsv, loadExportRows } from '@/utils/leads/export'
 import { pageSelection, pageAfterRefresh, leadStage } from '@/utils/leads/lead-queue'
 import { LeadSyncReview, readDestination } from '@/components/leads/LeadSyncReview'
@@ -879,6 +880,16 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
                 </div>
               </div>
 
+              {reportOutcomeScope(currentProperty.model) === 'for_sale' && (
+                <div className="space-y-2 text-sm">
+                  <h4 className="font-medium">Sales outcomes</h4>
+                  <p className="text-muted-foreground">Use the signed contract or closing record to confirm the date. Sales outcomes are separate from lead status.</p>
+                  {controller.canManage
+                    ? <a className="console-action" href={inquiryOutcomesHref(propertyId, lead.id)}>Record a contract or closing</a>
+                    : <a className="underline" href={inquiryOutcomesHref(propertyId)}>View inquiry outcomes</a>}
+                </div>
+              )}
+
               {/* Quick Actions */}
               <div>
                 <h4 className="text-sm font-medium text-card-foreground mb-3">Quick actions</h4>
@@ -1246,7 +1257,10 @@ function LeadsWorkspace() {
         {(filtered||order!=='newest')&&<button onClick={()=>{setCreatedFrom('');setCreatedThrough('');setSourceFilter('all');setSearch('');setStatusFilter('all');setOrder('newest');resetScope()}} className="px-2 py-2 text-sm underline">Clear filters</button>}
         {(createdFrom||createdThrough||search||sourceFilter!=='all')&&<p className="w-full text-xs text-muted-foreground">Stage totals include all community leads.</p>}
       </div>}
-      {model==='for_sale'&&<p className="text-sm text-muted-foreground sm:col-span-3">Check the sales CRM for contracts and closed sales.</p>}
+      {reportOutcomeScope(currentProperty.model)==='for_sale'&&<p className="text-sm text-muted-foreground sm:col-span-3">
+        <a className="underline" href={inquiryOutcomesHref(currentProperty.id)}>View contracts and closed sales</a> in Inquiry outcomes.
+        {recordController.canManage && ' Open a lead to record a verified date.'}
+      </p>}
       {rows.length>0&&recordController.canManage&&data?.crmState==='ready'&&<div className="flex flex-wrap items-center gap-3 border-t border-border pt-3 text-sm sm:col-span-3 sm:border-t-0 sm:pt-1">
             {canManage&&<label className="flex items-center gap-2"><input type="checkbox" ref={el=>{if(el)el.indeterminate=mixed}} checked={checked} onChange={()=>setSelectedLeads(new Set(checked?[]:rows.map(l=>l.id)))} className="h-5 w-5"/>Select page</label>}
             {canManage&&unsynced.length>0&&<button className="underline" onClick={()=>setSelectedLeads(new Set(unsynced.map(l=>l.id)))}>Select unsynced on page ({unsynced.length})</button>}

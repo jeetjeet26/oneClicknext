@@ -4,6 +4,10 @@ create function pg_temp.check(passed boolean,label text) returns void language p
 create function pg_temp.fixture() returns jsonb language plpgsql as $$
 declare p uuid:=gen_random_uuid();l uuid:=gen_random_uuid();w uuid:=gen_random_uuid();definition uuid:=gen_random_uuid();template uuid:=gen_random_uuid();begin
  insert into public.properties(id,name,org_id,settings) values(p,'Follow-up SQL fixture','22222222-2222-2222-2222-222222222222','{"timezone":"UTC","tour_booking_url":"https://example.invalid/tours"}');
+ insert into public.community_access_grants(actor_id,property_id,capabilities,granted_by)
+   select id,p,array['read','manage'],id from public.profiles
+   where org_id='22222222-2222-2222-2222-222222222222' and role='admin' order by id limit 1
+   on conflict(actor_id,property_id) do update set capabilities=excluded.capabilities;
  insert into public.leads(id,property_id,first_name,email,phone,status)values(l,p,'Followup','followup@example.invalid','+15550000000','new');
  insert into public.follow_up_templates(id,property_id,slug,name,channel,body,subject,is_active)values(template,p,'fixture','Fixture','email','Hi {first_name}','Fixture subject',true);
  insert into public.workflow_definitions(id,property_id,name,trigger_on,steps,exit_conditions,is_active)values(definition,p,'Fixture','lead_created','[{"id":0,"delay_hours":0,"action":"email","template_slug":"fixture"},{"id":1,"delay_hours":24,"action":"wait"}]','["leased","lost"]',true);
@@ -13,7 +17,7 @@ end$$;
 DO $$
 declare f jsonb;p uuid;l uuid;w uuid;d jsonb;delivery uuid;token uuid;oldtoken uuid;actor uuid;request uuid;input jsonb;result jsonb;due timestamptz;i integer;scenario text;
 begin
- select id into actor from public.profiles where org_id='22222222-2222-2222-2222-222222222222' order by id limit 1;
+ select id into actor from public.profiles where org_id='22222222-2222-2222-2222-222222222222' and role='admin' order by id limit 1;
  f:=pg_temp.fixture();p:=(f->>'p')::uuid;l:=(f->>'l')::uuid;w:=(f->>'w')::uuid;
  select next_action_at into due from public.lead_workflows where id=w;
  perform pg_temp.check(public.control_lead_workflow(p,l,w,gen_random_uuid(),'pause')->>'state'='forbidden','control requires organization actor');

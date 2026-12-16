@@ -64,9 +64,12 @@ export function OutcomesPanel({
   save,
   search,
   setSearch,
-}: Props & { search: string; setSearch: (s: string) => void }) {
+  salesLeadId,
+}: Props & { search: string; setSearch: (s: string) => void; salesLeadId: string | null }) {
   const { currentProperty } = usePropertyContext();
   const scope = reportOutcomeScope(currentProperty.model);
+  const salesLead = salesLeadId && scope === "for_sale"
+    ? data.leads.find(l => l.id === salesLeadId) : undefined;
   const [preview, setPreview] = useState<OutcomeInput[]>([]),
     [csvError, setCsvError] = useState("");
   function template() {
@@ -86,6 +89,24 @@ export function OutcomesPanel({
   }
   return (
     <div className="space-y-5">
+      {salesLeadId ? (
+        <section className={panel + " max-w-xl"}>
+          <h2 className="text-lg font-medium">Record a contract or closing</h2>
+          {!data.canManage ? (
+            <p className="mt-2 text-sm">A manager with access to this community can record a sale.</p>
+          ) : !salesLead ? (
+            <p className="mt-2 text-sm" role="alert">This inquiry is unavailable in this community. Reopen it from Leads.</p>
+          ) : (
+            <>
+              <p className="mt-2 font-medium">{salesLead.name || "Unnamed inquiry"} · {date(salesLead.created_at)}</p>
+              <p className="mt-2 text-sm text-slate-600">
+                Check the date against the signed contract or closing record. Saving updates reporting only. No follow-up is sent.
+              </p>
+              <OutcomeForm data={data} disabled={disabled} save={save} salesLead={salesLead} />
+            </>
+          )}
+        </section>
+      ) : (
       <div className="grid gap-5 lg:grid-cols-2">
         <section className={panel}>
           <h2 className="text-lg font-medium">Record an inquiry outcome</h2>
@@ -206,13 +227,14 @@ export function OutcomesPanel({
           )}
         </section>
       </div>
+      )}
       <h2 className="text-lg font-medium">
-        Recorded outcomes ({data.outcomeTotal})
+        {salesLeadId ? "All community outcomes" : "Recorded outcomes"} ({data.outcomeTotal})
       </h2>
       {!data.outcomes.length && (
         <Empty>
           No staff-reported outcomes on this page. Existing bookings are
-          already included in the cohort above.
+          included automatically in reporting.
         </Empty>
       )}
       {data.outcomes.map((o) => (
@@ -283,7 +305,8 @@ function OutcomeForm({
   disabled,
   save,
   item,
-}: Props & { item?: Outcome }) {
+  salesLead,
+}: Props & { item?: Outcome; salesLead?: Workspace["leads"][number] }) {
   const {currentProperty} = usePropertyContext();
   const scope = reportOutcomeScope(currentProperty.model);
   return (
@@ -298,7 +321,7 @@ function OutcomeForm({
             operation: "outcomes",
             rows: [
               {
-                leadId: item?.lead_id ?? value(f, "leadId"),
+                leadId: item?.lead_id ?? salesLead?.id ?? value(f, "leadId"),
                 stage:
                   item?.stage ?? (value(f, "stage") as OutcomeInput["stage"]),
                 occurredOn: value(f, "occurredOn"),
@@ -316,7 +339,7 @@ function OutcomeForm({
       <fieldset className="space-y-4" disabled={disabled}>
         {!item && (
           <>
-            <Label text="Inquiry">
+            {!salesLead && <Label text="Inquiry">
               <select className={field} name="leadId" required defaultValue="">
                 <option value="">Choose an inquiry</option>
                 {data.leads.map((l) => (
@@ -326,10 +349,12 @@ function OutcomeForm({
                   </option>
                 ))}
               </select>
-            </Label>
+            </Label>}
             <Label text="Outcome">
-              <select className={field} name="stage">
-                {Object.entries(stageLabels(scope)).filter(([id]) => supportsOutcome(scope, id)).map(([id, label]) => (
+              <select className={field} name="stage" required>
+                {salesLead && <option value="">Choose the verified outcome</option>}
+                {Object.entries(stageLabels(scope)).filter(([id]) => supportsOutcome(scope, id)
+                  && (!salesLead || id === "contract" || id === "closing")).map(([id, label]) => (
                   <option value={id} key={id}>
                     {label}
                   </option>
@@ -343,7 +368,8 @@ function OutcomeForm({
             className={field}
             type="date"
             name="occurredOn"
-            defaultValue={item?.occurred_on ?? data.funnel.end}
+            defaultValue={item?.occurred_on ?? (salesLead ? "" : data.funnel.end)}
+            min={salesLead ? new Date(salesLead.created_at).toISOString().slice(0, 10) : undefined}
             max={data.funnel.end}
             required
           />
@@ -353,7 +379,7 @@ function OutcomeForm({
             className={field}
             name="reference"
             defaultValue={item?.reference ?? ""}
-            placeholder="For example: reviewed CRM record or visit log"
+            placeholder={salesLead ? "Reviewed CRM deal ID or file reference" : "Reviewed CRM record or visit log"}
             minLength={3}
             maxLength={500}
             required

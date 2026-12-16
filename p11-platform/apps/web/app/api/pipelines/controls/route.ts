@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { hasCommunityManagementGrant } from '@/utils/services/auth-guard';
 import { pipelineRead, pipelineCommand } from '@/utils/pipelines/contracts';
 import { pipelineActor, pipelineRpc, InventoryError } from '@/utils/pipelines/store';
 import { requireTeamOrigin, teamBody, teamHeaders as headers } from '@/utils/team/http';
@@ -10,7 +11,9 @@ export async function GET(req: Request) {
         if (!parsed.success)
             throw new InventoryError('Choose a property and valid import history.', 400);
         const { propertyId, ...input } = parsed.data, actorId = await pipelineActor(propertyId);
-        return NextResponse.json({ ...await pipelineRpc('read_pipelines', { p_actor_id: actorId, p_property_id: propertyId, p_input: input }), actorId }, { headers });
+        const result = await pipelineRpc('read_pipelines', { p_actor_id: actorId, p_property_id: propertyId, p_input: input });
+        if (result.canManage === true) result.canManage = await hasCommunityManagementGrant(actorId, propertyId);
+        return NextResponse.json({ ...result, actorId }, { headers });
     }
     catch (e) {
         return failure(e);

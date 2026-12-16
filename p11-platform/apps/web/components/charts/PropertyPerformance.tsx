@@ -10,6 +10,8 @@ import { DateRangePicker, NaturalLanguageQuery, CampaignTable, CampaignDetailDra
 import { RefreshCw, AlertCircle, ArrowLeftRight, CalendarClock, ChevronDown, ChevronUp, Table, Upload, Download, } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Ga4Traffic } from './Ga4Traffic';
+import { CampaignImportNotice } from './CampaignImportNotice';
+import type { CampaignImportStatus } from '@/utils/analytics/campaign-imports';
 import { ReportCoverage } from './ReportCoverage';
 import { completedPeriod, connectionsHref, isoDay, readReportScope, reportHref, type ReportScope } from '@/utils/analytics/reporting-period';
 
@@ -18,6 +20,7 @@ import { getMarketingChannelLabel } from '@/utils/analytics/channel-identity';
 type AnalyticsData = BiReport & {
     sourceHash: string;
     actorId: string;
+    importStatus?: CampaignImportStatus;
 };
 type Campaign = BiCampaign;
 function PropertyBI({ scope }: { scope: ReportScope }) {
@@ -194,7 +197,8 @@ function PropertyBI({ scope }: { scope: ReportScope }) {
       <Link className="inline-block text-sm underline" href={`/dashboard/portfolio?${new URLSearchParams({
         propertyId:currentProperty.id,start,end,source:'campaigns',...selectedSegment(scope)
       })}`}>Ask the portfolio assistant about these campaigns</Link>
-      {data && <ReportCoverage coverage={data.coverage} scope={scope} previous={compareEnabled} />}
+      {hasData && <CampaignImportNotice status={data.importStatus} hasData />}
+      {data && (hasData || data.coverage.accounts.length > 0) && <ReportCoverage coverage={data.coverage} scope={scope} previous={compareEnabled} />}
       {data && targetCampaign && !selectedCampaign && <p role="status">This campaign has no matching record in the selected account and period. Check the saved evidence and filters.</p>}
 
       {/* Error State */}
@@ -241,8 +245,7 @@ function PropertyBI({ scope }: { scope: ReportScope }) {
 
       {!loading && !error && !hasData && (
         <section className="console-panel space-y-3 p-5">
-          <h2 className="text-xl font-semibold">No matching campaign records</h2>
-          <p>Check the date range and filters first. Then review how the accounts are linked and when each last imported.</p>
+          <CampaignImportNotice status={data?.importStatus} hasData={false} />
           <div className="flex flex-wrap gap-3">
             <button type="button" className="console-action" onClick={() => {
               const range = completedPeriod()

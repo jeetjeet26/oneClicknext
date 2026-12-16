@@ -1,5 +1,6 @@
 import { beforeEach, it, expect, vi } from 'vitest';
-const mocked = vi.hoisted(() => ({ actor: vi.fn(), rpc: vi.fn() }));
+const mocked = vi.hoisted(() => ({ actor: vi.fn(), rpc: vi.fn(), manage: vi.fn() }));
+vi.mock('@/utils/services/auth-guard', () => ({ hasCommunityManagementGrant: mocked.manage }));
 vi.mock('@/utils/pipelines/store', async () => { const { InventoryError } = await import('@/utils/knowledge/inventory'); return { InventoryError, pipelineActor: mocked.actor, pipelineRpc: mocked.rpc }; });
 import { GET, POST } from './route';
 import { InventoryError } from '@/utils/knowledge/inventory';
@@ -15,3 +16,11 @@ it.each([{ ...body, connectionIds: [] }, { ...body, connectionIds: [id, id] }, {
 it('bounds request bodies and sanitizes unknown failures', async () => { expect((await POST(post({ large: 'x'.repeat(17000) }))).status).toBe(413); mocked.rpc.mockRejectedValue(new Error('PRIVATE')); const r = await POST(post()); expect(r.status).toBe(503); expect(await r.text()).not.toContain('PRIVATE'); });
 it('reads a complete page with the supplied drift fingerprint', async () => { await GET(new Request(`http://localhost/api/pipelines/controls?propertyId=${propertyId}&kind=history&id=${id}&offset=20&expectedHash=${'a'.repeat(64)}`)); expect(mocked.rpc.mock.calls[0][1].p_input).toMatchObject({ kind: 'history', id, offset: 20, expectedHash: 'a'.repeat(64) }); });
 it('requires an identity for non-list reads', async () => { expect((await GET(new Request(`http://localhost/api/pipelines/controls?propertyId=${propertyId}&kind=job`))).status).toBe(400); });
+
+it.each([true, false])('matches import controls to the management grant (%s)', async grant => {
+    mocked.rpc.mockResolvedValueOnce({ state: 'ready', propertyId, canManage: true });
+    mocked.manage.mockResolvedValueOnce(grant);
+    const response = await GET(new Request('http://localhost/api/pipelines/controls?propertyId=' + propertyId));
+    expect(await response.json()).toMatchObject({ canManage: grant });
+    expect(mocked.manage).toHaveBeenCalledExactlyOnceWith(actor, propertyId);
+});

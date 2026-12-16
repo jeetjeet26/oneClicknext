@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { hasCommunityManagementGrant } from '@/utils/services/auth-guard';
 import { leadRecordRead, leadRecordCommand, contactError } from '@/utils/leads/record-contracts';
 import { leadRecordActor, leadRecordRpc, InventoryError, LeadRecordError } from '@/utils/leads/record-store';
 import { requireTeamOrigin, teamBody, teamHeaders as headers } from '@/utils/team/http';
@@ -11,6 +12,8 @@ export async function GET(req: Request) {
             throw new InventoryError('Choose a property and valid lead history or filters.', 400);
         const { propertyId, ...input } = parsed.data, actorId = await leadRecordActor(propertyId);
         const result = await leadRecordRpc('read_lead_records', { p_actor_id: actorId, p_property_id: propertyId, p_input: input });
+        // A manager can have a read-only grant for this particular community.
+        if (result.canManage === true) result.canManage = await hasCommunityManagementGrant(actorId, propertyId);
         if ((input.createdFrom || input.createdThrough) && result.dateFilters !== true)
             throw new InventoryError('Date filtering is unavailable. Clear the dates to view all leads.', 503);
         return NextResponse.json({ ...result, actorId }, { headers });

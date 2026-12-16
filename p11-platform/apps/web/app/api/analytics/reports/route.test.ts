@@ -1,11 +1,12 @@
 import{beforeEach,describe,it,expect,vi}from'vitest'
-const mocked=vi.hoisted(()=>({actor:vi.fn(),rpc:vi.fn(),current:vi.fn()}))
+const mocked=vi.hoisted(()=>({actor:vi.fn(),rpc:vi.fn(),current:vi.fn(),imports:vi.fn()}))
 vi.mock('@/utils/analytics/report-store',async()=>{const{InventoryError}=await import('@/utils/knowledge/inventory');return{BiError:InventoryError,biActor:mocked.actor,biRpc:mocked.rpc,currentBiReport:mocked.current}})
+vi.mock('@/utils/analytics/campaign-imports',()=>({readCampaignImports:mocked.imports}))
 import{GET,POST}from'./route'
 import{InventoryError}from'@/utils/knowledge/inventory'
 const propertyId='33333333-3333-3333-3333-333333333333',actor='11111111-1111-1111-1111-111111111111',id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const post=(body:unknown,origin='http://localhost')=>new Request('http://localhost/api/analytics/reports',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)})
-beforeEach(()=>{vi.clearAllMocks();mocked.actor.mockResolvedValue(actor);mocked.rpc.mockResolvedValue({state:'saved',propertyId,id,status:'cancelled'});mocked.current.mockResolvedValue({propertyId,actorId:actor})})
+beforeEach(()=>{vi.clearAllMocks();mocked.actor.mockResolvedValue(actor);mocked.rpc.mockResolvedValue({state:'saved',propertyId,id,status:'cancelled'});mocked.current.mockResolvedValue({propertyId,actorId:actor,coverage:{records:0}});mocked.imports.mockResolvedValue({state:'unknown'})})
 describe('scoped report API',()=>{
  it('rejects a cross-origin mutation before reading credentials',async()=>{expect((await POST(post({operation:'cancel',propertyId,id,expectedActorId:actor},'https://other.test'))).status).toBe(403);expect(mocked.rpc).not.toHaveBeenCalled();expect(mocked.actor).not.toHaveBeenCalled()})
  it('requires authentication for reads',async()=>{mocked.actor.mockRejectedValue(new InventoryError('Sign in.',401));expect((await GET(new Request(`http://localhost/api/analytics/reports?propertyId=${propertyId}&kind=history`))).status).toBe(401);expect(mocked.rpc).not.toHaveBeenCalled()})
@@ -27,4 +28,20 @@ it('projects only coverage through the scoped connection handoff', async () => {
   const response = await GET(new Request(`http://localhost/api/analytics/reports?kind=coverage&propertyId=${propertyId}&startDate=2026-08-01&endDate=2026-08-31`))
   expect(mocked.actor).toHaveBeenCalledWith(propertyId)
   expect(await response.json()).toEqual({propertyId,coverage})
+})
+
+it('binds import status to the authorized current report and keeps it out of its saved source', async () => {
+  const filters = { startDate:'2026-12-09', endDate:'2026-12-15', channel:'google_ads', account:'1234567890', compare:false }
+  mocked.current.mockResolvedValueOnce({ propertyId, source:{ filters }, coverage:{ records:0 } })
+  mocked.imports.mockResolvedValueOnce({ state:'empty' })
+  const response = await GET(new Request(`http://localhost/api/analytics/reports?propertyId=${propertyId}&startDate=2026-12-09&endDate=2026-12-15&channel=google_ads&account=1234567890`))
+  expect(mocked.imports).toHaveBeenCalledWith(propertyId,filters,0)
+  expect(await response.json()).toEqual({ propertyId, source:{ filters }, coverage:{ records:0 }, importStatus:{ state:'empty' } })
+})
+
+it('does not query provider receipts after a denied report read', async () => {
+  mocked.current.mockRejectedValueOnce(new InventoryError('Access changed.',403))
+  const response = await GET(new Request(`http://localhost/api/analytics/reports?propertyId=${propertyId}&startDate=2026-12-09&endDate=2026-12-15`))
+  expect(response.status).toBe(403)
+  expect(mocked.imports).not.toHaveBeenCalled()
 })

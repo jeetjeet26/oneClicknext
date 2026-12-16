@@ -40,11 +40,25 @@ do $$declare f fixture;v_preview jsonb;v_input jsonb;v_other jsonb;v_r jsonb;v_i
  v_r:=public.create_property_from_setup(f.target_id,f.actor,v_input);perform pg_temp.check(v_r->>'state'='replayed'and(select count(*)=9 from public.onboarding_tasks where property_id=f.target_id),'lost-reply recovery survives later template edits without duplicate tasks');
  perform pg_temp.check(public.create_property_from_setup(f.target_id,f.actor,jsonb_set(v_input,'{profile,name}','"Different creation"'))->>'state'='request_conflict','a pending identity cannot silently become a second creation');
  perform pg_temp.check(public.read_property_creation(f.target_id,f.actor)->>'propertyId'=f.target_id::text,'pending request can be recovered without retained browser form text');
- insert into public.property_contacts(property_id,contact_type,name,email,is_primary)
- values(f.target_id,'primary','New primary contact','new-primary@example.test',true);
- v_baseline:=public.read_property_setup(f.target_id,f.actor);v_other:=(v_baseline->'snapshot')||jsonb_build_object('expectedHash',v_baseline->>'snapshotHash','reason','Finish reviewed property setup','completeOnboarding',true);
+ begin
+   insert into public.property_contacts(property_id,contact_type,name,email,is_primary)
+     values(f.target_id,'primary','Unrecorded contact','unrecorded@example.test',true);
+   raise exception 'Unrecorded contact insertion should fail';
+ exception when raise_exception then
+   if sqlerrm <> 'Use the recorded property editor to change saved property details' then raise; end if;
+ end;
+ -- A primary contact must be added through the recorded setup editor, just as in the application.
+ v_baseline:=public.read_property_setup(f.target_id,f.actor);
+ perform pg_temp.check(v_baseline->>'state'='ready' and v_baseline#>'{snapshot,contacts}'='[]'::jsonb,'the new community starts with an editable, empty contact list');
+ v_other:=(v_baseline->'snapshot')||jsonb_build_object(
+   'expectedHash',v_baseline->>'snapshotHash','reason','Finish reviewed property setup','completeOnboarding',true,
+   'contacts',jsonb_build_array(jsonb_build_object(
+     'id',gen_random_uuid(),'type','primary','name','New primary contact','email','new-primary@example.test',
+     'phone','','role','','billingAddress','{"street":"","city":"","state":"","zip":""}'::jsonb,
+     'billingMethod','','specialInstructions','','needsW9',false,'isPrimary',true)));
  v_r:=public.save_property_setup(v_complete_id,f.target_id,f.actor,v_other);
  perform pg_temp.check(v_r->>'state'='saved'and v_r->'setupCompleted'='true'and(select onboarding_completed_at is not null from public.properties where id=f.target_id),'setup completion and the reviewed final values commit together');
+ perform pg_temp.check((select count(*)=1 and bool_and(is_primary and email='new-primary@example.test') from public.property_contacts where property_id=f.target_id),'setup completion saves only the new primary contact');
  perform pg_temp.check((select count(*)=2 from public.onboarding_tasks where property_id=f.target_id and status='completed')and(select count(*)=7 from public.onboarding_tasks where property_id=f.target_id and status<>'completed'),'completion marks actual facts/contact tasks, never unperformed knowledge or provider work');
  perform pg_temp.check((select action='property.onboarding.completed'from public.shared_action_events where id=v_complete_id)and public.save_property_setup(v_complete_id,f.target_id,f.actor,v_other)->>'state'='replayed','completion is recorded once and exact lost replies recover');
  perform pg_temp.check(public.save_property_setup(gen_random_uuid(),f.target_id,f.actor,v_other)->>'state'='already_completed','new completion attempts cannot rewrite a completed setup');

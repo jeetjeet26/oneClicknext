@@ -1,15 +1,21 @@
 BEGIN;
 create temp table checks(label text);
 create function pg_temp.check(ok boolean,label text) returns void language plpgsql as $$begin if ok is distinct from true then raise exception 'FAIL: %',label;end if;insert into checks values(label);end$$;
-create temp table fixture(property_id uuid,actor_id uuid,lead_id uuid);
-insert into fixture select gen_random_uuid(),id,gen_random_uuid() from public.profiles where org_id='22222222-2222-2222-2222-222222222222' and role='admin' limit 1;
-insert into public.properties(id,org_id,name) select property_id,'22222222-2222-2222-2222-222222222222','LeadPulse SQL fixture' from fixture;
+create temp table fixture(property_id uuid,actor_id uuid,lead_id uuid,org_id uuid);
+insert into fixture values(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid());
+insert into public.organizations(id,name) select org_id,'LeadPulse test organization' from fixture;
+insert into auth.users(id,email,email_confirmed_at) select actor_id,actor_id::text||'@fixture.invalid',now() from fixture;
+insert into public.profiles(id,org_id,role) select actor_id,org_id,'admin' from fixture
+ on conflict(id) do update set org_id=excluded.org_id,role=excluded.role;
+insert into public.properties(id,org_id,name) select property_id,org_id,'LeadPulse SQL fixture' from fixture;
+insert into public.community_access_grants(actor_id,property_id,capabilities,granted_by)
+ select actor_id,property_id,array['read','manage'],actor_id from fixture;
 -- A failed initial score keeps the inquiry available for later scoring.
 create function pg_temp.fail_leadpulse_score() returns trigger language plpgsql as $$begin if new.lead_id=(select lead_id from fixture) then raise exception 'Fixture scoring failure';end if;return new;end$$;
 create trigger leadpulse_fixture_failure before insert on public.lead_scores for each row execute function pg_temp.fail_leadpulse_score();
 insert into public.leads(id,property_id,first_name,email,source,created_at) select lead_id,property_id,'Fixture','private-fixture@example.invalid','website form',now()-interval '25 hours' from fixture;
 drop trigger leadpulse_fixture_failure on public.lead_scores;
-DO $$declare p uuid;actor uuid;l uuid;r jsonb;again jsonb;sid uuid;eid uuid;req uuid:=gen_random_uuid();cor uuid:=gen_random_uuid();batch uuid:=gen_random_uuid();captured_input jsonb;n int;
+DO $$declare p uuid;actor uuid;l uuid;r jsonb;again jsonb;sid uuid;eid uuid;req uuid:=gen_random_uuid();cor uuid:=gen_random_uuid();batch uuid:=gen_random_uuid();captured_input jsonb;chat uuid:=gen_random_uuid();
 begin
  select property_id,actor_id,lead_id into p,actor,l from fixture;
  perform pg_temp.check(public.read_leadpulse_score(p,actor,l)->>'state'='unscored','opening an unscored lead is read-only');
@@ -38,6 +44,10 @@ begin
  perform pg_temp.check(public.correct_lead_engagement(p,l,eid,actor,gen_random_uuid(),'Reported in error')->>'state'='already_corrected','second withdrawal cannot stack');
  perform pg_temp.check(public.correct_lead_engagement(p,l,eid,actor,cor,'New reason')->>'state'='request_conflict','correction identity binds reason');
  r:=public.record_lead_engagement(p,l,'chat_started','{"conversation_id":"fixture"}','luma/'||req,'lumaleasing');
+ perform pg_temp.check(r->>'state'='forbidden','system events require a matching widget conversation');
+ insert into public.conversations(id,property_id,lead_id,channel) values(chat,p,l,'widget');
+ select result into r from public.lead_engagement_receipts where lead_id=l and origin='lumaleasing'
+   and actor_id is null and request_key='luma/chat-started/'||chat||'/'||l;
  perform pg_temp.check(r->>'state'='applied','system event uses private source receipt without invented actor');
  perform pg_temp.check(public.correct_lead_engagement(p,l,(r->>'eventId')::uuid,actor,gen_random_uuid(),'Reported in error')->>'state'='not_reported','system evidence cannot be withdrawn as operator report');
  perform pg_temp.check(exists(select 1 from jsonb_array_elements(public.read_leadpulse_events(p,actor,l)->'events') e where e->>'id'=eid::text and e->>'corrected'='true'),'review lists withdrawn event');
@@ -77,8 +87,11 @@ begin
  perform pg_temp.check(public.list_leadpulse_leads(p,actor,'Batch fixture','all',1)->>'total'='503','search covers all matching leads');
  perform pg_temp.check(jsonb_array_length(public.list_leadpulse_leads(p,actor,'Batch fixture','all',11)->'leads')=3,'last page includes leads beyond former cap');
  perform pg_temp.check(public.read_leadpulse_insights(p,gen_random_uuid())->>'state'='forbidden','insights enforce current membership in database');
- insert into auth.users(id,email) values(peer,peer::text||'@fixture.invalid');
- update public.profiles set org_id='22222222-2222-2222-2222-222222222222' where id=peer;
+ insert into auth.users(id,email,email_confirmed_at) values(peer,peer::text||'@fixture.invalid',now());
+ insert into public.profiles(id,org_id,role) select peer,org_id,'manager' from fixture
+   on conflict(id) do update set org_id=excluded.org_id,role=excluded.role;
+ insert into public.community_access_grants(actor_id,property_id,capabilities,granted_by)
+   values(peer,p,array['read','manage'],actor);
  r:=public.run_lead_score_batch(p,actor,batch);
  perform pg_temp.check(public.continue_lead_score_batch(p,peer,batch)->>'state'='owner_required','another operator cannot silently continue attributed work');
  perform pg_temp.check(public.cancel_lead_score_batch(p,peer,batch,stop)->>'state'='cancelled','teammate can stop remaining work with own attribution');

@@ -1,3 +1,4 @@
+import { readCampaignImports } from '@/utils/analytics/campaign-imports';
 import { NextResponse } from 'next/server';
 import { biCommand, biFilters, biRead } from '@/utils/analytics/report-contracts';
 import { biActor, biRpc, BiError, currentBiReport } from '@/utils/analytics/report-store';
@@ -15,7 +16,8 @@ export async function GET(req: Request) { try {
             throw new BiError('Choose a valid report range up to 366 days.', 400);
         const report = await currentBiReport(actorId, propertyId, filters.data);
         if (kind === 'coverage') return NextResponse.json({propertyId, coverage:report.coverage}, {headers});
-        return NextResponse.json(report, { headers });
+        const importStatus = await readCampaignImports(propertyId, filters.data, report.coverage.records);
+        return NextResponse.json({ ...report, importStatus }, { headers });
     }
     if (['detail', 'exports', 'export'].includes(kind) && !q.id)
         throw new BiError('Choose a saved report or export.', 400);

@@ -31,7 +31,7 @@ export async function GET(req: Request) {
     if (!q.success)
       throw new DeliveryError("Choose valid property filters.", 400);
     const actor = await deliveryActor(),
-      { propertyId, receiptId, reportId, ...input } = q.data;
+      { propertyId, receiptId, reportId, leadId, ...input } = q.data;
     const result = reportId
       ? await deliveryRpc("read_delivery_report", {
           p_actor_id: actor.id,
@@ -51,6 +51,26 @@ export async function GET(req: Request) {
           });
     if (result.canManage === true) {
       result.canManage = await hasCommunityManagementGrant(actor.id, propertyId);
+    }
+    // Lead links can refer to inquiries outside the 50 newest records.
+    // Preserve the normal workspace projection and never return the full contact.
+    if (leadId && result.canManage === true) {
+      const { lead } = await deliveryRpc("read_lead_records", {
+        p_actor_id: actor.id,
+        p_property_id: propertyId,
+        p_input: { kind: "lead", id: leadId },
+      });
+      const row = lead as Record<string, unknown> | null;
+      if (row?.id !== leadId || row.property_id !== propertyId)
+        throw new DeliveryError("This inquiry is unavailable in this community.", 404);
+      if (typeof row.created_at !== "string" || !Number.isFinite(Date.parse(row.created_at)))
+        throw new DeliveryError("Verify the inquiry creation date before recording an outcome.", 409);
+      result.leads = [{
+        id: leadId,
+        name: [row.first_name, row.last_name].filter(Boolean).join(" "),
+        source: row.source,
+        created_at: row.created_at,
+      }];
     }
     return NextResponse.json(
       {

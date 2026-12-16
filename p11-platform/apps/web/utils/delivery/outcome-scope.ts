@@ -36,3 +36,9 @@ export function outcomeLabels(scope: OutcomeScope) {
       ? { booked: "Appointments booked", attended: "Appointments attended" }
       : { booked: "Bookings", attended: "Visits attended" };
 }
+
+export function inquiryOutcomesHref(propertyId: string, lead?: string) {
+  const params = new URLSearchParams({ propertyId, tab: "outcomes" });
+  if (lead) params.set("lead", lead);
+  return "/dashboard/delivery?" + params;
+}

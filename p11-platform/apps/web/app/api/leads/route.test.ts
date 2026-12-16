@@ -1,5 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ actor: vi.fn(), rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ actor: vi.fn(), rpc: vi.fn(), manage: vi.fn() }));
+vi.mock('@/utils/services/auth-guard', () => ({ hasCommunityManagementGrant: mocks.manage }));
 vi.mock('@/utils/leads/record-store', async () => {
     const { InventoryError } = await import('@/utils/knowledge/inventory');
     return { leadRecordActor: mocks.actor, leadRecordRpc: mocks.rpc, InventoryError, LeadRecordError: class extends InventoryError {
@@ -39,3 +40,22 @@ it('validates inclusive creation dates and rejects unfiltered reads if the migra
     mocks.rpc.mockResolvedValue({dateFilters:true})
     expect((await GET(new Request(url+'2026-12-05'))).status).toBe(200)
 })
+
+describe('community-specific lead controls', () => {
+    it.each(['list', 'context', 'lead', 'history'])('keeps read-only managers from exporting or editing via %s', async kind => {
+        mocks.rpc.mockResolvedValueOnce({ state: 'ready', canManage: true });
+        mocks.manage.mockResolvedValueOnce(false);
+        const query = new URLSearchParams({ propertyId: property, id, kind });
+        const response = await GET(new Request('http://localhost/api/leads?' + query));
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ canManage: false });
+        expect(mocks.manage).toHaveBeenCalledExactlyOnceWith(actor, property);
+    });
+    it.each([false, true])('never elevates role permissions when a management grant exists (role allows management = %s)', async canManage => {
+        mocks.rpc.mockResolvedValueOnce({ state: 'ready', canManage });
+        mocks.manage.mockResolvedValue(true);
+        const response = await GET(new Request('http://localhost/api/leads?propertyId=' + property));
+        expect(await response.json()).toMatchObject({ canManage });
+        expect(mocks.manage).toHaveBeenCalledTimes(canManage ? 1 : 0);
+    });
+});

@@ -7,7 +7,7 @@ const older:Funnel={definition:'inquiry-cohort-v1',start:'2026-12-01',end:'2026-
 const current:Funnel={...older,definition:'inquiry-cohort-v2',contracts:1,closings:0,visitActivity:{bookings:2,scheduled:1,attended:0},salesActivity:{contracts:2,closings:1}}
 it('separates bookings made and visits on both reporting screens and preserves earlier snapshots',()=>{
   const modern=renderToStaticMarkup(createElement(FunnelSummary,{current,scope:'for_sale'}))
-  for(const label of ['Bookings made','Visits scheduled','Visits attended','Contracts signed','Sales closed','Appointments booked']) expect(modern).toContain(label)
+  for(const label of ['From inquiry to closing','Bookings made','Visits scheduled','Visits attended','Contracts signed','Sales closed','Appointments booked']) expect(modern).toContain(label)
   expect(modern).not.toContain('Leases')
   const prior=renderToStaticMarkup(createElement(FunnelSummary,{current:older,scope:'rental'}))
   expect(prior).toContain('earlier report')

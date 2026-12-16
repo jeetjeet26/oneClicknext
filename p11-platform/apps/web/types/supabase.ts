@@ -1,4 +1,4 @@
-// schema_migration_version: 20261216184309
+// schema_migration_version: 20261216190447
 export type Json =
   | string
   | number
@@ -43915,6 +43915,17 @@ export type Database = {
           p_revision: number
         }
         Returns: Json
+      }
+      review_followup_workflows: {
+        Args: {
+          p_action: string
+          p_actor_id: string
+          p_edits: Json
+          p_expected: Json
+          p_property_id: string
+          p_templates: Json
+        }
+        Returns: string
       }
       review_forgestudio_attribution: {
         Args: {

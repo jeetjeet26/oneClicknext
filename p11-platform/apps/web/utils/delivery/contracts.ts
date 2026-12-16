@@ -239,8 +239,10 @@ export const deliveryQuery = z
     end: calendarDate.optional(),
     receiptId: id.optional(),
     reportId: id.optional(),
+    leadId: id.optional(),
   })
-  .strict();
+  .strict()
+  .refine(q => !q.leadId || (!q.receiptId && !q.reportId && !q.search));
 export type DeliveryInput = z.infer<typeof deliveryInput>;
 export type DeliveryCommand = z.infer<typeof deliveryCommand>;
 export type OutcomeInput = z.infer<typeof outcomeRow>;
