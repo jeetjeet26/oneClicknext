@@ -130,7 +130,7 @@ export function CompetitorProfileComparison({ subject, competitors, propertyId, 
               </th>
               {showSalePrice && <td className={`${cell} tabular-nums`}>{scopeNeedsReview || alternative ? 'Check transaction and scope' : <>{!competitor.salePrice && observedBase && <span className="text-xs">Observed · lowest advertised plan</span>}<SalePriceEvidence price={competitor.salePrice || observedBase} /></>}</td>}
               {rentBedrooms.map(count => <td key={count} className={cell}>
-                {(alternative || competitor.salePrice) && !scopeNeedsReview
+                {((alternative && !plans.length) || competitor.salePrice) && !scopeNeedsReview
                   ? <span className="text-slate-500">Not applicable</span>
                   : <RentValue plans={plans} bedrooms={count} scopeNeedsReview={scopeNeedsReview} />}
               </td>)}

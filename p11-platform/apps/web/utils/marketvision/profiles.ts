@@ -34,6 +34,7 @@ export interface CompetitorProfile extends Competitor {
   reviewedBrand: ReviewedBrand | null
   scopeNotes: string[]
   withheldUnitIds: string[]
+  manualRentUnitIds?: string[]
   salePrice?: AdvertisedSalePrice | null
   research?: ResearchProfile | null
   observedRents?: import('./rental-evidence').ObservedRent[]
@@ -117,9 +118,12 @@ export type RentPlan = {
 /** A saved plan price has priority within its bedroom group. Do not mix
  * in a duplicate listing or use research to defeat a price-history hold. */
 export function comparisonRents(c:CompetitorProfile):RentPlan[] {
-  if(c.scopeNotes.length || c.salePrice || (c.research && c.research.transaction!=='rental'))return []
+  if(c.scopeNotes.length || c.salePrice)return []
   const units=c.units || []
   const saved=units.filter(u=>!c.withheldUnitIds.includes(u.id))
+  if (c.research && c.research.transaction !== 'rental') {
+    return c.research.transaction === 'unknown' ? saved.filter(u => c.manualRentUnitIds?.includes(u.id)) : []
+  }
   const blocked=new Set(units.filter(u=>u.rentMin!==null || c.withheldUnitIds.includes(u.id)).map(u=>u.bedrooms))
   const observed=(c.observedRents || []).filter(r=>!blocked.has(r.bedrooms))
   return [...saved,...observed]

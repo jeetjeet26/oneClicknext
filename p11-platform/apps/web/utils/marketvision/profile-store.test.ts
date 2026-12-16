@@ -1,14 +1,15 @@
 import {beforeEach,it,expect,vi} from 'vitest'
-const m=vi.hoisted(()=>({rpc:vi.fn(),brands:vi.fn()}))
+const m=vi.hoisted(()=>({rpc:vi.fn(),brands:vi.fn(),research:vi.fn()}))
 vi.mock('./decision-store',async original=>({...await original<typeof import('./decision-store')>(),marketRpc:m.rpc}))
 vi.mock('@/utils/supabase/admin',()=>({createServiceClient:()=>({from:(table:string)=>table==='marketvision_source_requests'?{select:()=>({eq:()=>({order:()=>({limit:async()=>({data:[]})})})})}:{select:()=>({in:m.brands})}})}))
-vi.mock('./research-profile-store',()=>({readSavedResearchProfiles:async()=>new Map()}))
+vi.mock('./research-profile-store',()=>({readSavedResearchProfiles:m.research}))
+import {comparisonRents} from './profiles'
 import {readCompetitorProfiles} from './profile-store'
 const id=(n:number)=>`00000000-0000-0000-0000-${String(n).padStart(12,'0')}`
 const property=id(1),competitor=id(2),actor=id(3)
 const row={id:competitor,property_id:property,name:'Local competitor',is_active:true,version:1,units:[],amenities:[]}
 beforeEach(()=>{
- vi.resetAllMocks();m.brands.mockResolvedValue({data:[{competitor_id:competitor,highlighted_amenities:['Pool'],positioning_statement:'Garden living'}],error:null})
+ vi.resetAllMocks();m.research.mockResolvedValue(new Map());m.brands.mockResolvedValue({data:[{competitor_id:competitor,highlighted_amenities:['Pool'],positioning_statement:'Garden living'}],error:null})
  m.rpc.mockImplementation(async name=>name==='read_marketvision_competitors'?{state:'ready',competitors:[row]}:name==='read_marketvision_brand'?{state:'ready',items:[],nextCursor:null}:{state:'ready',propertyId:property,propertyName:'Your community',snapshotAt:'2026-10-15T12:00:00Z',windowStart:'2026-09-15T12:00:00Z',windowDays:30,competitors:[],units:[],history:[],captures:[],subjectUnits:[]})
 })
 it('merges the saved analysis without rewriting property amenities or source-review status',async()=>{
@@ -50,4 +51,40 @@ it('shows current advertised sale evidence without treating it as saved rent',as
  expect(result.competitors[0].units).toHaveLength(0)
  source.websiteUrl='https://builder.example.com/old-community'
  expect((await readCompetitorProfiles(property,actor)).competitors[0].salePrice).toBeNull()
+})
+it('keeps matching manual rent after an empty crawl only in confirmed rental comparisons',async()=>{
+ const original=m.rpc.getMockImplementation()!
+ const at='2026-10-14T12:00:00Z'
+ const unit={id:id(5),competitor_id:competitor,unit_type:'Studio',bedrooms:0,rent_min:1800,rent_max:null,
+   sqft_min:null,sqft_max:null,available_count:null,capture_id:null,last_updated_at:at,version:1}
+ const history={id:id(6),competitor_unit_id:unit.id,rent_min:1800,rent_max:null,available_count:null,recorded_at:at,capture_id:null,source:'manual'}
+ const profile={transaction:'unknown',propertyType:'multifamily',offerings:[],facts:[]}
+ const subject={transaction:'rental',propertyType:'multifamily',sources:[]}
+ m.research.mockResolvedValue(new Map([[competitor,{profile,rents:[{bedrooms:1,rentMin:999}]}]]))
+ m.rpc.mockImplementation(async(name,args)=>{
+   if(name==='read_marketvision_sale_sources')return subject
+   if(name==='read_marketvision_competitors')return {competitors:[{...row,property_type:'multifamily',units:[unit]}]}
+   if(name==='marketvision_brief_sources')return {...await original(name,args),units:[unit],history:[history]}
+   return original(name,args)
+ })
+ const read=async()=> (await readCompetitorProfiles(property,actor)).competitors[0]
+ const saved=await read()
+ expect(saved.research?.transaction).toBe('unknown')
+ expect(comparisonRents(saved)).toEqual(saved.units)
+ expect(comparisonRents({...saved,withheldUnitIds:[unit.id]})).toEqual([])
+ expect(comparisonRents({...saved,scopeNotes:['Unconfirmed address']})).toEqual([])
+ subject.transaction='for_sale'
+ expect(comparisonRents(await read())).toEqual([])
+ subject.transaction='rental'
+ profile.transaction='care_services'
+ expect(comparisonRents(await read())).toEqual([])
+ profile.transaction='unknown'
+ history.source='scrape'
+ expect(comparisonRents(await read())).toEqual([])
+ history.source='manual'
+ history.recorded_at='2026-10-13T12:00:00Z'
+ expect(comparisonRents(await read())).toEqual([])
+ history.recorded_at=at
+ history.rent_min=1600
+ expect(comparisonRents(await read())).toEqual([])
 })

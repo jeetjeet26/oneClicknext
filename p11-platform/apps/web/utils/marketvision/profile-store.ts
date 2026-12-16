@@ -61,6 +61,22 @@ export async function readCompetitorProfiles(propertyId: string, actor: string):
   const conflicts = subjectResult.status === 'fulfilled' ? conflictedPriceUnits(subjectResult.value, true) : new Set(competitors.flatMap(c => (c.units ?? []).map(u => u.id)))
   const sale = saleResult.status === 'fulfilled' ? saleResult.value : null
   const forSale = sale?.transaction ? sale.transaction === 'for_sale' : isForSaleResidentialType(sale?.propertyType)
+  // A failed crawl cannot confirm the transaction. Keep only current manual
+  // rents whose amount and timestamp still agree with their history entry.
+  const manualRents = new Map<string, { competitorId: string; amount: number; at: string }>()
+  if (sale?.transaction === 'rental' && subjectResult.status === 'fulfilled') {
+    const { units, history, snapshotAt } = subjectResult.value
+    const current = new Map(units.map(unit => [unit.id, unit]))
+    for (const entry of history) {
+      const unit = current.get(entry.competitor_unit_id)
+      if (unit && !unit.capture_id && !entry.capture_id && entry.source === 'manual' &&
+          unit.last_updated_at && entry.recorded_at === unit.last_updated_at &&
+          Date.parse(entry.recorded_at) <= Date.parse(snapshotAt) && entry.rent_max === unit.rent_max &&
+          unit.rent_min !== null && unit.rent_min > 0 && entry.rent_min === unit.rent_min) {
+        manualRents.set(unit.id, { competitorId: unit.competitor_id, amount: unit.rent_min, at: unit.last_updated_at })
+      }
+    }
+  }
   const saleByCompetitor = new Map(sale?.sources.map(source => [source.competitorId, source]))
   const latest=new Map<string,ScrapeStatus>()
   try {
@@ -83,7 +99,15 @@ export async function readCompetitorProfiles(propertyId: string, actor: string):
       const notes=scopeNotes(c, brand)
       const salePrice=notes.length?null:capturedSalePrice ?? evidence?.salePrice ?? null
       const observedRents=subjectResult.status==='fulfilled' && !notes.length && c.isActive ? evidence?.rents ?? [] : []
-      return { ...c, latestSource:latest.get(c.id), salePrice, research:evidence?.profile??null, observedRents, historicalBrand: brand, reviewedBrand: reviews.get(c.id) ?? null, scopeNotes: notes, withheldUnitIds: (c.units ?? []).filter(u => conflicts.has(u.id)).map(u => u.id) }
+      const manualRentUnitIds = evidence?.profile.transaction === 'unknown' && c.isActive &&
+        c.propertyType === 'multifamily' && evidence.profile.propertyType === c.propertyType &&
+        evidence.profile.facts.length === 0 && evidence.profile.offerings.length === 0
+        ? (c.units ?? []).filter(u => {
+            const entry = manualRents.get(u.id)
+            return entry?.competitorId === c.id && entry.amount === u.rentMin && entry.at === u.lastUpdatedAt
+          }).map(u => u.id)
+        : undefined
+      return { ...c, manualRentUnitIds, latestSource:latest.get(c.id), salePrice, research:evidence?.profile??null, observedRents, historicalBrand: brand, reviewedBrand: reviews.get(c.id) ?? null, scopeNotes: notes, withheldUnitIds: (c.units ?? []).filter(u => conflicts.has(u.id)).map(u => u.id) }
     }),
   }
 }

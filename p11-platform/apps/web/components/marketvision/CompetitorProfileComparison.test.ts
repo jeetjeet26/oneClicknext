@@ -80,3 +80,21 @@ describe('competitor profile comparison', () => {
     expect(cell(2, '2-bed rent').text()).toBe('Withheld pending scope review')
   })
 })
+
+it('shows only eligible saved rents when the web scan has no transaction evidence', () => {
+  const research = {
+    entityKey: 'Maple', name: 'Maple', website: 'https://example.com', propertyType: 'multifamily',
+    transaction: 'unknown' as const, facts: [], offerings: [], coverageGaps: ['No usable source pages were captured'],
+  }
+  const { units } = formatCompetitor({ id: 'Maple', units: [
+    { id: 'saved', bedrooms: 1, rent_min: 1900 },
+    { id: 'other', bedrooms: 1, rent_min: 900 },
+  ] })
+  const { cell } = renderComparison({ name: 'Subject', units: [] }, [
+    competitor('Maple', { research, units, manualRentUnitIds: ['saved'] }),
+    competitor('Oak', { research: { ...research, transaction: 'for_sale' }, units, manualRentUnitIds: ['saved'] }),
+  ])
+  expect(cell(1, '1-bed rent').text()).toContain('$1,900')
+  expect(cell(1, '1-bed rent').text()).not.toContain('$900')
+  expect(cell(2, '1-bed rent').text()).toBe('Not applicable')
+})
