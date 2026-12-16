@@ -2,6 +2,7 @@ import { beforeEach,describe,it,expect,vi } from 'vitest'
 vi.mock('./public-identity',()=>({requireCurrentSiteIdentity:vi.fn()}))
 vi.mock('@/utils/community-brain/budgets',()=>({reservePackageProcessing:vi.fn().mockResolvedValue({state:'no_package'})}))
 import {zipSync,strToU8} from 'fflate'
+import { WEBSITE_MODEL } from './model'
 import type { PackageJob } from './store'
 const mocks=vi.hoisted(()=>({job:{} as PackageJob,create:vi.fn(),retrieve:vi.fn(),uploadFile:vi.fn(),download:vi.fn(),upload:vi.fn(),assemble:vi.fn(),content:vi.fn()}))
 const guard=vi.hoisted(()=>({current:vi.fn().mockResolvedValue(undefined)}))
@@ -22,14 +23,22 @@ import { processPackage,generationInstructions } from './runner'
 describe('Astra execution recovery',()=>{
   beforeEach(()=>{
     vi.clearAllMocks();guard.current.mockResolvedValue(undefined)
-    mocks.job={id:'build',org_id:'org',property_id:'property',actor_id:'actor',parent_id:null,target:'standalone',state:'queued',instructions:'Use the saved property',source_hash:'source',source_snapshot:{},created_at:new Date().toISOString(),updated_at:new Date().toISOString()} as PackageJob
+    mocks.job={id:'build',model:WEBSITE_MODEL,org_id:'org',property_id:'property',actor_id:'actor',parent_id:null,target:'standalone',state:'queued',instructions:'Use the saved property',source_hash:'source',source_snapshot:{},created_at:new Date().toISOString(),updated_at:new Date().toISOString()} as PackageJob
     mocks.assemble.mockResolvedValue(new Uint8Array([1,2]));mocks.upload.mockResolvedValue({error:null});mocks.uploadFile.mockResolvedValue({id:'file-input'})
   })
   it('uses Astra with an offline container and retains the provider response ID',async()=>{
     mocks.create.mockResolvedValue({id:'response-1'})
     await processPackage('build')
-    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({model:'gpt-6-astra',background:true,max_output_tokens:128000,reasoning:{effort:'xhigh'},tools:[{type:'shell',environment:{type:'container_auto',file_ids:['file-input'],network_policy:{type:'disabled'}}}]}),expect.anything())
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({model:'gpt-6.3-astra',background:true,max_output_tokens:128000,reasoning:{effort:'high'},tools:[{type:'shell',environment:{type:'container_auto',file_ids:['file-input'],network_policy:{type:'disabled'}}}]}),expect.anything())
+    expect(mocks.assemble).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({model:'gpt-6.3-astra'}))
     expect(mocks.job).toMatchObject({state:'generating',response_id:'response-1'})
+  })
+  it('keeps the saved model when resuming a queued build from before the upgrade',async()=>{
+    mocks.job.model='gpt-6-astra'
+    mocks.create.mockResolvedValue({id:'old-response'})
+    await processPackage('build')
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({model:'gpt-6-astra'}),expect.anything())
+    expect(mocks.assemble).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({model:'gpt-6-astra'}))
   })
   it('reports an output limit without accepting or retrying an incomplete build',async()=>{
     mocks.job.state='generating';mocks.job.response_id='response-1'
@@ -76,7 +85,7 @@ describe('Astra execution recovery',()=>{
     mocks.create.mockResolvedValue({id:'repair-response'});
     await processPackage('build');
     expect(mocks.job).toMatchObject({state:'packaging',usage:{siteforgeReview:{attempt:1,status:'repairing',responseId:'repair-response'}}});
-    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({previous_response_id:'original',max_output_tokens:128000,reasoning:{effort:'xhigh'}}),expect.anything());
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({model:'gpt-6.3-astra',previous_response_id:'original',max_output_tokens:128000,reasoning:{effort:'high'}}),expect.anything());
     mocks.content.mockResolvedValue(new Response(zipSync({'incomplete.txt':strToU8('Still incomplete')})));
     await processPackage('build');expect(mocks.job.state).toBe('failed');expect(mocks.create).toHaveBeenCalledTimes(1);
   })

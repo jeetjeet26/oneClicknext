@@ -131,7 +131,7 @@ export async function loadPackageSource(propertyId: string,actorId?:string,selec
 export type PackageSource = Awaited<ReturnType<typeof loadPackageSource>>['source']
 
 const mediaTypes: Record<string,string> = {'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/svg+xml':'svg','application/pdf':'pdf','font/woff2':'woff2','font/woff':'woff','font/ttf':'ttf','font/otf':'otf','video/mp4':'mp4','video/webm':'webm'}
-export async function assembleSourceArchive(source: PackageSource, identity: {id:string;sourceHash:string;target:string}) {
+export async function assembleSourceArchive(source: PackageSource, identity: {id:string;sourceHash:string;target:string;model:string}) {
   const files: Record<string,Uint8Array>={}
   const manifest: Array<{id:string;path:string;sha256:string;sourceUrl:string|null;floorplanIds:string[]}>=[]
   const db=createServiceClient()
@@ -176,6 +176,6 @@ export async function assembleSourceArchive(source: PackageSource, identity: {id
     manifest.push({id:item.id,path,sha256:hash,sourceUrl:item.file_url,floorplanIds:item.floorplanIds})
   }
   files['property.json']=strToU8(JSON.stringify(source,null,2))
-  files['source-manifest.json']=strToU8(JSON.stringify({...identity,model:'gpt-6-astra',files:manifest},null,2))
+  files['source-manifest.json']=strToU8(JSON.stringify({...identity,files:manifest},null,2))
   return zipSync(files,{level:1})
 }

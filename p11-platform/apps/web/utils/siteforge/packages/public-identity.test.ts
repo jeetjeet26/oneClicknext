@@ -79,7 +79,7 @@ beforeEach(() => {
 describe('public identity sent to the SiteForge generator', () => {
   it('projects both property names and filters conflicting name facts without mutating the private context', async () => {
     const { source, hash, context } = await loadPackageSource('property', 'operator')
-    const zip = await assembleSourceArchive(source, { id: 'build', sourceHash: hash, target: 'wordpress' })
+    const zip = await assembleSourceArchive(source, { id: 'build', sourceHash: hash, target: 'wordpress', model: 'gpt-6.3-astra' })
     const json = strFromU8(unzipSync(zip)['property.json'])
     expect(m.rpc).toHaveBeenCalledWith('community_public_name', { p_property_id: 'property' })
     expect(JSON.parse(json)).toMatchObject({

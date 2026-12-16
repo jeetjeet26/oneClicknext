@@ -55,7 +55,7 @@ const bindingsSchema=z.object({
   version:z.literal(1), floorplanIds:z.array(z.string()),
   components:z.array(z.object({name:z.string().min(1),sourceFields:z.array(z.string()),editableIn:z.string().min(1),guideId:z.string().optional(),guideVersion:z.string().optional()})).min(1),
 })
-export function retainFinishedPackage(output:Uint8Array,input:Uint8Array,job:{id:string;source_hash:string;target:string}) {
+export function retainFinishedPackage(output:Uint8Array,input:Uint8Array,job:{id:string;source_hash:string;target:string;model:string}) {
   const files=unpackPackage(output), source=unpackPackage(input)
   const references=Object.entries(source).filter(([name])=>name.startsWith('design-reference/')).map(([,bytes])=>sha256(bytes))
   if(references.length&&Object.entries(files).some(([name,bytes])=>name.includes('design-reference/')||references.includes(sha256(bytes))))throw new PackageError('Remove the private design reference from the delivery files before continuing.',422)
@@ -81,7 +81,7 @@ export function retainFinishedPackage(output:Uint8Array,input:Uint8Array,job:{id
     files['siteforge-theme.zip']=zipSync(theme,{level:1})
     files['INSTALL.md']=strToU8('## Ready-to-upload WordPress theme\n\nUpload **siteforge-theme.zip** through WordPress → Appearance → Themes → Add New Theme → Upload Theme. The editable source is also in website/. Any theme-ZIP creation steps below are optional, for rebuilding the ZIP after source changes. Follow the theme’s starter-content and editing instructions below after installation.\n\n---\n\n'+strFromU8(files['INSTALL.md']))
   }
-  files['P11-PACKAGE.json']=strToU8(JSON.stringify({version:1,id:job.id,sourceHash:job.source_hash,model:'gpt-6-astra',target:job.target,requiresHumanReview:true,independentRuntimeVerification:'pending',fileHashes:Object.fromEntries(Object.entries(files).map(([name,b])=>[name,sha256(b)]))},null,2))
+  files['P11-PACKAGE.json']=strToU8(JSON.stringify({version:1,id:job.id,sourceHash:job.source_hash,model:job.model,target:job.target,requiresHumanReview:true,independentRuntimeVerification:'pending',fileHashes:Object.fromEntries(Object.entries(files).map(([name,b])=>[name,sha256(b)]))},null,2))
   const retained=zipSync(files,{level:1})
   if(retained.length>MAX) throw new PackageError('The finished package exceeds the 50 MB limit.',422)
   return retained

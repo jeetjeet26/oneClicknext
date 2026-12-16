@@ -1,3 +1,4 @@
+import { WEBSITE_MODEL } from './model'
 import { readDesignReference, type DesignReference } from './reference'
 import { requireWebsiteInputs } from './preflight'
 import {saveGenerationContext,readServiceDeliverable} from '@/utils/community-brain/generation'
@@ -53,7 +54,7 @@ export async function savePackageRequest(input:PackageRequest,actor:{id:string;o
   const deliverable=input.deliverableId?await readServiceDeliverable(actor.id,input.propertyId,'site',input.deliverableId):null
   const saved=deliverable?.context??await saveGenerationContext(scope,{propertyId:input.propertyId,query:'community facts amenities policies brand floorplans',assetIds:source.assets.map(a=>a.id)},context)
   if(saved.readSetHash!==context.readSetHash)throw new PackageError('The service package sources changed. Refresh its deliverable before building.',409)
-  const {data,error}=await db.from('siteforge_package_jobs').insert({id:input.requestId,property_id:input.propertyId,org_id:actor.orgId,actor_id:actor.id,parent_id:input.parentId,target:input.target,instructions:input.instructions,request_hash:requestHash,source_hash:hash,source_snapshot:snapshot,brain_context_id:saved.snapshotId,community_deliverable_id:input.deliverableId??null}).select('*').single()
+  const {data,error}=await db.from('siteforge_package_jobs').insert({id:input.requestId,model:WEBSITE_MODEL,property_id:input.propertyId,org_id:actor.orgId,actor_id:actor.id,parent_id:input.parentId,target:input.target,instructions:input.instructions,request_hash:requestHash,source_hash:hash,source_snapshot:snapshot,brain_context_id:saved.snapshotId,community_deliverable_id:input.deliverableId??null}).select('*').single()
   if(error||!data) {
     if(error?.code==='23505') {
       const retry=await db.from('siteforge_package_jobs').select('*').eq('id',input.requestId).maybeSingle()

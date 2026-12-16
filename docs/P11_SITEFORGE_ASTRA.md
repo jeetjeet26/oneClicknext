@@ -1,12 +1,12 @@
 # SiteForge console generation
 
-SiteForge now starts a website build inside the P11 console with **GPT-6 Astra**. It retains the finished website package in private Supabase Storage. The team does not need to open a Codex project or copy a brief to another application.
+SiteForge now starts a website build inside the P11 console with **GPT-6.3 Astra**. It retains the finished website package in private Supabase Storage. The team does not need to open a Codex project or copy a brief to another application.
 
 ## What is included
 
 The server snapshots saved property information, active approved floorplans, approved media and brand assets, the most recent approved creative direction, approved legal copy and approved neighborhood locations. It includes the actual media bytes, hashes and floorplan associations. Billing contacts, CRM credentials, lead records and conversations are excluded. Missing inputs are disclosed; an unavailable approved asset fails preparation before the model is invoked. Expired inventory prices and availability are omitted.
 
-Astra runs with a hosted shell and external networking disabled. The request uses `gpt-6-astra` explicitly, background mode, xhigh reasoning and a 60,000-output-token ceiling. There is no automatic substitution with another model. Uploaded provider input files expire after one day; a successfully retained package also triggers input-file deletion. The source bundle remains privately retained with the P11 build record.
+Astra runs with a hosted shell and external networking disabled. New builds and revisions use `gpt-6.3-astra` with high reasoning. Generation and the single repair pass run in background mode with a 128,000-token output limit. The independent WordPress visual review uses the same model and reasoning level with a 6,000-token limit. Each job keeps its original model ID for processing and package receipts. There is no automatic substitution with another model. Uploaded provider input files expire after one day; a successfully retained package also triggers input-file deletion. The source bundle remains privately retained with the P11 build record.
 
 The package includes website source/assets, installation and editing instructions, review notes, component/field bindings and a model-authored build report. WordPress output additionally includes an installable theme ZIP. P11 adds the original source bundle and its own hash receipt. A generated package is **ready for review**, not published or independently approved.
 
@@ -56,7 +56,7 @@ The additive migration `20261007223000_siteforge_package_releases.sql` is applie
 
 The earlier acceptance boundary was insufficient: a theme could load while the homepage was empty and navigation led to missing pages. That result must not be described as a finished preview.
 
-The local generation workflow now uses Astra **xhigh** for design/build and its bounded repair pass. It requires a written art direction, complete editable content for Home, Residences, Amenities, Gallery and Contact, and a desktop/mobile render–critique–revision record. A separate Astra visual review evaluates the supplied screenshots. Missing structure/evidence or a rejected design is sent back once with concrete feedback; the repaired candidate faces the same checks. A second failure remains blocked. The review is of generated screenshots, not a certificate for production runtime or accessibility.
+The October 7 workflow used Astra **xhigh** for design and its bounded repair pass. It requires a written art direction, complete editable content for Home, Residences, Amenities, Gallery and Contact, and a desktop/mobile render–critique–revision record. A separate Astra visual review evaluates the supplied screenshots. Missing structure/evidence or a rejected design is sent back once with concrete feedback; the repaired candidate faces the same checks. A second failure remains blocked. The review is of generated screenshots, not a certificate for production runtime or accessibility.
 
 WordPress packages must supply `website/siteforge-content.json` and native block HTML content files. The console installs those pages automatically, resolves site/theme asset URLs, preserves conflicting earlier staging pages as drafts, sets the homepage and title, and flushes permalinks. This occurs after a private database backup in the SSH account's home directory; Cloudways' application parent directory is not assumed writable.
 

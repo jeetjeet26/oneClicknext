@@ -10,19 +10,20 @@ const site=(floorplanIds=['plan-a'])=>({
   'build-report.json':text('{"checks":[],"notRun":["browser"]}'),
   'component-bindings.json':text(JSON.stringify({version:1,floorplanIds,components:[{name:'Floorplans',sourceFields:['floorplans'],editableIn:'website/index.html'}]})),
 })
+const jobIdentity={id:'build-a',source_hash:'hash-a',target:'standalone',model:'gpt-6.3-astra'}
 describe('finished website package boundary',()=>{
-  it('retains all original assets and source, with independent verification explicitly pending',()=>{
-    const files=unpackPackage(retainFinishedPackage(zipSync(site()),source(),{id:'build-a',source_hash:'hash-a',target:'standalone'}))
+  it.each(['gpt-6.3-astra','gpt-6-astra'])('retains assets, source and the saved %s model with verification pending',model=>{
+    const files=unpackPackage(retainFinishedPackage(zipSync(site()),source(),{...jobIdentity,model}))
     expect(files['source/assets/plan-a.png']).toEqual(new Uint8Array([1,2,3]))
     const receipt=JSON.parse(strFromU8(files['P11-PACKAGE.json']))
-    expect(receipt).toMatchObject({model:'gpt-6-astra',sourceHash:'hash-a',requiresHumanReview:true,independentRuntimeVerification:'pending'})
+    expect(receipt).toMatchObject({model,sourceHash:'hash-a',requiresHumanReview:true,independentRuntimeVerification:'pending'})
     expect(receipt.fileHashes['website/index.html']).toMatch(/^[a-f0-9]{64}$/)
   })
   it('rejects a website that lost a saved floorplan',()=>{
-    expect(()=>retainFinishedPackage(zipSync(site([])),source(),{id:'build-a',source_hash:'hash-a',target:'standalone'})).toThrow('every approved floorplan')
+    expect(()=>retainFinishedPackage(zipSync(site([])),source(),jobIdentity)).toThrow('every approved floorplan')
   })
   it('rejects a brief or fabricated completion without website source',()=>{
-    expect(()=>retainFinishedPackage(zipSync({'README.md':text('Done')}),source(),{id:'build-a',source_hash:'hash-a',target:'standalone'})).toThrow('missing INSTALL.md')
+    expect(()=>retainFinishedPackage(zipSync({'README.md':text('Done')}),source(),jobIdentity)).toThrow('missing INSTALL.md')
   })
   it.each(['../escape.php','/absolute.php','a/../../escape.php','C:\\escape.php','a\\escape.php'])('rejects unsafe path %s',name=>{
     expect(()=>unpackPackage(zipSync({[name]:text('unsafe')}))).toThrow()
@@ -36,23 +37,22 @@ describe('finished website package boundary',()=>{
   })
   it('refuses a theme-only package without full page installation data',()=>{
     const output={...site(),'website/style.css':text('/* Theme Name: Test */'),'website/index.php':text('<?php get_header(); ?>'),'website/functions.php':text('<?php // editing setup')}
-    expect(()=>retainFinishedPackage(zipSync(output),source(),{id:'build-a',source_hash:'hash-a',target:'wordpress'})).toThrow('automatic page setup')
+    expect(()=>retainFinishedPackage(zipSync(output),source(),{...jobIdentity,target:'wordpress'})).toThrow('automatic page setup')
   })
 })
 
 it('requires a matching component-guide version in enriched packages',()=>{
  const input=zipSync({'property.json':text(JSON.stringify({version:2,floorplans:[{id:'plan-a'}],componentGuides:[{id:'p11.floorplans',version:'1.0.0'}]}))});
  const output=site();
- expect(()=>retainFinishedPackage(zipSync(output),input,{id:'build',source_hash:'hash',target:'standalone'})).toThrow('versioned P11');
+ expect(()=>retainFinishedPackage(zipSync(output),input,jobIdentity)).toThrow('versioned P11');
  output['component-bindings.json']=text(JSON.stringify({version:1,floorplanIds:['plan-a'],components:[{name:'Floorplans',guideId:'p11.floorplans',guideVersion:'1.0.0',sourceFields:['floorplans'],editableIn:'website/index.html'}]}));
- expect(()=>retainFinishedPackage(zipSync(output),input,{id:'build',source_hash:'hash',target:'standalone'})).not.toThrow();
+ expect(()=>retainFinishedPackage(zipSync(output),input,jobIdentity)).not.toThrow();
 })
 
 it('keeps private design input out of the downloadable package even if the generator copies it under another name',()=>{
   const pdf=text('%PDF-1.7 private layout')
   const input=zipSync({...unpackPackage(source()),'design-reference/layout.pdf':pdf})
-  const job={id:'build',source_hash:'hash',target:'standalone'}
-  const files=unpackPackage(retainFinishedPackage(zipSync(site()),input,job))
+  const files=unpackPackage(retainFinishedPackage(zipSync(site()),input,jobIdentity))
   expect(files['source/design-reference/layout.pdf']).toBeUndefined()
-  expect(()=>retainFinishedPackage(zipSync({...site(),'website/other.pdf':pdf}),input,job)).toThrow('private design reference')
+  expect(()=>retainFinishedPackage(zipSync({...site(),'website/other.pdf':pdf}),input,jobIdentity)).toThrow('private design reference')
 })
