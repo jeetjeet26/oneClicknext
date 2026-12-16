@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { getMarketingChannelFilterValues, getMarketingChannelLabel } from './channel-identity'
+import { displayAccountId } from './import-status'
 import type { ReportScope } from './reporting-period'
 
 export const reportSegment = z.object({
@@ -16,7 +17,7 @@ export function marketingFilter(segment?: ReportSegment) {
 }
 export function describeSegment(segment?: ReportSegment) {
   return segment ? getMarketingChannelLabel(segment.channel) + ' · ' +
-    (segment.account === undefined ? 'All accounts' : segment.account || 'Unattributed account') : 'All channels and accounts'
+    (segment.account === undefined ? 'All accounts' : displayAccountId(segment.channel, segment.account) || 'Unattributed account') : 'All channels and accounts'
 }
 export function segmentFromParams(query: URLSearchParams) {
   const channel = query.get('channel')

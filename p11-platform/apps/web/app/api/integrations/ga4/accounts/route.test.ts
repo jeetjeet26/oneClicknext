@@ -76,3 +76,14 @@ it('does not confirm a mismatched link or duplicate', async () => {
   expect((await POST(request())).status).toBe(409)
   expect(mocks.log).not.toHaveBeenCalled()
 })
+
+it.each(['375923196', '351353605', '387201270'])('never offers or accepts an entire shared source %s', async id => {
+  mocks.listing.mockResolvedValue([{ id, name: 'Shared website' }])
+  expect((await (await GET()).json()).accounts).toEqual([])
+  const req = new NextRequest('https://example.com/api/integrations/ad-connections', {
+    method: 'POST', body: JSON.stringify({ ...input, account_id: id }),
+  })
+  expect((await POST(req)).status).toBe(409)
+  expect(mocks.verify).not.toHaveBeenCalled()
+  expect(mocks.rpc).not.toHaveBeenCalled()
+})

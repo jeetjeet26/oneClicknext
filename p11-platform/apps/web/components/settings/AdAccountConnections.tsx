@@ -1,5 +1,5 @@
 'use client'
-import { accountCoverage, nextImportCheck, type recentImportIssues } from '@/utils/analytics/import-status'
+import { accountCoverage, displayAccountId, nextImportCheck, type recentImportIssues } from '@/utils/analytics/import-status'
 import { formatWhen } from '@/utils/format/display'
 import type { BiReport } from '@/utils/analytics/report-data'
 import { confirmAction } from '@/components/ui/AppDialogs'
@@ -26,6 +26,10 @@ type AdConnection = {
   last_sync_status: string | null
   campaign_scope?: string
 }
+function connectionName(connection: AdConnection) {
+  return connection.account_name || displayAccountId(connection.platform, connection.account_id)
+}
+
 type ConnectionList = { connections: AdConnection[]; canManage: boolean; canLink: boolean }
 type Account = { id: string; name: string }
 type GoogleAccount = { customer_id: string; descriptive_name: string; linked: boolean }
@@ -236,7 +240,7 @@ export function AdAccountConnections({ propertyId, propertyName, onChanged, cove
   async function updateActive(connection: AdConnection) {
     const active = connection.is_active !== true
     const action = active ? 'Resume imports' : 'Pause imports'
-    if (!(await confirmAction(action + ' for ' + (connection.account_name || connection.account_id) + ' at ' + propertyName + '? ' +
+    if (!(await confirmAction(action + ' for ' + connectionName(connection) + ' at ' + propertyName + '? ' +
       (active ? 'The next scheduled check will include this account.' : 'This keeps the account linked and preserves saved records.'), action))) return
     setUpdating(connection.id)
     setNotice('')
@@ -249,7 +253,7 @@ export function AdAccountConnections({ propertyId, propertyName, onChanged, cove
       const result = await response.json()
       if (!response.ok || result.connection?.property_id !== propertyId || result.connection.id !== connection.id ||
           result.connection.is_active !== active) throw new Error(result.error || 'Refresh to confirm this account’s import status.')
-      setNotice((connection.account_name || connection.account_id) + (active ? ' resumed.' : ' paused.'))
+      setNotice(connectionName(connection) + (active ? ' resumed.' : ' paused.'))
       reload()
       onChanged?.()
     } catch (error) {
@@ -258,7 +262,7 @@ export function AdAccountConnections({ propertyId, propertyName, onChanged, cove
   }
 
   async function unlink(connection: AdConnection) {
-    if (!(await confirmAction(`Unlink ${connection.account_name || connection.account_id} from ${propertyName}?`, 'Unlink'))) return
+    if (!(await confirmAction(`Unlink ${connectionName(connection)} from ${propertyName}?`, 'Unlink'))) return
     setUnlinking(connection.id)
     setActionError(null)
     try {
@@ -268,7 +272,7 @@ export function AdAccountConnections({ propertyId, propertyName, onChanged, cove
         const data = await response.json()
         throw new Error(data.error || 'Could not unlink the ad account.')
       }
-      setNotice((connection.account_name || connection.account_id) + ' unlinked.')
+      setNotice(connectionName(connection) + ' unlinked.')
       reload()
       onChanged?.()
     } catch (error) {
@@ -315,11 +319,12 @@ export function AdAccountConnections({ propertyId, propertyName, onChanged, cove
         </div>}
         {connections.length ? <ul className="space-y-2">
           {connections.map(connection => {
+            const accountId = displayAccountId(connection.platform, connection.account_id)
             const observation = coverage && accountCoverage(coverage.accounts, connection.platform, connection.account_id)
             return <li key={connection.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 p-3 text-sm">
             <div>
-              <p className="font-medium">{connection.account_name || `Account ${connection.account_id}`}</p>
-              <p>{connection.account_id} · {connection.is_active === true ? 'Active' : connection.is_active === false ? 'Paused' : 'Status unknown'} · {connection.campaign_scope || 'Campaign scope unavailable'}</p>
+              <p className="font-medium">{connection.account_name || `Account ${accountId}`}</p>
+              <p>{accountId} · {connection.is_active === true ? 'Active' : connection.is_active === false ? 'Paused' : 'Status unknown'} · {connection.campaign_scope || 'Campaign scope unavailable'}</p>
               <p className="text-muted-foreground">Last successful sync · {connection.last_synced_at ? formatWhen(connection.last_synced_at) : connection.last_imported_at ? formatWhen(connection.last_imported_at) : 'None recorded'}</p>
               {coverage && platform.id !== 'ga4' && <p className="mt-1">{observation?.days ?? 0}/{coverage.requestedDays} days with saved rows{observation?.lastDate && ' · Latest ' + observation.lastDate}</p>}
               {connection.last_sync_status && <p>Last reported status · {connection.last_sync_status}</p>}

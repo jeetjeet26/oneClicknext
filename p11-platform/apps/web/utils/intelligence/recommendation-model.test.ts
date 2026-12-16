@@ -46,3 +46,52 @@ it('allows an honestly empty result without inventing recommendations or preserv
   const result = await generateRecommendationAnalysis({ property: {}, start: '2026-10-01', end: '2026-10-31', sources: [] })
   expect(result.recommendations).toEqual([]); expect(result.summary).not.toContain('Guaranteed'); expect(provider.create).toHaveBeenCalledTimes(1)
 })
+
+const ga4Sources: RecommendationEvidence[] = [
+  ...sources,
+  { ...sources[0], id: 'ga4:coverage', data: { currentUsable: true, comparisonAllowed: false, scope: { host: 'www.ifloorplanner.com', paths: ['/planner/'] } } },
+  { ...sources[0], id: 'ga4:traffic', data: { current: { sessions: 1000, keyEvents: 2 } } },
+  { ...sources[0], id: 'ga4:paired', data: { changes: null, site: { sessions: 1000 } } },
+]
+it('requires evidence from both sources for paired tests and limits partial data to measurement checks', () => {
+  const paired: AIRecommendation = { ...candidate, category: 'website', evidenceIds: ['campaign:search', 'ga4:paired', 'ga4:traffic'] }
+  const result = groundedRecommendations({ summary: 'Analysis', recommendations: [
+    paired,
+    { ...paired, evidenceIds: ['ga4:paired'] },
+    { ...paired, evidenceIds: ['ga4:paired', 'ga4:traffic'] },
+    { ...paired, evidenceIds: ['campaign:search', 'ga4:traffic'] },
+  ] }, ga4Sources)
+  expect(result.recommendations).toEqual([paired])
+  expect(result.withheldCount).toBe(3)
+  const partial = ga4Sources.map(source => source.id === 'ga4:coverage' ? { ...source, data: { currentUsable: false } } : source)
+  const check = { ...candidate, evidenceIds: ['ga4:traffic', 'ga4:coverage'] }
+  expect(groundedRecommendations({ summary: 'Analysis', recommendations: [paired, { ...paired, evidenceIds: ['ga4:traffic'] }, check] }, partial).recommendations).toEqual([check])
+})
+
+it.each(['unlinked', 'partial', 'paused', 'ready'])('limits %s GA4 coverage alone to data checks', status => {
+  const evidence = ga4Sources.map(source => source.id === 'ga4:coverage'
+    ? { ...source, data: { status, currentUsable: status === 'ready' } } : source)
+  const coverage = { ...candidate, evidenceIds: ['ga4:coverage'] }
+  const unsupported = { ...coverage, category: 'website' }
+  const measured = { ...unsupported, evidenceIds: ['ga4:coverage', 'ga4:traffic'] }
+  const result = groundedRecommendations({ summary: 'Analysis', recommendations: [
+    coverage, unsupported, { ...unsupported, evidenceIds: ['ga4:coverage', 'campaign:search'] }, measured,
+  ] }, evidence)
+  expect(result.recommendations).toEqual(status === 'ready' ? [coverage, measured] : [coverage])
+})
+
+it('passes the same planner scope, distinct denominators and evidence checks to generation and independent review', async () => {
+  const proposal = { ...candidate, evidenceIds: ['campaign:search', 'ga4:paired', 'ga4:traffic'] }
+  provider.create.mockResolvedValueOnce(response({ summary: 'Review the planner', recommendations: [proposal] }))
+    .mockResolvedValueOnce(response({ reviews: [{ index: 0, evidenceGrounded: false, actionable: true, appropriate: true, reason: 'No evidence ties these sessions to Search.' }] }))
+  const result = await generateRecommendationAnalysis({ property: {}, start: '2026-10-01', end: '2026-10-31', sources: ga4Sources })
+  expect(result.recommendations).toEqual([])
+  expect(result.withheldCount).toBe(1)
+  expect(provider.create).toHaveBeenCalledTimes(2)
+  for (const [request] of provider.create.mock.calls) {
+    expect(JSON.parse(request.messages[1].content).sources).toEqual(ga4Sources)
+    for (const rule of ['community landing pages', 'GA4 default channel groups', 'key events per 100 sessions', 'ga4:paired.changes', 'outcomes:recorded', 'unique visitors']) {
+      expect(request.messages[0].content).toContain(rule)
+    }
+  }
+})

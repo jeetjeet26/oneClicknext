@@ -1,3 +1,4 @@
+import { sharedAnalyticsSources } from '@/utils/analytics/shared-properties'
 import { NextResponse } from 'next/server'
 import { googleAdsOperator } from '@/utils/marketvision/google-ads-operator'
 import { analyticsAccess, listAnalyticsProperties, readAnalyticsGrant } from '@/utils/analytics/ga4'
@@ -14,9 +15,9 @@ export async function GET() {
     const { data, count, error } = await db.from('ad_account_connections')
       .select('account_id', { count: 'exact' }).eq('org_id', orgId).eq('platform', 'ga4')
     if (error || !data || count !== data.length) throw Error('Could not confirm Analytics links.')
-    const linked = new Set(data.map(row => row.account_id))
+    const linked = new Set(data.map(row => row.account_id.split(':')[0]))
     return NextResponse.json({
-      configured: true, accounts: properties.map(item => ({ ...item, linked: linked.has(item.id) })),
+      configured: true, accounts: properties.filter(item => !sharedAnalyticsSources.has(item.id)).map(item => ({ ...item, linked: linked.has(item.id) })),
     }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch {
     return NextResponse.json({ error: 'Could not list Google Analytics properties. Review agency authorization and Analytics Admin API access.' }, { status: 502 })

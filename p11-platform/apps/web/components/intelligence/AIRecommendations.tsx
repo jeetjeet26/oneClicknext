@@ -5,6 +5,7 @@ import { formatWhen } from '@/utils/format/display'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { z } from 'zod'
 import type { Document } from '@/utils/intelligence/contracts'
 import { aiRecommendationGeneration } from '@/utils/intelligence/recommendation-contracts'
 
@@ -14,6 +15,76 @@ function defaultPeriod(days = 30) {
 }
 
 type Saved = ReturnType<typeof aiRecommendationGeneration.parse>
+const count = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
+const trafficIdentity = z.object({
+  start: z.string(), end: z.string(), accountId: z.string().nullable(),
+  scope: z.object({ host: z.string(), paths: z.array(z.string()).min(1) }).nullable(),
+})
+const savedCoverage = trafficIdentity.extend({
+  name: z.string().nullable(), timeZone: z.string().nullable(), lastSyncedAt: z.string().nullable(),
+  status: z.enum(['ready', 'partial', 'paused', 'pending', 'empty', 'unavailable', 'unlinked', 'account_mismatch']),
+  days: z.number().int().nonnegative().nullable(), requestedDays: z.number().int().positive(),
+  currentUsable: z.boolean(), comparisonAllowed: z.boolean(), limitations: z.array(z.string()),
+})
+const metrics = z.object({
+  sessions: z.number().int().nonnegative(), engaged: z.number().int().nonnegative(), keyEvents: z.number().nonnegative(),
+  engagementRatePct: z.number().min(0).max(100).nullable(), keyEventsPer100Sessions: z.number().nonnegative().nullable(),
+})
+const savedTraffic = trafficIdentity.extend({ current: metrics, previous: metrics.nullable() })
+
+function trafficHref(propertyId: string, saved: Saved, accountId: string | null) {
+  return reportHref('campaigns', { propertyId, start: saved.start, end: saved.end, channel: 'ga4',
+    account: accountId ?? (saved.segment?.channel === 'ga4' ? saved.segment.account : undefined) })
+}
+
+// Render the evidence used at generation time. The report link may now contain
+// later imports, so never fetch fresh observations into this saved snapshot.
+function SavedTraffic({ propertyId, saved }: { propertyId: string; saved: Saved }) {
+  const parsed = savedCoverage.safeParse(saved.sources.find(source => source.id === 'ga4:coverage')?.data)
+  if (!parsed.success) return null
+  const info = parsed.data
+  if (info.start !== saved.start || info.end !== saved.end || (info.accountId?.includes(':') && !info.scope)) return null
+  const snapshot = savedTraffic.safeParse(saved.sources.find(source => source.id === 'ga4:traffic')?.data).data
+  const matched = snapshot && info.accountId && snapshot.accountId === info.accountId && snapshot.start === info.start &&
+    snapshot.end === info.end && JSON.stringify(snapshot.scope) === JSON.stringify(info.scope)
+  const current = matched && info.days && ['ready', 'partial', 'paused'].includes(info.status) ? snapshot.current : null
+  const usable = info.status === 'ready' && info.currentUsable && info.days === info.requestedDays
+  const previous = usable && info.comparisonAllowed && matched ? snapshot.previous : null
+  const notice = {
+    ready: !usable ? info.limitations[0] || 'The sample was too limited to assess performance.' :
+      !previous ? 'A reliable comparison with the preceding period was unavailable.' : '',
+    partial: 'Only days with records are shown. Missing dates have unknown activity.',
+    paused: 'Imports were paused. These records may be out of date.',
+    pending: 'The first successful import was still pending.',
+    empty: 'No website records were available for these dates.',
+    unavailable: 'Website traffic could not be verified for this analysis.',
+    unlinked: 'Google Analytics was not linked when this analysis was saved.',
+    account_mismatch: 'The selected account did not match the linked Analytics property.',
+  }[info.status]
+  return <section aria-label="Saved Google Analytics evidence" className="mt-4 space-y-2 border-t pt-4 text-sm">
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <h4 className="font-semibold">Google Analytics 4{info.scope && (info.scope.host === 'www.ifloorplanner.com' ? ' · Planner landing sessions' : ' · Community landing pages')}</h4>
+      {info.accountId && <Link className="underline" href={trafficHref(propertyId, saved, info.accountId)}>View website traffic</Link>}
+    </div>
+    {info.name && <p className="break-words text-xs text-gray-600">{info.name}
+      {info.days !== null && ' · ' + info.days + ' of ' + info.requestedDays + ' days with records'}
+      {info.timeZone && ' · ' + info.timeZone}{info.lastSyncedAt && ' · Last checked ' + formatWhen(info.lastSyncedAt)}</p>}
+    {info.scope && <p className="break-words">Only sessions starting on <strong>{info.scope.host}</strong> under {info.scope.paths.join(', ')} are included.</p>}
+    {notice && <p className="text-gray-600">{notice}</p>}
+    {current && <>
+      <dl className="grid grid-cols-2 gap-3 rounded-lg bg-stone-50 p-3 sm:grid-cols-4">
+        <div><dt className="text-xs text-gray-600">Sessions</dt><dd className="font-semibold tabular-nums">{count.format(current.sessions)}</dd></div>
+        <div><dt className="text-xs text-gray-600">Engaged sessions</dt><dd className="font-semibold tabular-nums">{count.format(current.engaged)}
+          {usable && current.engagementRatePct !== null && ' (' + count.format(current.engagementRatePct) + '%)'}</dd></div>
+        <div><dt className="text-xs text-gray-600">Key events</dt><dd className="font-semibold tabular-nums">{count.format(current.keyEvents)}</dd></div>
+        {usable && current.keyEventsPer100Sessions !== null && <div><dt className="text-xs text-gray-600">Key events per 100 sessions</dt><dd className="font-semibold tabular-nums">{count.format(current.keyEventsPer100Sessions)}</dd></div>}
+      </dl>
+      {previous && <p className="text-xs text-gray-600">Preceding period · {count.format(previous.sessions)} sessions · {count.format(previous.engaged)} engaged sessions · {count.format(previous.keyEvents)} key events</p>}
+      <p className="text-xs text-gray-600">Ad filters apply only to campaign data. Key events can repeat and overlap with ad conversions. These records cannot tie sessions to individual campaigns.</p>
+    </>}
+  </section>
+}
+
 function campaignEvidenceHref(propertyId: string, saved: Saved, data: unknown) {
   const scope = { propertyId, start: saved.start, end: saved.end, ...saved.segment }
   if (data && typeof data === 'object' && 'current' in data) {
@@ -32,7 +103,7 @@ export function AIRecommendations({ propertyId, propertyName, reportScope, docum
   propertyId: string; propertyName: string; reportScope?: ReportScope; documents: Document[]; canManage: boolean; onChanged: () => Promise<void>;
 }) {
   const reports = documents.flatMap(document => {
-    if (document.kind !== 'recommendation' || ['withdrawn', 'dismissed'].includes(document.status)) return []
+    if (document.property_id !== propertyId || document.kind !== 'recommendation' || ['withdrawn', 'dismissed'].includes(document.status)) return []
     const parsed = aiRecommendationGeneration.safeParse((document.payload as Record<string, unknown>).generation)
     return parsed.success ? [{ document, generation: parsed.data }] : []
   }).sort((a, b) => b.generation.generatedAt.localeCompare(a.generation.generatedAt))
@@ -87,7 +158,7 @@ export function AIRecommendations({ propertyId, propertyName, reportScope, docum
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-orange-700">AI analysis</p>
           <h2 className="mt-1 text-xl font-semibold">Recommendations for {propertyName}</h2>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">Prioritized actions based on campaign performance, community knowledge and market research. Each suggestion explains what to change, why, and how to measure it.</p>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">Recommendations use available campaign results, website traffic, recorded outcomes, community knowledge and market research. Each suggestion explains what to change, why, and how to measure it.</p>
         </div>
         {canManage && <button className="console-action-primary" disabled={busy || !isValid(period)} onClick={() => void generate()}>{busy ? 'Analyzing community data…' : generation && matches(generation) ? 'Refresh AI recommendations' : 'Generate AI recommendations'}</button>}
       </div>
@@ -99,7 +170,7 @@ export function AIRecommendations({ propertyId, propertyName, reportScope, docum
         <label className="flex flex-col text-sm">Start date<input className={input} type="date" value={period.start} max={period.end} onChange={event => { setPreset('custom'); setPeriod({ ...period, start: event.target.value }) }} /></label>
         <label className="flex flex-col text-sm">End date<input className={input} type="date" value={period.end} min={period.start} max={defaultPeriod().end} onChange={event => { setPreset('custom'); setPeriod({ ...period, end: event.target.value }) }} /></label>
       </fieldset>}
-      <p className="mt-3 text-sm">Campaigns · {describeSegment(segment)} · Completed UTC dates</p>
+      <p className="mt-3 text-sm">{segment?.channel === 'ga4' ? 'Website traffic · ' + describeSegment(segment) : 'Campaigns · ' + describeSegment(segment) + ' · Completed UTC dates'}</p>
       {segment && reportScope && <Link className="text-sm underline" href={reportHref('decisions', {...reportScope, ...period, channel: 'all', account: 'all'})}>Include all campaigns</Link>}
       {canManage && !isValid(period) && <p className="mt-3 text-sm text-amber-900" role="alert">Choose up to 366 days ending yesterday or earlier. Today is still in progress.</p>}
       {busy && <p role="status" className="mt-4 text-sm text-gray-600">Comparing campaigns and checking the data. Your saved analysis is still available below.</p>}
@@ -110,10 +181,11 @@ export function AIRecommendations({ propertyId, propertyName, reportScope, docum
     {generation ? <>
       <section className="console-panel p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><h3 className="font-semibold">Saved analysis · {generation.start}–{generation.end} UTC · {describeSegment(generation.segment)}</h3>
+          <div><h3 className="font-semibold">Saved analysis · {generation.start}–{generation.end}{generation.segment?.channel !== 'ga4' && ' UTC'} · {describeSegment(generation.segment)}</h3>
           {!matches(generation) && <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">This saved analysis uses different dates or campaign filters. {canManage && 'Generate an analysis to use your current selection.'}</p>}<p className="mt-2 text-sm leading-6">{generation.summary}</p><p className="mt-2 text-xs text-gray-500">Generated {formatWhen(generation.generatedAt)} · {generation.sources.length} saved evidence sources</p></div>
           {reports.length > 1 && <label className="flex flex-col text-sm">Saved analyses<select className={input} value={report.document.id} onChange={event => setSelected(event.target.value)}>{reports.map(item => <option key={item.document.id} value={item.document.id}>{item.generation.start}–{item.generation.end} · {describeSegment(item.generation.segment)} · {new Date(item.generation.generatedAt).toLocaleDateString()}</option>)}</select></label>}
         </div>
+        <SavedTraffic propertyId={propertyId} saved={generation} />
         {generation.withheldCount > 0 && <p className="mt-3 text-sm text-gray-600">{generation.withheldCount} additional suggestion{generation.withheldCount === 1 ? ' was' : 's were'} withheld because the evidence did not support it.</p>}
         {!generation.recommendations.length && <p className="mt-4 text-sm">There wasn’t enough data to recommend an action for this period. Connect or refresh your data sources, then analyze again.</p>}
       </section>
@@ -127,8 +199,10 @@ export function AIRecommendations({ propertyId, propertyName, reportScope, docum
         <details className="mt-5 border-t pt-4"><summary className="cursor-pointer text-sm font-medium">Supporting evidence ({item.evidenceIds.length})</summary><ul className="mt-3 space-y-3 text-sm">{item.evidenceIds.map(id => {
           const source = generation.sources.find(value => value.id === id)
           if (!source) return null
-          const external = /^https?:\/\//.test(source.reference)
-          const href = external ? source.reference : id.startsWith('knowledge:') ? '/dashboard/community' : id.startsWith('market:') ? '/dashboard/marketvision' : campaignEvidenceHref(propertyId, generation, source.data)
+          const analytics = id.startsWith('ga4:')
+          const external = !analytics && /^https?:\/\//.test(source.reference)
+          const href = analytics ? trafficHref(propertyId, generation, trafficIdentity.safeParse(source.data).data?.accountId ?? null)
+            : external ? source.reference : id.startsWith('knowledge:') ? '/dashboard/community' : id.startsWith('market:') ? '/dashboard/marketvision' : campaignEvidenceHref(propertyId, generation, source.data)
           return <li key={id}><a href={href} className="underline" {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{source.label}</a><p className="mt-1 text-xs text-gray-500">Evidence saved {formatWhen(source.observedAt)}</p></li>
         })}</ul></details>
       </article>)}

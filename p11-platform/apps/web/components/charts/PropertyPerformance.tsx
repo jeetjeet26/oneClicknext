@@ -15,6 +15,7 @@ import type { CampaignImportStatus } from '@/utils/analytics/campaign-imports';
 import { ReportCoverage } from './ReportCoverage';
 import { completedPeriod, connectionsHref, isoDay, readReportScope, reportHref, type ReportScope } from '@/utils/analytics/reporting-period';
 
+import { displayAccountId } from '@/utils/analytics/import-status';
 import { selectedSegment } from '@/utils/analytics/report-segment';
 import { getMarketingChannelLabel } from '@/utils/analytics/channel-identity';
 type AnalyticsData = BiReport & {
@@ -119,12 +120,12 @@ function PropertyBI({ scope }: { scope: ReportScope }) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          {channel !== 'ga4' && <button onClick={() => { changeFilters({ compare: !compareEnabled }); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${compareEnabled
+          <button onClick={() => { changeFilters({ compare: !compareEnabled }); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${compareEnabled
             ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
             : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`} aria-pressed={compareEnabled} title={compareEnabled ? 'Disable period comparison' : 'Enable period comparison'}>
             <ArrowLeftRight size={16}/>
-            <span >Compare</span>
-          </button>}
+            <span>Compare</span>
+          </button>
           <DateRangePicker value={dateRange} onChange={range => { changeFilters({ start: range.start, end: range.end }); }}/>
           {channel !== 'ga4' && currentProperty && <MarketingDataReview key={currentProperty.id} propertyId={currentProperty.id} startDate={dateRange.start} endDate={dateRange.end}/>}
 
@@ -184,7 +185,7 @@ function PropertyBI({ scope }: { scope: ReportScope }) {
                 const [c, a] = JSON.parse(e.target.value);
                 changeFilters({ channel: c, account: a ?? '' });
             }
-        }} className="mt-1 block w-full max-w-full rounded-lg border bg-background p-2"><option value="all">All accounts</option>{available.filter(a => channel === 'all' || a.channel === channel).map(a => <option key={JSON.stringify([a.channel, a.account])} value={JSON.stringify([a.channel, a.account])}>{getMarketingChannelLabel(a.channel)} · {a.account || 'Unattributed historical account'}</option>)}</select></label>
+        }} className="mt-1 block w-full max-w-full rounded-lg border bg-background p-2"><option value="all">All accounts</option>{available.filter(a => channel === 'all' || a.channel === channel).map(a => <option key={JSON.stringify([a.channel, a.account])} value={JSON.stringify([a.channel, a.account])}>{getMarketingChannelLabel(a.channel)} · {a.account ? displayAccountId(a.channel, a.account) : 'Unattributed historical account'}</option>)}</select></label>
       </div>
 
 

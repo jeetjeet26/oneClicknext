@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { accountCoverage, recentImportIssues, scheduledImportDays } from './import-status'
+import { describeSegment, marketingFilter } from './report-segment'
+import { accountCoverage, campaignScope, displayAccountId, recentImportIssues, scheduledImportDays } from './import-status'
 
 const observations = [
   { channel: 'google_ads', account: '1234567890', days: 27 },
@@ -14,6 +15,25 @@ it('matches formatted account IDs only within the same platform', () => {
   expect(accountCoverage(observations, 'google_ads', '')).toBeUndefined()
   expect(accountCoverage(observations, 'google_ads', '123-45-67890')).toBeUndefined()
   expect(accountCoverage([{channel: 'google', account: '123-456-7890'}], 'google_ads', '1234567890')).toBeDefined()
+})
+
+it('displays the upstream GA4 ID but preserves distinct scoped identities for reports and account matching', () => {
+  const account = '123456789:' + 'a'.repeat(32)
+  const other = '123456789:' + 'b'.repeat(32)
+  const segment = { channel: 'ga4', account }
+  expect(describeSegment(segment)).toBe('Google Analytics · 123456789')
+  expect(marketingFilter(segment).sourceAccountId).toBe(account)
+  expect(accountCoverage([{ channel: 'ga4', account: other }], 'ga4', account)).toBeUndefined()
+  expect(displayAccountId('ga4', '123456789')).toBe('123456789')
+  expect(displayAccountId('meta_ads', account)).toBe(account)
+})
+
+it('distinguishes GA4 landing pages from property-wide traffic across either Google connection', () => {
+  const ga4_scope = { host: 'example.com', paths: ['/community/'] }
+  expect(campaignScope('ga4', { ga4_scope })).toBe('Community landing pages only')
+  expect(campaignScope('ga4', { ga4_scope, ga4_additional: true })).toBe('Community landing pages only')
+  expect(campaignScope('ga4', { ga4_additional: true })).toBe('All website traffic channels')
+  expect(campaignScope('ga4', null)).toBe('All website traffic channels')
 })
 
 const failed = {

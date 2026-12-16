@@ -14,6 +14,7 @@ import { intelligenceActor, readDocuments, saveDocument, IntelligenceError } fro
 import { recommendationSchema } from './contracts'
 import { recommendationEvidence, type RecommendationEvidence } from './recommendation-contracts'
 import { generateRecommendationAnalysis } from './recommendation-model'
+import { addTrafficEvidence, readRecommendationTraffic } from './recommendation-traffic'
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const json = (value: unknown) => JSON.parse(JSON.stringify(value))
@@ -30,12 +31,14 @@ export async function recommendationContext(actor: string, propertyId: string, s
   const days = (Date.parse(end) - Date.parse(start)) / 86400000 + 1
   const priorStart = new Date(Date.parse(start) - days * 86400000).toISOString().slice(0, 10)
   const priorEnd = new Date(Date.parse(start) - 86400000).toISOString().slice(0, 10)
-  const [portfolio, current, previous, knowledge, research] = await Promise.all([
+  const [portfolio, current, previous, knowledge, research, traffic, previousTraffic] = await Promise.all([
     segment ? readPortfolio(start, end, false, propertyId, undefined, 0, segment) : readPortfolio(start, end, false, propertyId),
     readMarketingFacts(createServiceClient(), { propertyId, ...marketingFilter(segment), startDate: start, endDate: end }),
     readMarketingFacts(createServiceClient(), { propertyId, ...marketingFilter(segment), startDate: priorStart, endDate: priorEnd }),
     getCommunityContext(scope, { propertyId, query: '' }),
     researchWorkspace(propertyId),
+    readRecommendationTraffic(propertyId, start, end, days, segment),
+    readRecommendationTraffic(propertyId, priorStart, priorEnd, days, segment),
   ])
   const property = portfolio.properties.find(item => item.score.id === propertyId)
   if (!property || portfolio.properties.length !== 1) throw new IntelligenceError('The selected community could not be confirmed.', 403)
@@ -61,14 +64,18 @@ export async function recommendationContext(actor: string, propertyId: string, s
     start, end, priorStart, priorEnd, segment: segment ?? null, coverage: report.coverage,
     comparisonAllowed: comparable,
     instruction: comparable ? 'Use only supplied deltas. CTR differences are percentage points.' :
-      'Period comparisons are unavailable. Describe current observed values and identify gaps only. Do not infer improvement or decline.',
+      'Ad comparisons are unavailable. Describe current observed ad values and identify gaps only. Do not infer ad improvement or decline.',
     omittedInvalidCurrentRows: current.length - normalizedCurrent.length,
     omittedInvalidPreviousRows: previous.length - normalizedPrevious.length,
     definitions: 'USD where confirmed. Conversions are provider-attributed actions, not deduplicated people or verified sales/leases. Missing rows do not prove zero activity. Cross-channel conversion definitions may differ.',
   })
   add('marketing:totals', 'Current and previous campaign performance', {
-    current: report.totals, previous: comparable ? report.comparison?.totals : null, changes: comparable ? report.comparison?.changes : null,
+    current: normalizedCurrent.length ? report.totals : null, previous: comparable ? report.comparison?.totals : null, changes: comparable ? report.comparison?.changes : null,
     channels: report.channels, channelChanges: comparable ? report.comparison?.channelChanges : null,
+  })
+  addTrafficEvidence(add, traffic, previousTraffic, {
+    start, end, priorStart, priorEnd, days, segment, report, adsComparable: comparable,
+    validAds: current.length === normalizedCurrent.length, score: property.score,
   })
   for (const campaign of report.campaigns.slice(0, 60)) {
     add(`campaign:${hash(campaign.campaign_key).slice(0, 24)}`, `${campaign.channel}: ${campaign.campaign_name}`.slice(0, 200), {
@@ -81,6 +88,7 @@ export async function recommendationContext(actor: string, propertyId: string, s
     selection: 'Up to 60 campaigns in descending current spend; previous-only campaigns are not individual recommendation candidates.',
   })
   add('outcomes:recorded', 'Recorded community outcomes and source limitations', {
+    start, end, scope: 'Community-wide records. Ad filters only affect marketing spend and clicks. These outcomes are not linked to individual GA4 sessions or ad clicks.',
     score: comparable ? property.score : { ...property.score, previous: null }, measures: property.periodMeasures, stageRatios: property.stageRatios,
     attribution: property.attribution, coverage: property.coverage, limitations: portfolio.limitations,
     note: 'Recorded system outcomes can be incomplete. No reported outcome is not proof of no real-world outcome. Preserve transaction-specific labels.',

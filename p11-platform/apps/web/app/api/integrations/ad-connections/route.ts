@@ -1,3 +1,4 @@
+import { sharedAnalyticsSources } from '@/utils/analytics/shared-properties'
 import { verifyAnalyticsProperty } from '@/utils/analytics/ga4'
 import { campaignScope } from '@/utils/analytics/import-status'
 import { createClient } from '@/utils/supabase/server'
@@ -6,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { logAuditEvent } from '@/utils/audit'
 import { isPlatformOperator } from '@/utils/services/platform-operator'
 import { findGoogleAdsAdvertiser, formatGoogleAdsCustomerId, readGoogleAdsAgency } from '@/utils/marketvision/google-ads-agency'
+import { verifyMetaAdsAccount } from '@/utils/marketvision/meta-ads-accounts'
 import { validatePropertyAccess, validatePropertyManagerAccess } from '@/utils/services/auth-guard'
 
 const CONNECTION_COLUMNS = 'id,property_id,platform,account_id,account_name,manager_account_id,is_active,connected_by,connected_at,created_at,updated_at,last_sync_at,last_sync_status,last_synced_at,last_imported_at,error_count,currency,account_timezone'
@@ -162,6 +164,9 @@ export async function POST(request: NextRequest) {
       if (typeof account_id !== 'string' || !/^[1-9]\d{0,19}$/.test(account_id)) {
         return NextResponse.json({ error: 'Choose a Google Analytics property.' }, { status: 400 })
       }
+      if (sharedAnalyticsSources.has(account_id)) {
+        return NextResponse.json({ error: 'This site serves multiple communities. Link verified community landing pages only.' }, { status: 409 })
+      }
       const verified = await verifyAnalyticsProperty(supabase, profile.org_id, account_id).catch(() => null)
       if (!verified) return NextResponse.json({ error: 'Verify Analytics authorization and reporting access for this property.' }, { status: 409 })
       const { data: connection, error } = await supabase.rpc('link_ga4_property', {
@@ -208,23 +213,26 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Check if this account is already linked
-    const { data: existingConnection } = await supabase
-      .from('ad_account_connections')
-      .select('id, property_id, properties(name)')
-      .eq('platform', platform)
-      .eq('account_id', account_id)
-      .single()
-
-    if (existingConnection) {
-      const props = Array.isArray(existingConnection.properties) ? existingConnection.properties[0] : existingConnection.properties
-      return NextResponse.json(
-        {
-          error: `This ${platform} account is already linked to "${props?.name || 'another property'}"`,
-        },
-        { status: 409 }
-      )
+    const meta = platform === 'meta_ads' ? await verifyMetaAdsAccount(account_id) : null
+    if (meta && 'error' in meta) return NextResponse.json({ error: meta.error }, { status: meta.status })
+    const account = meta?.account ?? {
+      account_id,
+      account_name: account_name || `Account ${account_id}`,
+      manager_account_id: manager_account_id || process.env.GOOGLE_ADS_CUSTOMER_ID,
     }
+
+    // Include paused links and legacy act_ IDs. Never reveal another organization's community.
+    const duplicate = () => NextResponse.json({ error: 'This ad account is already linked to a community.' }, { status: 409 })
+    const { data: existing, error: lookupError } = await supabase
+      .from('ad_account_connections')
+      .select('id')
+      .eq('platform', platform)
+      .in('account_id', meta ? [account.account_id, `act_${account.account_id}`] : [account.account_id])
+      .limit(1)
+    if (lookupError || !existing) {
+      return NextResponse.json({ error: 'Could not check existing ad account links. Please retry.' }, { status: 503 })
+    }
+    if (existing.length) return duplicate()
 
     // Create the connection
     const { data: connection, error } = await supabase
@@ -233,18 +241,16 @@ export async function POST(request: NextRequest) {
         property_id,
         org_id: profile.org_id,
         platform,
-        account_id,
-        account_name: account_name || `Account ${account_id}`,
-        manager_account_id: manager_account_id || process.env.GOOGLE_ADS_CUSTOMER_ID,
+        ...account,
         is_active: true,
         connected_by: user.id,
       })
       .select(CONNECTION_COLUMNS)
       .single()
 
-    if (error) {
-      console.error('Error creating ad connection:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error?.code === '23505') return duplicate()
+    if (error || !connection) {
+      return NextResponse.json({ error: 'Could not confirm the ad account link. Refresh before trying again.' }, { status: 500 })
     }
 
     // Log audit event
@@ -252,13 +258,13 @@ export async function POST(request: NextRequest) {
       action: 'create',
       entityType: 'ad_account_connection',
       entityId: connection.id,
-      entityName: `${platform}:${account_id}`,
+      entityName: `${platform}:${account.account_id}`,
       details: {
         property_id,
         property_name: property.name,
         platform,
-        account_id,
-        account_name,
+        account_id: account.account_id,
+        account_name: account.account_name,
       },
       request,
     })

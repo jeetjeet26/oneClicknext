@@ -1,5 +1,11 @@
 import { normalizeMarketingChannelId, reportingAccountId } from './channel-identity'
 
+// A scoped GA4 key includes a landing-page fingerprint. Only the numeric
+// property ID belongs in the UI. Keep the full key in links, filters and jobs.
+export function displayAccountId(platform: string, accountId: string) {
+  return platform === 'ga4' ? accountId.replace(/:[a-f0-9]{32}$/, '') : accountId
+}
+
 export function accountCoverage<T extends { channel: string; account: string | null }>(
   observations: T[], platform: string, accountId: string,
 ) {
@@ -47,7 +53,10 @@ export function recentImportIssues(page?: { offset: number; items: ImportEntry[]
 
 // Mirrors the Meta report adapter's validated campaign allowlist. Only counts reach the browser.
 export function campaignScope(platform: string, metadata: unknown) {
-  if (platform === 'ga4') return 'All website traffic channels'
+  if (platform === 'ga4') {
+    return metadata && typeof metadata === 'object' && 'ga4_scope' in metadata
+      ? 'Community landing pages only' : 'All website traffic channels'
+  }
   if (platform === 'google_ads') return 'All campaigns'
   if (platform !== 'meta_ads') return undefined
   const invalid = 'Campaign selection needs review by a platform operator'
