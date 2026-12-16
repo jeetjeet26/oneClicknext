@@ -20,6 +20,7 @@ from routers.crm_integration import router as crm_integration_router
 from routers.propertyaudit_jobs import router as propertyaudit_jobs_router
 from routers.reviews import router as reviews_router
 from routers.marketing_import import router as marketing_import_router
+from routers.meta_accounts import router as meta_accounts_router
 from routers.scraper import router as scraper_router
 from routers.siteaudit_jobs import router as siteaudit_jobs_router
 from jobs.propertyaudit import recover_stale_running_runs
@@ -36,6 +37,7 @@ app.include_router(crm_integration_router)
 app.include_router(propertyaudit_jobs_router)
 app.include_router(reviews_router)
 app.include_router(marketing_import_router)
+app.include_router(meta_accounts_router)
 app.include_router(scraper_router)
 app.include_router(siteaudit_jobs_router)
 

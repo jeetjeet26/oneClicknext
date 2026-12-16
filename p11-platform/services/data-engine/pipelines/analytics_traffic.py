@@ -1,6 +1,7 @@
 """Read a bounded GA4 report in the property's calendar for the leased importer."""
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
+import hashlib
 import re
 
 import httpx
@@ -12,6 +13,52 @@ MAX_ROWS = 10000  # At most 31 days by default channel group. Refuse truncation.
 
 class TrafficError(Exception):
     """Only safe, actionable messages for the importer are raised using this type."""
+
+
+def _resolve_link(credentials, account):
+    """Only the numeric property ID goes to Google. Never widen a scoped link."""
+    link = isinstance(account, str) and re.fullmatch(r'([1-9][0-9]{0,19})(?::([0-9a-f]{32}))?', account)
+    if not link or not isinstance(credentials, dict) or not credentials:
+        raise TrafficError('Check the Analytics property link and agency authorization.')
+    property_id, suffix = link.groups()
+    if suffix is None and property_id in {'375923196', '351353605', '387201270'}:
+        raise TrafficError('This shared Analytics property requires a community landing page scope.')
+    if suffix is None and 'scope' not in credentials:
+        return property_id, None
+
+    scope = credentials.get('scope')
+    invalid = 'Check the Analytics property link and its landing page scope.'
+    if not suffix or not isinstance(scope, dict) or set(scope) != {'host', 'paths'}:
+        raise TrafficError(invalid)
+    host, paths = scope['host'], scope['paths']
+    if (not isinstance(host, str) or len(host) > 253 or '.' not in host
+            or not all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label) for label in host.split('.'))
+            or not isinstance(paths, list) or not 1 <= len(paths) <= 10
+            or not all(isinstance(path, str) and len(path) <= 255
+                       and re.fullmatch(r'/(?:[A-Za-z0-9_-]+/)+', path) for path in paths)
+            or paths != sorted(paths)
+            or any(nxt.startswith(prev) for prev, nxt in zip(paths, paths[1:]))):
+        raise TrafficError(invalid)
+    # Reproduce the database's canonical link identifier, not a credential.
+    canonical = '|'.join([host, *paths]).encode('utf-8')
+    if hashlib.md5(canonical, usedforsecurity=False).hexdigest() != suffix:
+        raise TrafficError(invalid)
+    return property_id, {'host': host, 'paths': paths.copy()}
+
+
+def _landing_filter(scope):
+    def match(field, mode, value):
+        return {'filter': {'fieldName': field, 'stringFilter': {
+            'matchType': mode, 'value': value, 'caseSensitive': True,
+        }}}
+
+    # Validated path segments contain no regex operators. Require a segment
+    # boundary so /homes/oak/ cannot include /homes/oak-ridge/ sessions.
+    pages = [match('landingPage', 'FULL_REGEXP', f'^{path[:-1]}(/.*)?$') for path in scope['paths']]
+    return {'andGroup': {'expressions': [
+        match('hostName', 'EXACT', scope['host']),
+        pages[0] if len(pages) == 1 else {'orGroup': {'expressions': pages}},
+    ]}}
 
 
 def _number(value, *, integer=False):
@@ -51,8 +98,7 @@ def parse_traffic(report, start, end, timezone):
 
 async def fetch_traffic(client, credentials, account, period, reference):
     from shared.daily_reports import reporting_window
-    if not credentials or not re.fullmatch('[1-9][0-9]{0,19}', account):
-        raise TrafficError('Check the Analytics property link and agency authorization.')
+    property_id, scope = _resolve_link(credentials, account)
     token = await client.post('https://oauth2.googleapis.com/token', data={
         'grant_type': 'refresh_token', 'client_id': credentials['clientId'],
         'client_secret': credentials['clientSecret'], 'refresh_token': credentials['refreshToken'],
@@ -61,27 +107,33 @@ async def fetch_traffic(client, credentials, account, period, reference):
         raise TrafficError('Reauthorize Google Analytics in Agency advertising settings.')
     token.raise_for_status()
     headers = {'Authorization': 'Bearer ' + token.json()['access_token']}
-    details = await client.get('https://analyticsadmin.googleapis.com/v1beta/properties/' + account, headers=headers)
+    details = await client.get('https://analyticsadmin.googleapis.com/v1beta/properties/' + property_id, headers=headers)
     if details.status_code in (401, 403, 404):
         raise TrafficError('Check that the agency still has access to this Analytics property.')
     details.raise_for_status()
     info = details.json()
-    if info.get('name') != 'properties/' + account or info.get('deleteTime'):
+    if info.get('name') != 'properties/' + property_id or info.get('deleteTime'):
         raise TrafficError('The linked Analytics property is no longer available.')
     zone = info['timeZone']
     start, end = reporting_window(period, zone, reference)
-    response = await client.post('https://analyticsdata.googleapis.com/v1beta/properties/' + account + ':runReport',
-                                 headers=headers, json={
+    query = {
         'dimensions': [{'name': name} for name in DIMENSIONS],
         'metrics': [{'name': name} for name in METRICS],
         'dateRanges': [{'startDate': start, 'endDate': end}], 'limit': str(MAX_ROWS),
         'keepEmptyRows': True,
-    })
+    }
+    if scope is not None:
+        query['dimensionFilter'] = _landing_filter(scope)
+    response = await client.post('https://analyticsdata.googleapis.com/v1beta/properties/' + property_id + ':runReport',
+                                 headers=headers, json=query)
     if response.status_code in (401, 403):
         raise TrafficError('Check reporting permission and the Analytics Data API for this property.')
     response.raise_for_status()
-    return {'account_id': account, 'revision': credentials['revision'], 'timezone': zone,
-            'start_date': start, 'end_date': end, 'records': parse_traffic(response.json(), start, end, zone)}
+    report = {'account_id': account, 'revision': credentials['revision'], 'timezone': zone,
+              'start_date': start, 'end_date': end, 'records': parse_traffic(response.json(), start, end, zone)}
+    if scope is not None:
+        report['scope'] = scope
+    return report
 
 
 async def import_traffic(rpc, db, lease, property_id, account, period, reference):
