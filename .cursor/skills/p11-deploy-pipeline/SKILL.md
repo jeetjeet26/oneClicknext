@@ -15,12 +15,14 @@ Run fresh, read-only probes at the start of release work using the same shell th
 
 ```bash
 GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code origin refs/heads/main
-vercel --scope jeetjeet26s-projects project inspect web
-vercel --scope jeetjeet26s-projects inspect hellop11.com
+vercel whoami --non-interactive
+vercel --scope jeetjeet26s-projects project inspect web --non-interactive
+vercel --scope jeetjeet26s-projects inspect hellop11.com --non-interactive
 ```
 
 - **Both Vercel CLI checks pass.** Use the CLI from this session to stage and promote the release. Continue even if the Vercel connector cannot see the project. Do not hand the upload to the owner.
-- **The CLI reports missing or expired credentials.** Check the identity with `vercel whoami`. Start `vercel login` in that same execution environment and ask the owner once to approve the official Vercel device login. Resume when approved and rerun both scoped checks. Use the login link shown by the CLI and keep tokens and login codes out of project files.
+- **The default CLI reports missing or expired credentials.** A separate CLI config may still have a valid session. Before asking for login, check the reusable P11 config at `"${TMPDIR%/}/p11-vercel-cli"` when TMPDIR is set, then the earlier `/tmp/p11-audit-ops/vercel-auth` if present. Only use private, current-user-owned directories without symlinks. Run `vercel --global-config "$config_dir" whoami --non-interactive` and repeat both scoped checks with that same option. Verify the expected account, project, and production alias. Keep using the verified config for every command, including staging. In Bash, run `vercel() { command vercel --global-config "$config_dir" "$@"; }` and source the staging script in a subshell with `( source p11-platform/apps/web/scripts/stage-production-release.sh )` to preserve the function.
+- **No usable CLI session remains.** Start one `vercel login` in the normal user config if writable. If the home config is read-only, use `vercel --global-config "$config_dir" login` with the reusable P11 directory above, created with mode 700 outside the checkout. Avoid a new per-release login directory. Ask the owner once to approve the official CLI device link, then rerun the identity and scoped checks. Keep credentials and login codes out of project files.
 - **The CLI reaches Vercel but returns a project or scope error.** Check the account, explicit team, existing project link, and project permissions. A connector 403 or 404 is evidence about that connector only. Team consent and CLI device login authorize different clients.
 - **The CLI reports DNS, timeout, or fetch failure.** Treat connectivity as the first suspect. Recheck via a read-only probe after an environment change. If a staging upload reported an error, check the deployment history for the release SHA before retrying. Use the signed-in dashboard to inspect builds and promote when the CLI cannot reach Vercel. Ask the owner to run one exact staging command only if the current session still cannot upload through an authorized path. Locate the resulting deployment and finish the release yourself.
 
