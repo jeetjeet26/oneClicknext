@@ -216,9 +216,6 @@ function PropertyDashboardPage() {
           {/* Overview Tab */}
           {activeTab === 'overview' && (
             <div className="space-y-6">
-              <div className="workspace-steps">
-                {[['facts', 'Community facts', 'Review the information used in content and conversations.'], ['floorplans', 'Floor plans', 'Upload floorplan images and manage pricing and availability.'], ['knowledge', 'Sources to review', 'Check websites, documents and written knowledge.'], ['files', 'Files and assets', 'Manage original files, images and approved assets.']].map(([id, title, description]) => <button type="button" key={id} onClick={() => setActiveTab(id as Tab)} className="console-panel p-5 text-left hover:border-orange-300"><h2 className="text-lg font-semibold">{title}</h2><p className="mt-2 text-sm text-muted-foreground">{description}</p><span className="mt-4 block text-sm font-medium text-[#a53212]">Open →</span></button>)}
-              </div>
               <PropertyControls key={currentProperty.id} propertyId={currentProperty.id} propertyName={currentProperty.name} />
               {/* Property Profile Card */}
               <PropertyProfileCard
@@ -258,7 +255,7 @@ function PropertyDashboardPage() {
           )}
 
           {activeTab === 'facts' && <ReviewedRecordsWorkspace key={currentProperty.id} propertyId={currentProperty.id} propertyName={currentProperty.name} mode="facts" />}
-          {activeTab === 'files' && <CommunityBrainWorkspace showFolders={query.get('setupPanel')==='folders'} key={currentProperty.id} propertyId={currentProperty.id} propertyName={currentProperty.name} />}
+          {activeTab === 'files' && <CommunityBrainWorkspace showUpload={query.get('setupPanel')==='upload'} showFolders={query.get('setupPanel')==='folders'} key={currentProperty.id} propertyId={currentProperty.id} propertyName={currentProperty.name} />}
           {activeTab === 'floorplans' && <ManualFloorPlansConsole key={currentProperty.id}/>}
           {/* Knowledge Base Tab */}
           {activeTab === 'knowledge' && (
@@ -288,7 +285,6 @@ function PropertyDashboardPage() {
           {activeTab === 'checklist' && (
             <div className="space-y-6">
               <OnboardingChecklist openNext={query.get('openNext')==='1'} key={currentProperty.id} propertyId={currentProperty.id} />
-              <PropertyControls key={currentProperty.id} propertyId={currentProperty.id} propertyName={currentProperty.name} />
               <OnboardingTruthEditor propertyId={currentProperty.id} />
               <SiteForgeReadinessCard propertyId={currentProperty.id} />
             </div>

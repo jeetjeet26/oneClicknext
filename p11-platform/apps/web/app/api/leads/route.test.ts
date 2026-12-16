@@ -26,3 +26,16 @@ describe('recorded lead boundary', () => {
     it('passes literal special-character search and complete pagination into the native reader', async () => { const r = await GET(new Request('http://localhost/api/leads?' + new URLSearchParams({ propertyId: property, search: '%_() , test', page: '45', limit: '25', sortBy: 'updated_at', sortOrder: 'desc' }))); expect(r.status).toBe(200); expect(mocks.rpc.mock.calls[0][1].p_input).toMatchObject({ search: '%_() , test', page: 45, limit: 25 }); expect((await r.json()).actorId).toBe(actor); });
     it.each(['page=0', 'limit=1001', 'sortBy=secret', 'kind=history', 'kind=command&id=not-a-uuid'])('rejects invalid read selectors %s', async (query) => { expect((await GET(new Request('http://localhost/api/leads?propertyId=' + property + '&' + query))).status).toBe(400); expect(mocks.rpc).not.toHaveBeenCalled(); });
 });
+it('returns a field error before recording a request for abc as a phone', async()=>{
+    const response=await POST(req({...command,fields:{...fields,phone:'abc'}}))
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({state:'invalid_input',error:expect.stringMatching(/phone number/)})
+    expect(mocks.rpc).not.toHaveBeenCalled()
+})
+it('validates inclusive creation dates and rejects unfiltered reads if the migration is missing', async()=>{
+    const url='http://localhost/api/leads?propertyId='+property+'&createdFrom=2026-12-05&createdThrough='
+    expect((await GET(new Request(url+'2026-12-01'))).status).toBe(400)
+    expect((await GET(new Request(url+'2026-12-05'))).status).toBe(503)
+    mocks.rpc.mockResolvedValue({dateFilters:true})
+    expect((await GET(new Request(url+'2026-12-05'))).status).toBe(200)
+})

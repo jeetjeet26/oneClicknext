@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import { PublicationResults } from '@/components/forgestudio/PublicationResults'
 import { useSearchParams } from 'next/navigation'
@@ -99,7 +100,14 @@ export default function ForgeStudioPage() {
         />
       </div>
 
-      {activeTab === 'assets' && <AssetGallery key={currentProperty.id} propertyId={currentProperty.id} />}
+      {activeTab === 'assets' && <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm">
+          <p className="max-w-2xl">This library includes creative assets and approved community media. Review original files and usage rights before using drawings or photos in a campaign.</p>
+          <Link className="console-action" href={`/dashboard/community?propertyId=${currentProperty.id}&section=files`}>Community files</Link>
+          <Link className="console-action" href={`/dashboard/community?propertyId=${currentProperty.id}&section=files&setupPanel=folders#connected-folders`}>Drive and Dropbox</Link>
+        </div>
+        <AssetGallery key={currentProperty.id} propertyId={currentProperty.id} />
+      </div>}
 
       {(activeTab === 'schedule' || scheduleDraft) && (
         <div hidden={activeTab !== 'schedule'}>

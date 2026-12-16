@@ -40,7 +40,10 @@ export function KnowledgeSourcesList({ propertyId, onRefresh }: Props) {
       {[['websites', 'Websites'], ['files', 'Documents'], ['text', 'Written knowledge'], ['uses','Source permissions']].map(([id, label]) => <button key={id} type="button" aria-pressed={section === id} onClick={() => void switchSection(id)}>{label}</button>)}
     </nav>
     {section==='websites'&&<KnowledgeWebsitesWorkbench key={propertyId} propertyId={propertyId}/>}
-    {section==='files'&&<KnowledgeFilesWorkbench key={propertyId} propertyId={propertyId}/>}
+    {section==='files'&&<>
+      <p className="text-sm">Review extracted text here. To manage the same originals, approve images or connect a folder, open <a className="underline" href={`/dashboard/community?section=files&propertyId=${propertyId}`}>Files &amp; assets</a>.</p>
+      <KnowledgeFilesWorkbench key={propertyId} propertyId={propertyId}/>
+    </>}
     {section==='text'&&<KnowledgeWorkbench key={propertyId} propertyId={propertyId} onChange={onRefresh}/>}
     {section==='uses'&&<CommunitySourceReviews key={params.get('reviewMaterial')||propertyId} propertyId={propertyId} initialMaterial={params.get('reviewMaterial')} initialVersion={params.get('reviewVersion')}/>}
     <WorkspaceDisclosure open={params.has('knowledgeGroup')} title="Source inventory and history" description="Saved versions and search preparation details"><KnowledgeInventory key={propertyId} propertyId={propertyId}/></WorkspaceDisclosure>

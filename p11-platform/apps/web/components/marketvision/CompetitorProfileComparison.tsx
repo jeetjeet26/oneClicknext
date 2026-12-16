@@ -4,9 +4,10 @@ import {useEffect,useState} from 'react'
 import type {ResearchResult} from '@/utils/marketvision/research-contracts'
 import {observedPlanBase,type SourceLink} from '@/utils/marketvision/visible-research'
 import { DISCOVERY_GROUPS } from '@/utils/marketvision/discovery-contracts'
-import { currentClaims, discoveryComparison, rentSummary, type CompetitorProfile, type SubjectProfile } from '@/utils/marketvision/profiles'
+import { currentClaims, discoveryComparison, comparisonRents, type CompetitorProfile, type SubjectProfile } from '@/utils/marketvision/profiles'
 import { getPropertyTypeLabel, normalizePropertyType } from '@/utils/property-types'
-import { money, profileDate } from './CompetitorProfileContent'
+import {RentValue} from './RentValue'
+import { profileDate } from './CompetitorProfileContent'
 import { SalePriceEvidence } from './MarketSalePricing'
 
 type Plan = { bedrooms: number; rentMin: number | null }
@@ -24,18 +25,6 @@ function competitiveFit(competitor: CompetitorProfile) {
   const notes = competitor.notes?.split('\n') ?? []
   const tier = Object.values(DISCOVERY_GROUPS).find(group => notes.includes(group))
   return { tier, assessment: discoveryComparison(competitor.notes) }
-}
-
-function RentValue({ plans, bedrooms, scopeNeedsReview }: { plans: Plan[]; bedrooms: number; scopeNeedsReview?: boolean }) {
-  if (scopeNeedsReview) return <span className="text-slate-500">Withheld pending scope review</span>
-
-  const { mean, priced, total } = rentSummary(plans, bedrooms)
-  if (!total) return <span className="text-slate-500">No saved plans</span>
-
-  return <>
-    <span className="font-semibold tabular-nums">{money(mean)}</span>
-    <span className="block text-xs text-slate-500">{priced} of {total} plans priced</span>
-  </>
 }
 
 function FitValue({ fit }: { fit: ReturnType<typeof competitiveFit> }) {
@@ -65,15 +54,15 @@ export function CompetitorProfileComparison({ subject, competitors, propertyId, 
   }
   const subjectBase=observed('subject')
   const evidenceLink='/dashboard/marketvision?tab=insights&propertyId='+propertyId+'#evidence-subject'
-  const subjectPlans = subject.units.map(unit => ({ bedrooms: unit.bedrooms, rentMin: unit.rent_min }))
+  const subjectPlans = subject.units.map(unit => ({ bedrooms: unit.bedrooms, rentMin: unit.rent_min, lastUpdatedAt:unit.last_updated_at }))
   const rows = competitors.map(competitor => ({
     competitor,
     fit: competitiveFit(competitor),
-    plans: (competitor.units ?? []).filter(unit => !competitor.withheldUnitIds?.includes(unit.id)),
+    plans: rental ? comparisonRents(competitor) : competitor.units ?? [],
   }))
   const showSalePrice = Boolean(subject.forSale || (rental && competitors.some(competitor => competitor.salePrice)))
   const showFit = rows.some(({ fit }) => fit.tier || fit.assessment)
-  const rentalPlans = rows.flatMap(({ competitor, plans }) => competitor.scopeNotes.length || competitor.salePrice ? [] : plans)
+  const rentalPlans = rows.flatMap<Plan>(({ competitor, plans }) => competitor.scopeNotes.length || competitor.salePrice ? [] : plans)
   const rentBedrooms = !rental
     ? []
     : [...new Set([...subjectPlans, ...rentalPlans].map(plan => plan.bedrooms))].sort((a, b) => a - b)
@@ -86,7 +75,7 @@ export function CompetitorProfileComparison({ subject, competitors, propertyId, 
     <h3 className="text-lg font-semibold">Compare with {subject.name}</h3>
     {rental && <p className="mt-1 text-sm text-slate-500">
       {rentBedrooms.length
-        ? 'Mean advertised starting rent per saved plan by bedroom count. Your property uses approved prices. Competitor prices may be older and have different lease terms.'
+        ? 'Starting rents by bedroom count. Each average counts priced plans once. Your community uses approved prices. Dated website observations fill missing competitor groups. Fees and lease terms may vary.'
         : 'No saved rent prices are available for this comparison.'}
     </p>}
     <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" role="region" aria-label="Property comparison table" tabIndex={0}>

@@ -13,14 +13,7 @@ type CompetitorSource = { version: number; isActive: boolean; website: string | 
 type Receipt = { fetchedAt?: string; finalUrl?: string; statusCode?: number; text?: string; textTruncated?: boolean; bodyHash?: string; title?: string }
 type SavedSource = { id: string; state: string; version: number; input: { source: Source; reason: string }; source_snapshot: { sourceUrl: string }; receipt: Receipt | null; sourceChanged: boolean; error_code: string | null }
 const stateLabels: Record<string, string> = { queued: 'Waiting to fetch', running: 'Fetching page', received: 'Page kept', held: 'Needs attention', stopped: 'Stopped' }
-const issueLabels: Record<string, string> = {
-  http_error: 'The website did not return a successful page. You can review it directly and use the pasted-source workflow.',
-  unsupported_content: 'This response was not a supported public text or HTML page.', unsupported_encoding: 'The page encoding could not be kept safely.',
-  insufficient_text: 'This page did not contain enough readable text. JavaScript-only content may need manual intake.',
-  challenge_page: 'The site returned a browser challenge instead of a usable source page.', unsafe_source: 'This saved address did not pass the public website checks.',
-  fetch_unconfirmed: 'The fetch outcome is unconfirmed. This request will not repeat the fetch. Inspect its status or stop it before creating another reviewed request.',
-  source_or_access_changed: 'The source or requesting account changed. Review the current property before requesting another page.',
-}
+import {pageIssues as issueLabels} from '@/utils/marketvision/scrape-status'
 const names: Record<Source, string> = { website: 'Competitor website', apartments_com: 'Apartments.com listing' }
 export function CompetitorSourcePanel({ propertyId, competitorId, onExtractionReady, onBrandReady, openRequestId }: {
   propertyId: string; competitorId: string; openRequestId?: string; onExtractionReady: (id: string) => void; onBrandReady?: (id: string) => void
@@ -59,7 +52,11 @@ export function CompetitorSourcePanel({ propertyId, competitorId, onExtractionRe
       setReadReady(false)
     } finally { if (generation.current === current) setBusy(false) }
   }, [propertyId, competitorId])
-  useEffect(() => { void load(openRequestId); return invalidate }, [load, invalidate, openRequestId])
+  useEffect(() => {
+    let cancelled=false
+    queueMicrotask(()=>{if(!cancelled)void load(openRequestId)})
+    return ()=>{cancelled=true;invalidate()}
+  }, [load, invalidate, openRequestId])
   const selectedId = selected?.id, selectedState = selected?.state
   useEffect(() => {
     if (paused || !selectedId || !['queued', 'running'].includes(selectedState || '')) return

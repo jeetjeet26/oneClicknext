@@ -8,7 +8,7 @@ DO $$
 declare p uuid:=gen_random_uuid(); other_p uuid:=gen_random_uuid(); actor uuid;
  l uuid; t uuid; request_id uuid; correction_id uuid; no_show_w uuid:=gen_random_uuid(); completed_w uuid:=gen_random_uuid();
  unrelated_w uuid:=gen_random_uuid(); live_workflow uuid; old_receipt uuid; original_event uuid; other_event uuid;
- source text; r jsonb; replay jsonb; old_score integer; manual_score integer; widget_score integer; n integer;
+ source text; r jsonb; replay jsonb; saved_score uuid; old_score integer; manual_score integer; widget_score integer; n integer;
 begin
  select id into actor from public.profiles where org_id='22222222-2222-2222-2222-222222222222' order by id limit 1;
  if actor is null then raise exception 'Local fixture operator is required'; end if;
@@ -103,10 +103,10 @@ begin
    insert into public.leads(id,property_id,first_name,source,status) values(l,p,'Parity','manual','toured');
    if source='tours' then insert into public.tours(id,lead_id,property_id,tour_date,tour_time,status) values(t,l,p,current_date-1,'10:00','completed');
    else insert into public.tour_bookings(id,lead_id,property_id,scheduled_date,scheduled_time,status) values(t,l,p,current_date-1,'10:00','completed');end if;
-   perform public.score_lead(l);
-   if source='tours' then select total_score into manual_score from public.lead_scores where lead_id=l;
-   else select total_score into widget_score from public.lead_scores where lead_id=l;end if;
-   perform pg_temp.check((select behavior_score=10 and model_version='rules-v3.0-evidence' from public.lead_scores where lead_id=l),source||': completion behavior factor correct');
+   saved_score:=public.score_lead(l);
+   if source='tours' then select total_score into manual_score from public.lead_scores where id=saved_score;
+   else select total_score into widget_score from public.lead_scores where id=saved_score;end if;
+   perform pg_temp.check((select behavior_score=10 and model_version='rules-v3.1-source-aliases' from public.lead_scores where id=saved_score),source||': completion behavior factor correct');
  end loop;
  perform pg_temp.check(manual_score=widget_score,'manual and widget scoring parity');
  perform pg_temp.check(not has_function_privilege('anon','public.correct_tour_no_show(uuid,uuid,text,uuid,uuid,uuid,text)','execute')

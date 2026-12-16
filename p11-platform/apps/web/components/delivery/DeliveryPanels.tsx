@@ -1,5 +1,5 @@
 "use client";
-import {reportOutcomeScope, tracksLeases} from "@/utils/delivery/outcome-scope";
+import {reportOutcomeScope, supportsOutcome, tracksLeases} from "@/utils/delivery/outcome-scope";
 import {
   useEffect,
   useState,
@@ -126,7 +126,8 @@ export function OutcomesPanel({
           <p className="mt-2 text-sm leading-6 text-slate-600">
             Use the console inquiry ID, outcome, date and a source reference.
             The template includes one example to replace. Review up to 100 rows
-            before saving; existing outcomes must be corrected individually.
+            before saving. Correct existing outcomes individually. Accepted stages are{" "}
+            {Object.keys(stages).filter(id => supportsOutcome(scope, id)).join(", ")}.
           </p>
           <button type="button" className={button + " mt-3"} onClick={template}>
             Download CSV template
@@ -146,7 +147,7 @@ export function OutcomesPanel({
                   if (file.size > 65536)
                     throw Error("Use a file smaller than 64 KB.");
                   const rows = parseOutcomeCsv(await file.text());
-                  if (!tracksLeases(scope) && rows.some(r => r.stage === "application" || r.stage === "lease")) throw Error("Applications and leases require a rental or commercial lease community. Use booked or attended for appointments.");
+                  if (rows.some(r => !supportsOutcome(scope, r.stage))) throw Error("Choose a stage listed for this community. Check the transaction type in community setup.");
                   setPreview(rows);
                 } catch (err) {
                   setCsvError(
@@ -328,7 +329,7 @@ function OutcomeForm({
             </Label>
             <Label text="Outcome">
               <select className={field} name="stage">
-                {Object.entries(stageLabels(scope)).filter(([id]) => tracksLeases(scope) || id === "booked" || id === "attended").map(([id, label]) => (
+                {Object.entries(stageLabels(scope)).filter(([id]) => supportsOutcome(scope, id)).map(([id, label]) => (
                   <option value={id} key={id}>
                     {label}
                   </option>
@@ -455,7 +456,7 @@ export function ReportsPanel({ data, disabled: locked, save, editing, setEditing
       </section>
       <h2 className="text-lg font-medium">Reports ({data.reportTotal})</h2>
       {!data.reports.length && (
-        <Empty>No client reports have been prepared for this property.</Empty>
+        <Empty>{data.canManage ? "Choose a completed month above to prepare a draft. If there are no advertising records, the draft can still include inquiry outcomes. Clients see it only after review and publication." : "No reports have been prepared. A manager can create the first draft."}</Empty>
       )}
       {data.reports.map((r) => (
         <ReportCard
@@ -561,6 +562,7 @@ function ReportCard({
       )}
       {preview ? (
         <>
+          {!preview.coverage.records && <p className="my-3 text-sm text-slate-600">No advertising data was imported for this month. Check the connected accounts before publishing. Inquiry outcomes are available separately.</p>}
           <div className="my-5 grid gap-4 sm:grid-cols-3">
             <p className="text-sm">
               <span className="block text-xs text-slate-500">
@@ -574,7 +576,7 @@ function ReportCard({
             </p>
             <p className="text-sm">
               <span className="block text-xs text-slate-500">Clicks</span>
-              {preview.totals.clicks.toLocaleString()}
+              {preview.coverage.records ? preview.totals.clicks.toLocaleString() : "No data"}
             </p>
             <p className="text-sm">
               <span className="block text-xs text-slate-500">

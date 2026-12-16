@@ -30,3 +30,14 @@ export function auditReadiness(input:{queries:number; repeats:number; models:num
     !Number.isInteger(repeats)||repeats<1||repeats>maximum?'Choose '+(maximum===1?'1 repeat':'1 to '+maximum+' repeats')+' to stay within 300 measurements per model.':''
   return {count,countAll:count*models,maximum,problem}
 }
+
+export function auditNameIssue(name?:string | null) {
+  if (!name?.trim() || hasInternalAuditLabel(name)) {
+    return 'Approve a public name in Community knowledge before preparing or running an audit.'
+  }
+  return ''
+}
+
+export function hasInternalAuditLabel(value:string) {
+  return /\b(?:test|demo|qa)\s*[-:]+\s|\(onboarding qa\)|\[property name\]/i.test(value)
+}

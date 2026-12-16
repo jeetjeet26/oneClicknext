@@ -11,6 +11,7 @@ import {usePropertyContext} from '@/components/layout/PropertyContext'
 import {PRODUCT_LABELS} from '@/utils/actions/catalog'
 import {agencyProducts,currentWork,type AgencyProduct} from '@/utils/agency/contracts'
 import {planActions,planActionLabels,planStates,planBoard,planDocument,suggestedSteps,type PlanBoard,type PlanDocument,type PlanInput,type PlanRecord} from '@/utils/agency/plans'
+import {loadAgencyPlan} from '@/utils/agency/sections'
 import {agencyFetch} from '@/utils/agency/client'
 import {planUrl,pendingPlan,postPlan,recoverPlan,type PendingPlan} from '@/utils/agency/plan-client'
 const button='rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 disabled:opacity-50'
@@ -32,8 +33,14 @@ export function AgencyPlans(){
 function Workbench({propertyId,product,finding}:{propertyId:string;product:AgencyProduct;finding?:string}){
  const [board,setBoard]=useState<PlanBoard|null>(null),[history,setHistory]=useState<PlanRecord[]>([]),[next,setNext]=useState<string|null>(null),[pending,setPending]=useState<PendingPlan|null>(()=>pendingPlan(propertyId,product)),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const alive=useRef(false),lock=useRef(false),generation=useRef(0)
- async function refresh(){const current=++generation.current;const b=planBoard.parse(await agencyFetch(planUrl(propertyId,product)));if(current!==generation.current||!alive.current)return;if(b.propertyId!==propertyId||b.product!==product||!b.evidence)throw new Error('The plan does not match this property and product.');setBoard(b);setHistory(b.items);setNext(b.nextBefore)}
- useEffect(()=>{alive.current=true;void refresh().catch(()=>{if(alive.current)setError('The plan could not be loaded. Refresh to try again.')});return()=>{alive.current=false}
+ async function refresh(){
+  const current=++generation.current
+  const result=await loadAgencyPlan(propertyId,product)
+  if(current!==generation.current||!alive.current)return
+  setBoard(result.value);setHistory(result.value?.items??[]);setNext(result.value?.nextBefore??null)
+  setError(result.error??'')
+ }
+ useEffect(()=>{alive.current=true;void refresh();return()=>{alive.current=false}
  // Each mount owns one property/product. Late responses cannot fill the next selection.
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[])

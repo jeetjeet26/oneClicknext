@@ -149,14 +149,27 @@ export function InsightsView({
           <p className="text-sm">{displayDate(start)} to {displayDate(end)} UTC · Prior {displayDate(data.priorStart)} to {displayDate(data.priorEnd)}</p>
           {!client && propertyId && data.properties[0]?.accountCoverage && <ReportCoverage coverage={data.properties[0].accountCoverage} scope={{ propertyId,start,end,...segment }} />}
           {segment && <p className="text-sm">Campaign filters apply to marketing figures. Inquiries and outcomes cover the whole community.</p>}
+          {data.properties.length === 1 && data.properties[0].visitActivity && (
+            <section className="console-panel p-6" aria-label="Booking and visit dates">
+              <h2 className="text-xl font-semibold">Bookings and visits</h2>
+              <dl className="workspace-stat-grid mt-4">
+                <div className="workspace-stat"><dt>Bookings made</dt><dd>{number(data.properties[0].visitActivity.bookings)}</dd><p>Reserved in this period, including future visits</p></div>
+                <div className="workspace-stat"><dt>Visits scheduled</dt><dd>{number(data.properties[0].visitActivity.scheduled)}</dd><p>Visit date in this period</p></div>
+                <div className="workspace-stat"><dt>Visits attended</dt><dd>{number(data.properties[0].visitActivity.attended)}</dd><p>Completed visits in this period</p></div>
+              </dl>
+              <p className="mt-3 text-sm text-slate-600">Includes returning visitors and excludes cancellations. Booking dates use UTC. Visit dates use the community’s calendar.</p>
+            </section>
+          )}
           {data.properties.length === 1 ? <section className="console-panel p-6" aria-label="Performance summary">
             <h2 className="text-xl font-semibold">{data.properties[0].score.name} at a glance</h2>
             <dl className="workspace-stat-grid mt-5">{[
               ["Marketing spend", data.properties[0].score.spend != null ? `$${number(data.properties[0].score.spend)}` : "Unavailable", `${data.properties[0].score.observedDays} of ${data.properties[0].score.days} days recorded`],
               ["Recorded inquiries", number(data.properties[0].score.inquiries), "Inquiries first recorded in this period"],
-              [outcomeLabels(data.properties[0].score.outcome ?? "other").booked, number(data.properties[0].score.tours), "Outcomes for those inquiries"],
+              [outcomeLabels(data.properties[0].score.outcome ?? "other").booked, number(data.properties[0].score.tours), "New inquiries with a booking by the end date, counted once each"],
               data.properties[0].score.outcome === "rental" ?
                 ["Reported leases", number(data.properties[0].score.leases), "Outcomes for those inquiries"] :
+                data.properties[0].salesActivity ?
+                  ["Contracts and closings", number(data.properties[0].salesActivity.contracts) + " / " + number(data.properties[0].salesActivity.closings), "Reported contracts signed / sales closed during these dates"] :
                 [data.properties[0].score.outcome === "for_sale" ? "Contracts and closings" : "Final outcomes", "Not tracked", "Requires verified transaction records"],
             ].map(([label, value, note]) => <div className="workspace-stat" key={label}><dt>{label}</dt><dd>{value}</dd><p>{note}</p></div>)}</dl>
             <p className="mt-4 text-sm text-gray-600">Marketing clicks: {data.properties[0].score.observedDays ? number(data.properties[0].score.clicks) : "Unavailable"}. Reported ad conversions can overlap and do not establish a completed transaction.</p>
@@ -181,7 +194,7 @@ export function InsightsView({
                 </tr>
               </thead>
               <tbody>
-                {data.properties.map(({ score: s }) => (
+                {data.properties.map(({ score: s, salesActivity }) => (
                   <tr key={s.id}>
                     {[
                       s.name,
@@ -190,7 +203,7 @@ export function InsightsView({
                       s.observedDays ? number(s.clicks) : "Unavailable",
                       number(s.inquiries),
                       number(s.tours),
-                      s.outcome === "rental" ? number(s.leases) + " leases" : "Not tracked",
+                      s.outcome === "rental" ? number(s.leases) + " leases" : salesActivity ? number(salesActivity.closings) + " reported closings" : "Not tracked",
                     ].map((v, i) => (
                       <td className="border-b p-3" key={i}>
                         {v}
@@ -201,8 +214,7 @@ export function InsightsView({
               </tbody>
             </table>
             <p className="mt-3 text-xs text-gray-500">
-              Inquiries and outcomes are recorded cohorts, not a joined
-              advertising-to-outcome funnel.
+              Bookings and leases count each inquiry once. Reported closings use the closing date.
             </p>
           </section>
 </>}
@@ -427,6 +439,8 @@ export function InsightsView({
                   </ul>
                 </>
               )}
+              {p.experiments.length > 0 && (
+                <WorkspaceDisclosure title={`Experiment results (${p.experiments.length})`}>
               {p.experiments.map((e) => (
                 <div key={e.id} className="mt-5 rounded-lg border p-4">
                   <h3 className="font-medium">{e.title}</h3>
@@ -448,6 +462,8 @@ export function InsightsView({
                   <p className="mt-2 text-xs text-gray-500">{e.limitations}</p>
                 </div>
               ))}
+                </WorkspaceDisclosure>
+              )}
             </section>
           ))}
           <WorkspaceDisclosure title="About these results"><p className="text-sm leading-relaxed text-gray-600">{data.limitations.join(" ")}</p></WorkspaceDisclosure>

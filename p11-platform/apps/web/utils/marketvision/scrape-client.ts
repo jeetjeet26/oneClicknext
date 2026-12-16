@@ -1,7 +1,7 @@
 import { sendMarketDecision } from './decision-client'
 
 /** Read current source/version before submitting through the existing authorized workflow. */
-export async function scrapeCompetitor(propertyId: string, competitorId: string): Promise<string> {
+export async function scrapeCompetitor(propertyId: string, competitorId: string, onAccepted?:(id:string)=>void): Promise<string> {
   const response = await fetch(`/api/marketvision/sources?${new URLSearchParams({propertyId, competitorId})}`, {cache: 'no-store'})
   const data = await response.json()
   if (!response.ok) throw new Error(data.error || 'Could not load the competitor source. Try again.')
@@ -13,6 +13,7 @@ export async function scrapeCompetitor(propertyId: string, competitorId: string)
     propertyId, competitorId, expectedVersion: data.competitor.version, source, reason: 'On-demand competitor scrape',
   }, ['queued', 'running', 'received', 'held', 'stopped', 'busy'], true)
   if (result.execution?.paused) return 'Request saved; external fetching is now paused.'
+  if(result.result.requestId)onAccepted?.(result.result.requestId)
   switch (result.result.state) {
     case 'received': return 'Page fetched. Open the full profile → Manage sources and pricing to review it.'
     case 'held': return 'Scrape needs attention. Open the full profile → Manage sources and pricing.'

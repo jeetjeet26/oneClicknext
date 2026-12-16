@@ -68,7 +68,7 @@ export function CommunityStep() {
     e.preventDefault()
     if(isLoading||checking||recovered)return
     if(createdPropertyId){goToNextStep();return}
-    if(templatePending&&!creationTemplate){setError('Review and accept the selected template, or choose no template.');return}
+    if(templatePending&&!creationTemplate){setError('Review the service checklist and select it, or choose Use no template.');return}
     setIsLoading(true)
     setError(null)
     try {
@@ -90,7 +90,7 @@ export function CommunityStep() {
     </div>}
     {!checking&&!failedResume&&!recovered&&<form className="space-y-6" onSubmit={submit}>
       <CommunityFields value={formData.community} onChange={updateCommunity}/>
-      {!createdPropertyId&&<details><summary className="cursor-pointer font-medium">Copy details from another community (optional)</summary>
+      {!createdPropertyId&&<details><summary className="cursor-pointer font-medium">Reuse a service checklist (optional)</summary>
         <PropertyTemplatePicker onChange={(selection,pending)=>{setCreationTemplate(selection);setTemplatePending(pending)}}/>
       </details>}
       <button className={setupPrimary} disabled={isLoading||!formData.community.name.trim()}>{createdPropertyId?'Save draft and continue':'Create community and continue'}</button>

@@ -1,4 +1,5 @@
 "use client";
+import { draftForRequest, recoveryInput, savedState } from "@/utils/delivery/recovery";
 import {reportOutcomeScope} from "@/utils/delivery/outcome-scope";
 import { FunnelSummary } from "@/components/client-portal/FunnelSummary";
 import Link from "next/link";
@@ -21,11 +22,8 @@ export function DeliveryWorkspace() {
   return (
     <div className="mx-auto max-w-6xl">
       <div className="mb-7">
-        <p className="text-xs font-medium uppercase tracking-widest text-[#a53212]">
-          Client reporting
-        </p>
         <h1 className="mt-2 text-3xl font-medium tracking-tight text-slate-950">
-          Client reports
+          Client reporting
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
           Review results and publish client reports for {currentProperty.name}.
@@ -67,6 +65,8 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
+    [unrecorded, setUnrecorded] = useState(false),
+    [draft, setDraft] = useState<ReturnType<typeof draftForRequest>>(null),
     [pending, setPending] = useState<string | null>(null),
     [search, setSearch] = useState("");
   useUnsavedChanges(!!editing);
@@ -86,6 +86,8 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
       const saved = sessionStorage.getItem(
         `p11.delivery.v1:${d.actorId}:${propertyId}`,
       );
+      setUnrecorded(false);
+      setDraft(saved ? draftForRequest(sessionStorage.getItem(`p11.delivery.v1:${d.actorId}:${propertyId}:month`), saved) : null);
       setPending(saved && /^[a-f0-9-]{36}$/.test(saved) ? saved : null);
     }
   }, [propertyId, offset, search]);
@@ -142,6 +144,9 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
         input,
       });
       sessionStorage.setItem(key, c.requestId);
+      setUnrecorded(false);
+      setDraft(input.operation === "report_draft" ? input : null);
+      if (input.operation === "report_draft") sessionStorage.setItem(key + ":month", c.requestId + "/" + input.month);
       setPending(c.requestId);
       try {
         const r = await request("/api/delivery", {
@@ -149,14 +154,16 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
           headers: { "content-type": "application/json" },
           body: JSON.stringify(c),
         });
-        if (r.id !== c.requestId || r.propertyId !== propertyId)
-          throw Error("The saved result needs confirmation.");
+        const state = savedState(r, {requestId:c.requestId,actorId:data.actorId,propertyId}, false);
         sessionStorage.removeItem(key);
+        sessionStorage.removeItem(key + ":month");
         if (alive.current) {
           setPending(null);
-          setNotice("Saved. The decision is recorded in activity history.");
+          setNotice(state === "closed" ? "This request was closed without saving." : input.operation === "report_draft" ?
+            (r.existing ? "This month already has a report. Review it below." : "Monthly draft prepared. Review it below before publishing.") :
+            "Your change was saved.");
         }
-        success = true;
+        success = state === "saved";
         await refreshAfterWrite();
       } catch (e) {
         if (
@@ -164,6 +171,7 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
           (e as { status: number }).status < 500
         ) {
           sessionStorage.removeItem(key);
+          sessionStorage.removeItem(key + ":month");
           if (alive.current) setPending(null);
         }
         throw e;
@@ -171,39 +179,34 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
     });
     return success;
   }
-  async function recover() {
+  async function recover(action: "check" | "close" | "retry" = "check") {
     if (!pending || !data) return;
     await run(async () => {
-      const r = await request(
-        "/api/delivery?" +
-          new URLSearchParams({ propertyId, receiptId: pending }),
-      );
-      if (r.id !== pending || r.actorId !== data.actorId)
-        throw Error("Sign in with the account that made this request.");
-      let cancelled = false;
-      if (r.state === "not_recorded") {
-        const closed = await request("/api/delivery", {
+      const expected = {requestId:pending, propertyId, actorId:data.actorId};
+      const receipt = await request("/api/delivery?" + new URLSearchParams({propertyId, receiptId:pending}));
+      let state = savedState(receipt, expected);
+      if (state === "missing") {
+        const input = recoveryInput(action, draft);
+        if (!input) {
+          if (alive.current) setUnrecorded(true);
+          return;
+        }
+        // Reuse the original request ID even if the first save is still in flight.
+        const result = await request("/api/delivery", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            requestId: pending,
-            expectedActorId: data.actorId,
-            propertyId,
-            input: { operation: "cancel_request" },
-          }),
+          body: JSON.stringify({requestId:pending,expectedActorId:data.actorId,propertyId,input}),
         });
-        if (closed.id !== pending)
-          throw Error("The request could not be closed.");
-        cancelled = closed.status === "cancelled";
-        setNotice(
-          cancelled
-            ? "The unused request is closed. Review your changes before submitting again."
-            : "Your earlier decision was saved.",
-        );
-      } else setNotice("Your earlier decision was saved.");
+        state = savedState(result, expected, false);
+      }
       sessionStorage.removeItem(key);
+      sessionStorage.removeItem(key + ":month");
+      if (!alive.current) return;
+      setUnrecorded(false);
       setPending(null);
-      if (cancelled) await refresh();
+      setNotice(state === "closed" ? "The unused request was closed. You can submit a new one." :
+        draft ? "The report is saved. Review it below." : "Your earlier change was saved.");
+      if (state === "closed") await refresh();
       else await refreshAfterWrite();
     });
   }
@@ -272,11 +275,15 @@ function WorkspaceBody({ propertyId }: { propertyId: string }) {
       )}
       {pending && (
         <section className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
-          <h2 className="font-medium">Confirm the earlier request</h2>
+          <h2 className="font-medium">{draft ? "Monthly draft for " + draft.month : "Earlier change"}</h2>
           <p className="my-2 text-sm">
-            The reply was interrupted. Check whether it saved before making
-            another change.
+            {unrecorded ? "There is no saved result yet. Check again or close the unused request." :
+              "We did not receive confirmation. Check whether the change was saved before trying again."}
           </p>
+          {unrecorded && <>
+            {draft && <button className={button + " mr-2"} disabled={busy} onClick={() => void recover("retry")}>Retry this draft</button>}
+            <button className={button + " mr-2"} disabled={busy} onClick={() => void recover("close")}>Close unused request</button>
+          </>}
           <button
             className={button}
             disabled={busy}

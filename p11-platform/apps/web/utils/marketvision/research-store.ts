@@ -7,7 +7,7 @@ import { fetchResearchDocument, publicResearchUrl, scopedResearchLinks, type Res
 import { extractResearchProfile, synthesizeResearch } from './research-model'
 import { compareResearchProfiles, researchChanges } from './research-analysis'
 import type { ResearchProfile, ResearchResult, ResearchTarget } from './research-contracts'
-import { discoverResearchSources } from './research-discovery'
+import { discoverResearchSources, matchesResearchListing, researchLocation } from './research-discovery'
 import { renderResearchDocument } from './research-renderer'
 import { hasLegacyResearchCitationFailure } from './research-contracts'
 
@@ -18,19 +18,20 @@ export const researchHash=(context:ResearchContext)=>createHash('sha256').update
 
 export async function loadResearchContext(propertyId:string):Promise<ResearchContext>{
   const db=createServiceClient()
-  const [property,competitors]=await Promise.all([
-    db.from('properties').select('id,name,property_type,website_url,settings').eq('id',propertyId).single(),
-    db.from('competitors').select('id,name,website_url,property_type,ils_listings').eq('property_id',propertyId).eq('is_active',true).order('id'),
+  const [property,competitors,publicName]=await Promise.all([
+    db.from('properties').select('id,address,property_type,website_url,settings').eq('id',propertyId).single(),
+    db.from('competitors').select('id,name,address,address_json,website_url,property_type,ils_listings').eq('property_id',propertyId).eq('is_active',true).order('id'),
+    db.rpc('community_public_name',{p_property_id:propertyId}),
   ])
-  if(property.error || !property.data || competitors.error)throw new MarketStoreError('The current community research scope could not be loaded.')
+  if(property.error || !property.data || competitors.error || publicName.error)throw new MarketStoreError('The current community research scope could not be loaded.')
   const p=property.data,settings=p.settings as Record<string,unknown>|null,onboarding=settings?.onboarding as {sources?:Array<{reference?:string;kind?:string}>}|undefined
   const subjectSources=(onboarding?.sources || []).flatMap(source=>source.reference && publicResearchUrl(source.reference)?[{url:source.reference,kind:(new URL(source.reference).hostname===new URL(p.website_url || source.reference).hostname?'official':/\.gov\//i.test(source.reference)?'planning':'reference') as ResearchDocument['kind']}]:[])
   const targets:ResearchTarget[]=[],skipped:string[]=[]
-  if(p.website_url && publicResearchUrl(p.website_url))targets.push({entityKey:'subject',competitorId:null,name:p.name,website:p.website_url,propertyType:p.property_type,additionalSources:subjectSources})
+  if(p.website_url && publicResearchUrl(p.website_url))targets.push({entityKey:'subject',competitorId:null,name:publicName.data || 'Your community',location:researchLocation(p.address),website:p.website_url,propertyType:p.property_type,additionalSources:subjectSources})
   for(const competitor of competitors.data || []){
     if(!competitor.website_url || !publicResearchUrl(competitor.website_url)){skipped.push(competitor.name);continue}
     const listings=competitor.ils_listings as Record<string,unknown>|null
-    targets.push({entityKey:competitor.id,competitorId:competitor.id,name:competitor.name,website:competitor.website_url,propertyType:competitor.property_type,additionalSources:Object.values(listings || {}).flatMap(value=>typeof value==='string' && publicResearchUrl(value)?[{url:value,kind:'listing' as const}]:[])})
+    targets.push({entityKey:competitor.id,competitorId:competitor.id,name:competitor.name,location:researchLocation(competitor.address_json,competitor.address),website:competitor.website_url,propertyType:competitor.property_type,additionalSources:Object.values(listings || {}).flatMap(value=>typeof value==='string' && publicResearchUrl(value)?[{url:value,kind:'listing' as const}]:[])})
   }
   return {model:communityModel(p),targets,skipped}
 }
@@ -93,6 +94,9 @@ export async function processResearchJob(id?:string){
         seen.add(url)
         let document=await fetchResearchDocument(target.entityKey,url,source.kind)
         if((document.status==='failed' || (source.kind==='official' && /floor.?plan|residences|available|\/plan-/i.test(url) && !/\$[\d,]+|\d+[,.]?\d*\s*(?:sq\.?\s*ft|SQFT|beds|bedrooms)/i.test(document.text))) && source.kind==='official' && Date.now()+55000<deadline)document=await renderResearchDocument(target.entityKey,url,source.kind) || document
+        if(document.status==='captured' && ['official','listing'].includes(source.kind) && !matchesResearchListing(target,document.url,document.title+' '+document.text.slice(0,5000))){
+          document={...document,status:'failed',text:'',contentHash:'',metadata:{parser:document.metadata.parser,transport:document.metadata.transport,partial:true,error:'The page could not be matched to this community and address.'}}
+        }
         await saveDocument(job,target,document);documents.push(document);fetched++
         if(document.status==='captured' && source.kind==='official')for(const link of scopedResearchLinks(target.website,document.metadata.links || []).reverse())if(!seen.has(link.url))pending.unshift({url:link.url,kind:'official'})
       }

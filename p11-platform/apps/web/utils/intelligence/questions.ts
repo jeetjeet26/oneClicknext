@@ -25,7 +25,26 @@ export function answerPortfolioQuestion(question: string, data: Portfolio) {
       ],
       evidence: [],
     };
-  if (/coverage|missing|fresh|source|sync/.test(q))
+  if (/lead|inquir/.test(q) && /source|where.*(?:from|originate)|channel|origin|breakdown|came from|come from/.test(q)) {
+    answer = selected.map(p => {
+      const sources = [...(p.inquirySources ?? [])].sort((a,b) => b.inquiries - a.inquiries || a.source.localeCompare(b.source));
+      const total = p.score.inquiries;
+      const count = total + (total === 1 ? " inquiry" : " inquiries");
+      const detail = sources.map(s => (s.source?.trim() || "Unknown") + " (" + s.inquiries + ")").join(", ");
+      return p.score.name + " · " + data.start + " through " + data.end + " UTC · " + count + ". " +
+        (detail ? "Recorded lead sources include " + detail + "." : total ? "No source breakdown is available." : "There were no recorded sources for this period.");
+    });
+  } else if (/contract|closing|sale[s]? closed/.test(q)) {
+    answer = selected.map(p => p.salesActivity
+      ? p.score.name + " · " + data.start + " through " + data.end + " · Reported contracts signed " + p.salesActivity.contracts + ", sales closed " + p.salesActivity.closings + "."
+      : p.score.name + " · No sales reporting is available for this community.");
+  } else if (/tour|appointment|booking|visit/.test(q) && !/drop|decline|change|increase|difference|compar|rank|highest|lowest|most|fewest|website/.test(q) && selected.every(p => p.visitActivity)) {
+    answer = selected.map(p => {
+      const v = p.visitActivity!;
+      return p.score.name + " · " + data.start + " through " + data.end + " · " + v.bookings + " reservations made, " + v.scheduled + " visits scheduled and " + v.attended + " attended. " +
+        p.score.tours + " of the " + p.score.inquiries + " inquiries received in this period had a recorded booking by the end date.";
+    });
+  } else if (/coverage|missing|fresh|source|sync/.test(q))
     answer = selected.map(
       (p) =>
         `${p.score.name}: marketing has ${p.score.observedDays}/${p.score.days} days; ${p.coverage.map((c) => `${c.provider}: ${c.status}${c.latest ? " (latest " + c.latest + ")" : ""}`).join("; ")}.`,

@@ -1,5 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-const m = vi.hoisted(() => ({ actor: vi.fn(), rpc: vi.fn() }));
+const m = vi.hoisted(() => ({ actor: vi.fn(), rpc: vi.fn(), grant: vi.fn() }));
+vi.mock("@/utils/services/auth-guard", () => ({ hasCommunityManagementGrant: m.grant }));
 vi.mock("@/utils/delivery/server", async () => {
   const { InventoryError } = await import("@/utils/knowledge/inventory");
   return {
@@ -113,6 +114,16 @@ describe("delivery API boundary", () => {
     expect((await POST(req({ data: "x".repeat(131073) }))).status).toBe(413);
     expect(m.rpc).not.toHaveBeenCalled();
   });
+  it.each([[true, true, true], [true, false, false], [false, true, false]])(
+    "requires role permission %s and management grant %s for draft controls",
+    async (role, grant, expected) => {
+      m.rpc.mockResolvedValue({ state: "ready", propertyId: id, canManage: role });
+      m.grant.mockResolvedValue(grant);
+      const r = await GET(new Request(`http://localhost/api/delivery?propertyId=${id}`));
+      expect((await r.json()).canManage).toBe(expected);
+      expect(m.grant).toHaveBeenCalledTimes(role ? 1 : 0);
+    },
+  );
   it("supports same-request recovery with private responses", async () => {
     const r = await GET(
       new Request(

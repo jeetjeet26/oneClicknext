@@ -61,11 +61,11 @@ export const fieldRegistry = {
   virtual_tours: ["Virtual tours", "Content"],
   canonical_name: ["Canonical name", "Discovery"],
   entity_aliases: ["Other property names", "Discovery"],
-  structured_facts: ["Structured facts", "Discovery"],
-  schema_org_types: ["Entity types", "Discovery"],
+  structured_facts: ["Website information for search engines", "Discovery"],
+  schema_org_types: ["Business and property categories", "Discovery"],
   seo_metadata: ["Search titles and descriptions", "Discovery"],
   geo_answers: ["Answer-ready facts", "Discovery"],
-  source_urls: ["Authoritative references", "Discovery"],
+  source_urls: ["Official sources", "Discovery"],
 } as const;
 export const factSchema = z
   .object({

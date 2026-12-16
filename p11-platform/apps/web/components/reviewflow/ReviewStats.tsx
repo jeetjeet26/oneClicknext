@@ -94,8 +94,12 @@ function Statistics({ propertyId, days = 0 }: ReviewStatsProps) {
 
   return (
     <section aria-label="Review statistics" className="space-y-6">
-      <p className="text-sm text-slate-500">{stats.coverageNote}</p>
-      <p className="text-sm text-slate-500">{stats.ratedReviews} rated reviews · {stats.dateFallbackReviews} reviews use import date. {stats.responseEvidence.staffReported} current responses have staff publication reports; {stats.responseEvidence.legacyUnverified} have only legacy records; {stats.responseEvidence.providerConfirmed} have qualified provider verification.</p>
+      <details className="text-sm text-slate-600">
+        <summary className="cursor-pointer font-medium">How these numbers are calculated</summary>
+        <p className="mt-2">{stats.coverageNote}</p>
+        <p>{stats.ratedReviews} rated · {stats.dateFallbackReviews} dated by import</p>
+        <p>Replies · {stats.responseEvidence.providerConfirmed} confirmed by the platform · {stats.responseEvidence.staffReported} reported by staff · {stats.responseEvidence.legacyUnverified} older records without confirmation</p>
+      </details>
       {/* Top Stats */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
@@ -119,7 +123,7 @@ function Statistics({ propertyId, days = 0 }: ReviewStatsProps) {
           icon={Clock}
           iconColor="text-emerald-500"
           iconBg="bg-emerald-50"
-          label="Recorded response coverage"
+          label="Reviews answered"
           value={stats.responseRate===null?"—":`${stats.responseRate}%`}
           sublabel={stats.responseRate===null?"No eligible reviews":"Excludes skipped responses"}
         />
@@ -139,7 +143,7 @@ function Statistics({ propertyId, days = 0 }: ReviewStatsProps) {
           }
           sublabel={
             stats.caseCounts && stats.caseCounts.slaBreached > 0
-              ? `${stats.caseCounts.slaBreached} past SLA`
+              ? `${stats.caseCounts.slaBreached} past the reply deadline`
               : undefined
           }
           urgent={(stats.caseCounts?.slaBreached ?? stats.ticketCounts.open) > 0}
@@ -151,9 +155,9 @@ function Statistics({ propertyId, days = 0 }: ReviewStatsProps) {
         <div className="bg-white rounded-xl border border-slate-200 p-6">
           <h3 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-indigo-500" />
-            Current analysis sentiment
+            Review sentiment
           </h3>
-          <p className="mb-3 text-sm text-slate-500">{stats.analysisCoverage.current} current analyses; {stats.analysisCoverage.staffReview} need staff review; {stats.analysisCoverage.unclassified} have no current analysis.</p>
+          <p className="mb-3 text-sm text-slate-500">{stats.analysisCoverage.current} analyzed · {stats.analysisCoverage.staffReview} need staff review · {stats.analysisCoverage.unclassified} await analysis.</p>
           <div className="space-y-4">
             <SentimentBar 
               label="Positive" 

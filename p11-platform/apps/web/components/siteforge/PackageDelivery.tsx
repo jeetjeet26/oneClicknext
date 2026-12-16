@@ -1,5 +1,6 @@
 'use client'
 import { useRef, useState } from 'react'
+import { ClientSignoff } from './ClientSignoff'
 import Link from 'next/link'
 import { deliveryForJob, type DeliveryView } from '@/utils/siteforge/packages/review-state'
 
@@ -22,6 +23,8 @@ export function PackageDelivery({
     [target, setTarget] = useState(''),
     [accepted, setAccepted] = useState(''),
     [busy, setBusy] = useState(false)
+  const [approvedDestination,setApprovedDestination]=useState<string|null|undefined>(undefined)
+  const canLaunch=approvedDestination===null || Boolean(target&&approvedDestination===target)
   const request = useRef<{ key: string; id: string } | null>(null)
   const { history, preview, approval, deployed, unresolved, superseded, owner } = deliveryForJob(view, jobId)
   const decisionKey = [
@@ -46,7 +49,7 @@ export function PackageDelivery({
           t.type === 'production' && t.websiteId === previewTarget?.websiteId && t.url !== previewTarget?.url,
       ) ?? []
   async function act(kind: 'preview' | 'approve' | 'deploy') {
-    if (!confirmed || changed || !view || busy || unresolved || deployed || legacyPreview) return
+    if ((kind==='deploy'&&!canLaunch) || !confirmed || changed || !view || busy || unresolved || deployed || legacyPreview) return
     if (kind !== 'approve' && !options.some((option) => option.id === target)) return
     const targetId = kind === 'approve' ? preview?.targetId : target
     const body = {
@@ -189,6 +192,9 @@ export function PackageDelivery({
           Check
         </button>
       ) : null}
+      {preview && !unresolved && !deployed && !changed &&
+        <ClientSignoff key={preview.id} propertyId={propertyId} previewId={preview.id} jobId={jobId}
+          targets={production} onStatus={setApprovedDestination}/>}
       {view && !unresolved && !deployed && !legacyPreview && !changed ? (
         <>
           {kind !== 'approve' ? (
@@ -235,9 +241,10 @@ export function PackageDelivery({
                       : 'Replace the selected production site’s files and database with the reviewed staging site. Cloudways will take a backup first.'}
                 </span>
               </label>
+              {kind==='deploy'&&!canLaunch&&<p className="mt-3 text-amber-900">Check the client review status and choose the approved launch destination.</p>}
               <button
                 type="button"
-                disabled={busy || !confirmed || (kind !== 'approve' && !target)}
+                disabled={busy || !confirmed || (kind !== 'approve' && !target) || (kind==='deploy' && !canLaunch)}
                 onClick={() => void act(kind)}
                 className="mt-3 rounded-lg bg-gray-900 px-4 py-2 text-white disabled:opacity-50"
               >

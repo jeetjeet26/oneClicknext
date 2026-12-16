@@ -559,3 +559,13 @@ textarea:-webkit-autofill:active {
   .pf-tabs { gap:4px; }
   .pf-task .text-xs { align-self:center; }
 }
+
+/* Legacy filled actions follow the selected account accent (P11 orange by default).
+   Preserve destructive actions, selected tabs, status colors and client previews. */
+:is(.console-main, .portal-main) :is(button, a):is(.bg-slate-900, .bg-gray-900, .bg-indigo-600, .bg-indigo-700, .bg-violet-600, .bg-purple-600).text-white:not(:where(.siteforge-preview-light *, [aria-pressed], [aria-selected], [aria-current], [role="tab"])) {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+:is(.console-main, .portal-main) :is(button, a):is(.bg-slate-900, .bg-gray-900, .bg-indigo-600, .bg-indigo-700, .bg-violet-600, .bg-purple-600).text-white:where(:hover, :focus-visible):not(:where(:disabled, .siteforge-preview-light *, [aria-pressed], [aria-selected], [aria-current], [role="tab"])) {
+  background-color: color-mix(in srgb, var(--primary) 90%, black);
+}

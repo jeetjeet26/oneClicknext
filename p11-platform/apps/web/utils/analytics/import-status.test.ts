@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { accountCoverage, recentImportIssues } from './import-status'
+import { accountCoverage, recentImportIssues, scheduledImportDays } from './import-status'
 
 const observations = [
   { channel: 'google_ads', account: '1234567890', days: 27 },
@@ -35,4 +35,20 @@ it('does not present a recovered failure or an older history page as current', (
 it('does not infer an authorization problem from a missing day or unrelated failure', () => {
   expect(recentImportIssues({offset: 0, items: [{...failed, status:'partial',error_message:'other'}]}))
     .toMatchObject([{partial: true, reauthorize: false}])
+})
+
+it('attributes a mixed-job failure only to the channel reporting it', () => {
+  const issues = recentImportIssues({ offset: 0, items: [{
+    ...failed, status: 'partial', channels: ['ga4', 'google_ads', 'meta_ads'],
+    error_message: 'ga4: Reauthorize Google Analytics in Agency advertising settings.',
+  }] })
+  expect(issues).toEqual([{ channel: 'ga4', partial: true, createdAt: failed.created_at, reauthorize: true }])
+})
+it('uses bounded catch-up windows for new or interrupted sources without widening healthy imports', () => {
+  const now = Date.parse('2026-12-17T10:00:00Z')
+  expect(scheduledImportDays(null, now)).toBe(30)
+  expect(scheduledImportDays('not-a-date', now)).toBe(30)
+  expect(scheduledImportDays('2026-12-17T04:00:00Z', now)).toBe(7)
+  expect(scheduledImportDays('2026-12-10T04:00:00Z', now)).toBe(14)
+  expect(scheduledImportDays('2026-12-01T04:00:00Z', now)).toBe(30)
 })

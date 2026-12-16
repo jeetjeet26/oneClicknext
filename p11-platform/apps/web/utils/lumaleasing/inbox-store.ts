@@ -1,3 +1,4 @@
+import { lumaPublicName } from './identity'
 import { createHash } from 'node:crypto'
 import { createServiceClient } from '@/utils/supabase/admin'
 import { InventoryError } from '@/utils/knowledge/inventory'
@@ -92,8 +93,19 @@ export async function overviewDetails(propertyId: string) {
     .eq('property_id', propertyId)
     .eq('source', 'lumaleasing')
     .eq('status', 'cancelled')
-  const [threads, bookings] = await Promise.all([summaries(propertyId, false, undefined, true), cancelled])
+  const db=createServiceClient()
+  const [threads, bookings, widget, publicName, disclosures] = await Promise.all([
+    summaries(propertyId, false, undefined, true),
+    cancelled,
+    db.from('lumaleasing_config').select('is_active').eq('property_id',propertyId).maybeSingle(),
+    lumaPublicName(db,propertyId).catch(()=>null),
+    db.from('property_legal_configs').select('id').eq('property_id',propertyId)
+      .eq('status','approved').lte('effective_at',new Date().toISOString()).limit(1).maybeSingle(),
+  ])
   return {
+    widgetState:widget.error?'unknown':!widget.data?'unconfigured':widget.data.is_active?'active':'inactive',
+    publicName,
+    disclosuresApproved:disclosures.error?null:!!disclosures.data,
     waitingHandoffs: threads.filter((row) => row.is_human_mode && needsReply(row)).length,
     cancelledTours: bookings.error ? null : bookings.count,
   }

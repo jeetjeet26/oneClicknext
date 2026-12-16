@@ -12,6 +12,22 @@ export const leadRecordCommand = z.discriminatedUnion('operation', [
     z.object({ ...identity, operation: z.literal('prepare_crm'), ...existing }).strict(),
     z.object({ ...identity, operation: z.literal('cancel_request') }).strict()
 ]);
-export const leadRecordRead = z.object({ propertyId: id, kind: z.enum(['list', 'context', 'lead', 'history', 'command']).default('list'), id: id.optional(), offset: z.coerce.number().int().min(0).max(1000000).default(0), page: z.coerce.number().int().min(1).max(1000000).default(1), limit: z.coerce.number().int().min(1).max(100).default(25), search: text(200).default(''), status: text(120).optional(), source: text(120).optional(), sortBy: z.enum(['created_at', 'updated_at', 'first_name', 'last_name', 'status', 'source']).default('created_at'), sortOrder: z.enum(['asc', 'desc']).default('desc'), expectedHash: hash.optional() }).strict().refine(v => ['list', 'context'].includes(v.kind) || !!v.id);
+const leadDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(d =>
+    d >= '1900-01-01' && d <= '2100-12-31' && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d);
+export const leadRecordRead = z.object({ propertyId: id, createdFrom: leadDate.optional(), createdThrough: leadDate.optional(), kind: z.enum(['list', 'context', 'lead', 'history', 'command']).default('list'), id: id.optional(), offset: z.coerce.number().int().min(0).max(1000000).default(0), page: z.coerce.number().int().min(1).max(1000000).default(1), limit: z.coerce.number().int().min(1).max(100).default(25), search: text(200).default(''), status: text(120).optional(), source: text(120).optional(), sortBy: z.enum(['created_at', 'updated_at', 'first_name', 'last_name', 'status', 'source']).default('created_at'), sortOrder: z.enum(['asc', 'desc']).default('desc'), expectedHash: hash.optional() }).strict().refine(v => !v.createdFrom || !v.createdThrough || v.createdFrom <= v.createdThrough).refine(v => ['list', 'context'].includes(v.kind) || !!v.id);
 export const pendingLeadRecord = z.object({ id }).strict();
 export type LeadFields = z.infer<typeof leadFields>;
+
+const leadFieldMessages: Record<string, string> = {
+    firstName: 'Enter a first name.',
+    lastName: 'Enter a last name.',
+    email: 'Enter a valid email address.',
+    phone: 'Enter a phone number with 7 to 20 digits or leave it blank.',
+    source: 'Choose a lead source.',
+    moveInDate: 'Enter a valid move-in date.',
+    bedrooms: 'Choose a bedroom preference or leave it blank.',
+    notes: 'Keep notes under 8,000 characters.',
+};
+export function contactError(field: string | undefined) {
+    return field ? leadFieldMessages[field] || 'Check the lead details.' : 'Enter an email address or phone number.';
+}

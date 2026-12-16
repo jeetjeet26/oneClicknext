@@ -68,15 +68,18 @@ export type AuditReply = {
     source?: Record<string, unknown>;
     [key: string]: unknown;
 };
+class RejectedAuditDecision extends Error {}
 const storageKey = (actor: string, property: string) => `p11.audit-decision.v1:${actor}:${property}`;
 export function useAuditDecisions(propertyId: string, onSaved: () => void) {
     const abortRef = useRef<AbortController | null>(null), actorRef = useRef(''), locked = useRef(false), savedRef = useRef(onSaved);
-    savedRef.current = onSaved;
+    useEffect(()=>{ savedRef.current = onSaved },[onSaved])
     const [actor, setActor] = useState(''), [canManage, setCanManage] = useState(false), [context, setContext] = useState<AuditContext | null>(null), [models, setModels] = useState<AuditModels | null>(null), [busy, setBusy] = useState(false), [pending, setPending] = useState<{
         id: string;
     } | null>(null), [error, setError] = useState(''), [notice, setNotice] = useState(''), [version, setVersion] = useState(0);
     async function read(input: Record<string, unknown>, method: 'GET' | 'POST' = 'GET', expectedActor = actorRef.current): Promise<AuditReply> {
         const query = new URLSearchParams(method === 'GET' ? Object.fromEntries(Object.entries({ ...input, propertyId }).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)])) : {}), response = await fetch('/api/propertyaudit/decisions' + (method === 'GET' ? '?' + query : ''), { method, cache: 'no-store', signal: abortRef.current?.signal, ...(method === 'POST' ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, propertyId, expectedActorId: expectedActor }) } : {}) }), result = await response.json();
+        if (method === 'POST' && [400,403,409].includes(response.status) && result.error)
+            throw new RejectedAuditDecision(result.error)
         if (!response.ok)
             throw new Error(result.error || 'Audit result unavailable.');
         if (result.propertyId !== propertyId || method === 'GET' && expectedActor && result.actorId !== expectedActor || method === 'POST' && result.id !== input.id)
@@ -151,7 +154,17 @@ export function useAuditDecisions(propertyId: string, onSaved: () => void) {
         const id = crypto.randomUUID();
         sessionStorage.setItem(storageKey(actorRef.current, propertyId), JSON.stringify({ id }));
         setPending({ id });
-        return settle(await read({ ...input, id }, 'POST'));
+        try {
+            return await settle(await read({ ...input, id }, 'POST'));
+        } catch (error) {
+            // Only definitive validation/authorization failures clear recovery.
+            // Lost replies, mismatched identities and provider errors keep the key.
+            if (error instanceof RejectedAuditDecision) {
+                sessionStorage.removeItem(storageKey(actorRef.current, propertyId))
+                setPending(null)
+            }
+            throw error
+        }
     });
     const recover = () => work(async () => {
         if (!pending)

@@ -1,5 +1,6 @@
 "use client";
 
+import { postOriginal } from '@/utils/knowledge/file-client'
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -308,31 +309,15 @@ export function SiteForgeGuidedWorkspace({
     try {
       const uploaded: GuidedAttachment[] = [];
       for (const file of Array.from(files)) {
-        const form = new FormData();
-        form.set("propertyId", propertyId);
-        form.set("title", file.name.replace(/\.[^/.]+$/, ""));
-        form.set("file", file);
-        const response = await fetch("/api/documents/upload", {
-          method: "POST",
-          body: form,
-        });
-        const body = await response.json().catch(() => ({}));
-        const sourceId = Array.isArray(body.documentIds)
-          ? body.documentIds.find((id: unknown) => typeof id === "string")
-          : null;
-        if (!response.ok || typeof sourceId !== "string") {
-          throw new Error(
-            friendlySiteForgeError(body, `We could not attach ${file.name}.`),
-          );
+        const body = await postOriginal(propertyId, file, file.name, "Private website design reference", null);
+        const sourceId = body.fileId;
+        if (body.fileState !== "stored" || typeof sourceId !== "string") {
+          throw new Error("Check the original in Community files before attaching it.");
         }
         uploaded.push({
           kind: "document",
           name: file.name,
           sourceId,
-          url:
-            typeof body.originalFileUrl === "string"
-              ? body.originalFileUrl
-              : undefined,
           mediaType: file.type || undefined,
           sizeBytes: file.size,
         });
@@ -1154,7 +1139,7 @@ function ConversationStep({
                     className="sr-only"
                     type="file"
                     multiple
-                    accept=".pdf,.doc,.docx,.txt,.md"
+                    accept=".pdf,.docx,.txt,.md"
                     onChange={(event) => {
                       onDocuments(event.target.files);
                       event.currentTarget.value = "";

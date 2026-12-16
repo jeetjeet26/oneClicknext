@@ -104,3 +104,33 @@ describe('Google Ads manager authorization', () => {
     expect(mocks.rpc).not.toHaveBeenCalledWith('finish_google_ads_oauth', expect.anything())
   })
 })
+
+describe('Analytics has a dedicated, read-only OAuth grant', () => {
+  it('uses the registered callback while keeping the Ads grant and state cookie separate', async () => {
+    const response = await POST(post({ action: 'authorizeAnalytics' }))
+    const url = new URL((await response.json()).authorizationUrl)
+    expect(url.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/analytics.readonly')
+    const cookie = response.cookies.get('p11_ga4_oauth')!
+    expect(cookie.value).toBe(url.searchParams.get('state'))
+    expect(response.cookies.get(GOOGLE_ADS_STATE_COOKIE)).toBeUndefined()
+    expect((await complete(callback('state=' + cookie.value + '&code=code', cookie.value))).headers.get('location'))
+      .toContain('analytics=invalid')
+    mocks.fetch.mockResolvedValueOnce(Response.json({ access_token: 'access', refresh_token: 'secret', scope: url.searchParams.get('scope') }))
+      .mockResolvedValueOnce(Response.json({ accountSummaries: [{ propertySummaries: [{ property: 'properties/123', displayName: 'Home' }] }] }))
+    const result = await complete(new NextRequest(origin + path + '/callback?state=' + cookie.value + '&code=code', {
+      headers: { cookie: 'p11_ga4_oauth=' + cookie.value },
+    }))
+    expect(result.headers.get('location')).toBe(origin + '/dashboard/settings/advertising?analytics=connected')
+    expect(mocks.rpc).toHaveBeenCalledWith('finish_ga4_oauth', expect.objectContaining({ p_refresh_token: 'secret' }))
+    expect(mocks.rpc).not.toHaveBeenCalledWith('finish_google_ads_oauth', expect.anything())
+  })
+  it('refuses an Ads-only token without replacing Analytics consent', async () => {
+    const value = 'ga4.' + state
+    mocks.fetch.mockResolvedValueOnce(Response.json({ access_token: 'access', refresh_token: 'secret', scope: adsScope }))
+    const result = await complete(new NextRequest(origin + path + '/callback?state=' + value + '&code=code', {
+      headers: { cookie: 'p11_ga4_oauth=' + value },
+    }))
+    expect(result.headers.get('location')).toContain('analytics=scope')
+    expect(mocks.rpc).not.toHaveBeenCalledWith('finish_ga4_oauth', expect.anything())
+  })
+})

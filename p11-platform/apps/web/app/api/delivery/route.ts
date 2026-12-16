@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { hasCommunityManagementGrant } from "@/utils/services/auth-guard";
 import { deliveryCommand, deliveryQuery } from "@/utils/delivery/contracts";
 import {
   deliveryActor,
@@ -48,6 +49,9 @@ export async function GET(req: Request) {
             p_property_id: propertyId,
             p_input: input,
           });
+    if (result.canManage === true) {
+      result.canManage = await hasCommunityManagementGrant(actor.id, propertyId);
+    }
     return NextResponse.json(
       {
         ...result,

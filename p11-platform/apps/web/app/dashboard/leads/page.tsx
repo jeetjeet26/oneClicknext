@@ -1,4 +1,5 @@
 'use client';
+import { leadCsv, loadExportRows } from '@/utils/leads/export'
 import { pageSelection, pageAfterRefresh, leadStage } from '@/utils/leads/lead-queue'
 import { LeadSyncReview, readDestination } from '@/components/leads/LeadSyncReview'
 import { label } from '@/utils/format/display'
@@ -30,6 +31,9 @@ type TourLead = {
 };
 type LeadsResponse = {
     leads: Lead[];
+    crmState?: 'missing'|'ready'|'incomplete';
+    hash: string;
+    canManage: boolean;
     pagination: {
         page: number;
         limit: number;
@@ -169,7 +173,7 @@ function ScoreBadge({ score }: {
     const getColor = () => {
         if (score >= 70)
             return 'bg-emerald-100 text-emerald-700 border-emerald-200';
-        if (score >= 40)
+        if (score >= 45)
             return 'bg-amber-100 text-amber-700 border-amber-200';
         return 'bg-secondary text-muted-foreground border-border';
     };
@@ -178,8 +182,9 @@ function ScoreBadge({ score }: {
       {score}
     </span>);
 }
-function LeadRow({ lead, onStatusChange, onSelect, isSelected, onToggleSelect, canManage }: {
+function LeadRow({ crmReady, lead, onStatusChange, onSelect, isSelected, onToggleSelect, canManage }: {
     lead: Lead;
+    crmReady: boolean;
     onStatusChange: (leadId: string, status: Lead['status']) => void;
     onSelect: (lead: Lead) => void;
     isSelected: boolean;
@@ -191,7 +196,7 @@ function LeadRow({ lead, onStatusChange, onSelect, isSelected, onToggleSelect, c
     const name=[lead.first_name,lead.last_name].filter(Boolean).join(' ')||lead.email||lead.phone||'Unnamed lead';
     const contact=lead.last_contacted_at ? new Date(lead.last_contacted_at) : null;
     const getCRMSyncBadge = () => {
-        if (!lead.crm_sync_status)
+        if (!lead.crm_sync_status || (!crmReady && ['pending','retrying'].includes(lead.crm_sync_status)))
             return null;
         const syncConfig = {
             pending: { icon: Loader2, color: 'text-amber-600', bg: 'bg-amber-50', label: lead.external_crm_id ? 'In CRM · update pending' : 'Pending sync' },
@@ -774,8 +779,8 @@ function LeadDetailDrawer({ lead, onClose, onStatusChange, onOutcomeStatusSaved,
 
           <LeadRecordRecovery controller={controller}/>
           {/* Tabs */}
-          <div className="flex flex-wrap gap-1 p-1 bg-secondary rounded-lg">
-            {(['details', 'tours', 'conversations', 'activity', 'automation'] as const).map(tab => (<button key={tab} onClick={() => setActiveTab(tab)} className={`flex-1 px-3 py-2 text-sm font-medium rounded-md transition-all ${activeTab === tab
+          <div className="flex overflow-x-auto gap-1 p-1 bg-secondary rounded-lg">
+            {(['details', 'tours', 'conversations', 'activity', 'automation'] as const).map(tab => (<button key={tab} onClick={() => setActiveTab(tab)} className={`flex-1 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium rounded-md transition-all ${activeTab === tab
                 ? 'bg-card text-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'}`}>
                 {tab.charAt(0).toUpperCase() + tab.slice(1)}
@@ -1043,6 +1048,11 @@ function LeadsWorkspace() {
     const newQueue=typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('queue')==='new';
     const [statusFilter, setStatusFilter] = useState<string>(newQueue?'new':'all');
     const [sourceFilter, setSourceFilter] = useState<string>('all');
+    const [createdFrom, setCreatedFrom] = useState('');
+    const [createdThrough, setCreatedThrough] = useState('');
+    const [exporting, setExporting] = useState(false);
+    const [exportError, setExportError] = useState('');
+    const exportingRequest = useRef<AbortController | null>(null);
     const [page, setPage] = useState(1);
     const [order,setOrder]=useState(newQueue?'oldest':'newest');
     const [filtersOpen,setFiltersOpen]=useState(false);
@@ -1059,6 +1069,19 @@ function LeadsWorkspace() {
     const [syncError, setSyncError] = useState<string | null>(null);
     const [syncResult, setSyncResult] = useState<Awaited<ReturnType<typeof syncLeadBatch>> | null>(null);
     const syncBusy = useRef(false);
+    const listQuery = new URLSearchParams({
+                propertyId: currentProperty.id,
+                page: page.toString(),
+                limit: '25',
+                sortBy: order==='updated'?'updated_at':'created_at',
+                sortOrder: order==='oldest'?'asc':'desc',
+                ...(statusFilter !== 'all' && { status: statusFilter }),
+                ...(sourceFilter !== 'all' && { source: sourceFilter }),
+                ...(search && { search }),
+                ...(createdFrom && { createdFrom }),
+                ...(createdThrough && { createdThrough }),
+    }).toString();
+    useEffect(() => () => exportingRequest.current?.abort(), []);
     const fetchLeads = useCallback(async () => {
         if (!currentProperty.id)
             return;
@@ -1068,16 +1091,8 @@ function LeadsWorkspace() {
         setLoading(true);
         setError(null);
         try {
-            const params = new URLSearchParams({
-                propertyId: currentProperty.id,
-                page: page.toString(),
-                limit: '25',
-                sortBy: order==='updated'?'updated_at':'created_at',
-                sortOrder: order==='oldest'?'asc':'desc',
-                ...(statusFilter !== 'all' && { status: statusFilter }),
-                ...(sourceFilter !== 'all' && { source: sourceFilter }),
-                ...(search && { search }),
-            });
+            if (createdFrom && createdThrough && createdFrom > createdThrough) throw new Error('Choose an end date on or after the start date.');
+            const params = listQuery;
             const response = await fetch(`/api/leads?${params}`, { signal: controller.signal });
             if (!response.ok) {
                 const errBody = await response.json().catch(() => ({}));
@@ -1102,7 +1117,7 @@ function LeadsWorkspace() {
             if (!controller.signal.aborted)
                 setLoading(false);
         }
-    }, [currentProperty.id, page, statusFilter, sourceFilter, search, order]);
+    }, [currentProperty.id, page, listQuery, createdFrom, createdThrough]);
     useEffect(() => {
         const timer = window.setTimeout(() => void fetchLeads(), search ? 220 : 0)
         return () => { window.clearTimeout(timer); leadRequest.current?.abort() };
@@ -1167,22 +1182,49 @@ function LeadsWorkspace() {
         }
         setSelectedLeads(newSelected);
     };
+    async function exportLeads() {
+        if (exportingRequest.current || !data?.hash || !data.canManage || !recordController.actor || !totalLeads) return;
+        const request = new AbortController();
+        exportingRequest.current=request;
+        setExporting(true);
+        setExportError('');
+        try {
+            const leads = await loadExportRows(new URLSearchParams(listQuery),data.hash,totalLeads,recordController.actor,request.signal);
+            if (request.signal.aborted) return;
+            const url=URL.createObjectURL(new Blob([leadCsv(leads,model)],{type:'text/csv;charset=utf-8'}));
+            const link=document.createElement('a');
+            link.download='leads-'+new Date().toISOString().slice(0,10)+'.csv';
+            link.href=url;
+            link.click();
+            window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+        } catch (error) {
+            if(!request.signal.aborted) setExportError(error instanceof Error ? error.message : 'Export failed. Try again.');
+        } finally {
+            if (request === exportingRequest.current) { exportingRequest.current=null; setExporting(false); }
+        }
+    }
     const resetScope=(nextPage=1)=>{
+        exportingRequest.current?.abort();setExportError('');
         setLoading(true);setSelectedLeads(new Set());setReview(false);setSyncError(null);setSyncResult(null);setPage(nextPage);
     }
-    const filtered=!!search||sourceFilter!=='all'||statusFilter!=='all';
+    const filtered=!!createdFrom||!!createdThrough||!!search||sourceFilter!=='all'||statusFilter!=='all';
     const unsynced=rows.filter(l=>!l.external_crm_id||['pending','retrying','failed','dead_lettered'].includes(l.crm_sync_status||''));
     const canManage=recordController.canManage&&!recordController.busy&&!recordController.pending&&!syncingToCRM;
-    const filterCount=Number(statusFilter!=='all')+Number(sourceFilter!=='all')+Number(order!=='newest');
+    const filterCount=Number(!!createdFrom||!!createdThrough)+Number(statusFilter!=='all')+Number(sourceFilter!=='all')+Number(order!=='newest');
     return <div className="space-y-3 sm:space-y-4">
       {!selectedLead&&!showCreateModal&&<LeadRecordRecovery controller={recordController}/>}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-xl font-bold sm:text-2xl">Leads<span className="hidden sm:inline">{model==='for_sale'?' and appointments':' and tours'}</span></h1><p className="hidden text-sm text-muted-foreground sm:block">{currentProperty.name}</p></div>
         <div className="flex flex-wrap gap-2">
+          {canManage && data?.canManage && <button className="console-action" disabled={exporting||!rows.length||!data.hash} onClick={()=>void exportLeads()}>{exporting?'Exporting…':'Export CSV ('+totalLeads+')'}</button>}
           <button aria-label="Refresh leads" disabled={loading||syncingToCRM} className="console-action" onClick={()=>void fetchLeads()}><RefreshCw size={16}/><span className="hidden sm:inline">Refresh</span></button>
           <button disabled={!canManage} onClick={()=>setShowCreateModal(true)} className="console-action console-action-primary"><Plus size={16}/>Add lead</button>
         </div>
       </header>
+      {exportError&&<p role="alert">{exportError}</p>}
+      {(data?.crmState==='missing'||data?.crmState==='incomplete')&&<p className="text-sm text-muted-foreground">
+        {data.crmState==='missing'?'No CRM connected.':'CRM setup is incomplete.'} Leads stay in the console. {recordController.canManage&&<a className="underline" href="/dashboard/settings/crm">Review CRM settings</a>}
+      </p>}
       {leadError&&<p role="alert">{leadError}</p>}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
         <input aria-label="Search leads" maxLength={200} type="search" placeholder="Name, email or phone" className="min-w-0 rounded-lg border border-border bg-card px-3 py-2" value={search} onChange={e=>{setSearch(e.target.value);resetScope()}}/>
@@ -1194,13 +1236,18 @@ function LeadsWorkspace() {
         <select aria-label="Lead order" className="rounded-lg border border-border bg-card p-2 text-sm" value={order} onChange={e=>{setOrder(e.target.value);resetScope()}}>
           <option value="newest">Newest inquiries</option><option value="oldest">Oldest inquiries</option><option value="updated">Recently edited</option>
         </select>
+        <div className="flex flex-wrap items-center gap-3 text-sm sm:col-span-3">
+          <label>Created from <input type="date" className="rounded-lg border border-border bg-card p-2" value={createdFrom} max={createdThrough||'2100-12-31'} onChange={e=>{setCreatedFrom(e.target.value);resetScope()}}/></label>
+          <label>Through <input type="date" className="rounded-lg border border-border bg-card p-2" value={createdThrough} min={createdFrom||'1900-01-01'} onChange={e=>{setCreatedThrough(e.target.value);resetScope()}}/></label>
+          <span className="text-xs text-muted-foreground">Inclusive · UTC</span>
+        </div>
       {data&&!error&&<div className="flex flex-wrap items-center gap-2 sm:col-span-3" role="group" aria-label="Community totals by stage">
         {Object.keys(STATUS_CONFIG).filter(key=>key!=='leased'||model==='rental'||model==='commercial_lease'||statusSummary[key]).map(key=><button key={key} aria-pressed={statusFilter===key} className={(key==='lost'?'sm:ml-auto ':'')+(statusFilter===key?'console-action console-action-primary':'console-action')} onClick={()=>{setStatusFilter(statusFilter===key?'all':key);resetScope()}}>{leadStage(key,model)} <span className="tabular-nums">{statusSummary[key]||0}</span></button>)}
-        {(filtered||order!=='newest')&&<button onClick={()=>{setSourceFilter('all');setSearch('');setStatusFilter('all');setOrder('newest');resetScope()}} className="px-2 py-2 text-sm underline">Clear filters</button>}
-        {(search||sourceFilter!=='all')&&<p className="w-full text-xs text-muted-foreground">Stage totals include all community leads.</p>}
+        {(filtered||order!=='newest')&&<button onClick={()=>{setCreatedFrom('');setCreatedThrough('');setSourceFilter('all');setSearch('');setStatusFilter('all');setOrder('newest');resetScope()}} className="px-2 py-2 text-sm underline">Clear filters</button>}
+        {(createdFrom||createdThrough||search||sourceFilter!=='all')&&<p className="w-full text-xs text-muted-foreground">Stage totals include all community leads.</p>}
       </div>}
       {model==='for_sale'&&<p className="text-sm text-muted-foreground sm:col-span-3">Check the sales CRM for contracts and closed sales.</p>}
-      {rows.length>0&&recordController.canManage&&<div className="flex flex-wrap items-center gap-3 border-t border-border pt-3 text-sm sm:col-span-3 sm:border-t-0 sm:pt-1">
+      {rows.length>0&&recordController.canManage&&data?.crmState==='ready'&&<div className="flex flex-wrap items-center gap-3 border-t border-border pt-3 text-sm sm:col-span-3 sm:border-t-0 sm:pt-1">
             {canManage&&<label className="flex items-center gap-2"><input type="checkbox" ref={el=>{if(el)el.indeterminate=mixed}} checked={checked} onChange={()=>setSelectedLeads(new Set(checked?[]:rows.map(l=>l.id)))} className="h-5 w-5"/>Select page</label>}
             {canManage&&unsynced.length>0&&<button className="underline" onClick={()=>setSelectedLeads(new Set(unsynced.map(l=>l.id)))}>Select unsynced on page ({unsynced.length})</button>}
             {recordController.canManage&&<a className="text-sm underline" href="/dashboard/settings/crm#bulk-transfers">Select across pages</a>}
@@ -1209,15 +1256,15 @@ function LeadsWorkspace() {
       </div>
       </div>
       {rows.length>0&&<div className="flex flex-wrap items-center justify-between gap-1 text-sm">
-        <span>{totalLeads} {filtered?'matching ':''}leads{statusFilter!=='all'?' · '+leadStage(statusFilter,model):''}</span>
-            {visible.length>0&&<button className="console-action console-action-primary" disabled={!canManage} onClick={()=>{setSyncError(null);setReview(true)}}>Review CRM sync ({visible.length})</button>}
+        <span>{totalLeads} {filtered?'matching ':''}{totalLeads===1?'lead':'leads'}{statusFilter!=='all'?' · '+leadStage(statusFilter,model):''}</span>
+            {visible.length>0&&data?.crmState==='ready'&&<button className="console-action console-action-primary" disabled={!canManage} onClick={()=>{setSyncError(null);setReview(true)}}>Review CRM sync ({visible.length})</button>}
       </div>}
       {syncResult&&<div role="status" className="rounded-lg border border-border p-3 text-sm"><p>{syncResult.message}</p>{syncResult.issues.map((issue,i)=><p key={i}>{issue}</p>)}</div>}
       {error?<div role="alert" className="rounded-lg border border-border p-5">Lead status unknown. {error} <button className="underline" onClick={()=>void fetchLeads()}>Try again</button></div>
         :loading?<p role="status">Loading leads…</p>
         :!rows.length?<div className="rounded-xl border border-border p-6"><h2 className="font-semibold">{filtered?'No matching leads':'No leads yet'}</h2><p className="text-sm">{filtered?'Clear a filter or change your search.':'Add a lead or review the website contact form.'}</p></div>
         :<section aria-label="Leads" className="rounded-xl border border-border bg-card">
-          <ul className="divide-y divide-border">{rows.map(lead=><LeadRow key={lead.id} lead={lead} canManage={canManage} onStatusChange={handleStatusChange} onSelect={setSelectedLead} isSelected={selectedLeads.has(lead.id)} onToggleSelect={toggleLeadSelection}/>)}</ul>
+          <ul className="divide-y divide-border">{rows.map(lead=><LeadRow crmReady={data?.crmState==='ready'} key={lead.id} lead={lead} canManage={canManage} onStatusChange={handleStatusChange} onSelect={setSelectedLead} isSelected={selectedLeads.has(lead.id)} onToggleSelect={toggleLeadSelection}/>)}</ul>
           {data&&data.pagination.totalPages>1&&<nav aria-label="Lead pages" className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-3 text-sm">
             <button disabled={page===1} className="console-action" onClick={()=>resetScope(page-1)}>Previous</button>
             Page {page} of {data.pagination.totalPages}

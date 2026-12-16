@@ -1,3 +1,4 @@
+import { lumaPublicName } from '@/utils/lumaleasing/identity'
 import { admitLumaRead } from '@/utils/services/luma-public-read'
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceClient } from '@/utils/supabase/admin';
@@ -111,11 +112,7 @@ export async function GET(req: NextRequest) {
     const timezone=resolveCalendarTimezone(property?.settings,config.timezone)
     const isWithinBusinessHours=businessHoursStatus(config.business_hours,timezone)
 
-    const propertyName = (() => {
-      const props = config.properties
-      if (Array.isArray(props)) return props[0]?.name
-      return props?.name
-    })()
+    const propertyName = await lumaPublicName(supabase,config.property_id).catch(()=>null) || 'our community'
 
     ctx.logSuccess(200, {
       propertyName: propertyName || null,

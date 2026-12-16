@@ -4,7 +4,8 @@ import { humanize } from '@/utils/format/display'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {Dialog} from '@/components/ui/dialog'
 import type {Competitor, CompetitorUnit} from '@/utils/marketvision/records'
-import type {CompetitorProfile} from '@/utils/marketvision/profiles'
+import {ResearchRentReview} from './ResearchRentReview'
+import {comparisonRents,startingRent,type CompetitorProfile} from '@/utils/marketvision/profiles'
 import {CompetitorProfileContent, profileDate, safeWebsite} from './CompetitorProfileContent'
 import {CompetitorUnitsPanel} from './CompetitorUnitsPanel'
 import {CompetitorExtractionPanel} from './CompetitorExtractionPanel'
@@ -26,6 +27,7 @@ import {
 interface CompetitorDetailDrawerProps {
   profile?: CompetitorProfile
   competitor: Competitor | null
+  onPricesChanged?:()=>void
   onClose: () => void
   onEdit: (competitor: Competitor) => void
 }
@@ -37,7 +39,7 @@ interface RefreshStatus {
 }
 
 export function CompetitorDetailDrawer({ 
-  competitor, profile,
+  competitor, profile, onPricesChanged,
   onClose,
   onEdit
 }: CompetitorDetailDrawerProps) {
@@ -82,8 +84,8 @@ export function CompetitorDetailDrawer({
   if (!competitor) return null
 
   const website=safeWebsite(competitor.websiteUrl)
-  const knownPrices = units.filter(u=>!profile?.withheldUnitIds?.includes(u.id)).flatMap(u=>u.rentMin===null?[]:[u.rentMin])
-  const avgRent = knownPrices.length ? Math.round(knownPrices.reduce((a,b)=>a+b,0)/knownPrices.length) : null
+  const first=startingRent(profile?comparisonRents({...profile,units}):units).first
+  const savedPrices=()=>{setSourceGeneration(v=>v+1);void fetchUnits();onPricesChanged?.()}
   const totalAvailable = units.length && units.every(u=>u.availableCount!==null) ? units.reduce((sum,u)=>sum+(u.availableCount??0),0) : null
 
   return (
@@ -130,13 +132,13 @@ export function CompetitorDetailDrawer({
         <div className="grid grid-cols-3 gap-4 p-4 bg-gray-50">
           {profile?.salePrice ? <div className="text-center"><p className="text-xs text-gray-500">Advertised starting sale price</p><SalePriceEvidence price={profile.salePrice}/></div> : <div className="text-center">
             <p className="text-2xl font-bold text-gray-900">
-              {profile?.scopeNotes.length?'Needs review':avgRent!==null ? `$${avgRent.toLocaleString()}` : 'Unknown'}
+              {profile?.scopeNotes.length?'Needs review':first ? `$${first.rentMin.toLocaleString()}` : 'Unknown'}
             </p>
-            <p className="text-xs text-gray-500">Mean saved starting rent</p>
+            <p className="text-xs text-gray-500">Lowest starting rent{first?.sourceUrl?' · website':''}</p>
           </div>}
           <div className="text-center">
             <p className="text-2xl font-bold text-gray-900">
-              {profile?.research ? profile.research.offerings.filter(o=>o.kind==='plan' || o.kind==='rental_unit').length : units.length}
+              {units.length}
             </p>
             <p className="text-xs text-gray-500">Saved floor plans</p>
           </div>
@@ -148,6 +150,7 @@ export function CompetitorDetailDrawer({
           </div>
         </div>
 
+        {profile && <ResearchRentReview profile={profile} units={units} onSaved={savedPrices}/>}
         {/* Property Info */}
         <div className="p-4 border-b border-gray-100">
           <h3 className="text-sm font-semibold text-gray-700 mb-3">
@@ -311,9 +314,9 @@ export function CompetitorDetailDrawer({
         <details className="m-4 rounded-xl border" onToggle={e=>setManageOpen(e.currentTarget.open)}><summary className="cursor-pointer p-4 font-semibold">Manage sources and pricing</summary>{manageOpen&&<>        {competitor.propertyId && <div className="p-4"><CompetitorListingPanel key={`${competitor.propertyId}:${competitor.id}`} propertyId={competitor.propertyId} competitorId={competitor.id} onChanged={()=>{setSourceGeneration(v=>v+1);setListingGeneration(v=>v+1)}} /></div>}
 
         {competitor.propertyId && <div className="p-4"><CompetitorSourcePanel key={`${competitor.id}:${listingGeneration}`} propertyId={competitor.propertyId} competitorId={competitor.id} onExtractionReady={id=>setOpenExtraction({competitorId:competitor.id,id})} /></div>}
-        {competitor.propertyId && <div className="p-4"><CompetitorExtractionPanel key={competitor.id} openRequestId={openExtraction?.competitorId===competitor.id?openExtraction.id:undefined} propertyId={competitor.propertyId} competitorId={competitor.id} onApplied={()=>{setSourceGeneration(v=>v+1);void fetchUnits()}} /></div>}
+        {competitor.propertyId && <div className="p-4"><CompetitorExtractionPanel key={competitor.id} openRequestId={openExtraction?.competitorId===competitor.id?openExtraction.id:undefined} propertyId={competitor.propertyId} competitorId={competitor.id} onApplied={savedPrices} /></div>}
 
-        {competitor.propertyId && <div className="px-6 py-4"><CompetitorUnitsPanel key={`${competitor.id}:${sourceGeneration}`} propertyId={competitor.propertyId} competitorId={competitor.id} onChanged={()=>{void fetchUnits()}} /></div>}
+        {competitor.propertyId && <div className="px-6 py-4"><CompetitorUnitsPanel key={`${competitor.id}:${sourceGeneration}`} propertyId={competitor.propertyId} competitorId={competitor.id} onChanged={()=>{void fetchUnits();onPricesChanged?.()}} /></div>}
         </>}</details>
         {/* Notes */}
         {competitor.notes && (

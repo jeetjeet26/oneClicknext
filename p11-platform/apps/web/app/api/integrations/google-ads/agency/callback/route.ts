@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
+import { GA4_SCOPE, GA4_STATE_COOKIE, listAnalyticsProperties } from '@/utils/analytics/ga4'
 import { z } from 'zod'
 import {
   GOOGLE_ADS_CALLBACK, GOOGLE_ADS_SCOPE, GOOGLE_ADS_SETTINGS, googleAdsCallbackUrl, googleAdsSearch,
@@ -12,12 +13,15 @@ const managerResult = z.object({ results: z.array(z.object({ customer: z.object(
 
 export async function GET(request: NextRequest) {
   const callbackUrl = new URL(googleAdsCallbackUrl())
+  const state = request.nextUrl.searchParams.get('state')
+  const analytics = state?.startsWith('ga4.')
+  const cookie = analytics ? GA4_STATE_COOKIE : GOOGLE_ADS_STATE_COOKIE
   let clearState = false
   const finish = (status: string) => {
     const url = new URL(GOOGLE_ADS_SETTINGS, callbackUrl)
-    url.searchParams.set('googleAds', status)
+    url.searchParams.set(analytics ? 'analytics' : 'googleAds', status)
     const response = NextResponse.redirect(url, { headers: { 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' } })
-    if (clearState) response.cookies.set(GOOGLE_ADS_STATE_COOKIE, '', {
+    if (clearState) response.cookies.set(cookie, '', {
       maxAge: 0, httpOnly: true, sameSite: 'lax', secure: callbackUrl.protocol === 'https:', path: GOOGLE_ADS_CALLBACK,
     })
     return response
@@ -25,8 +29,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const params = request.nextUrl.searchParams
-    const state = params.get('state')
-    if (!state || !/^[A-Za-z0-9_-]{43}$/.test(state) || request.cookies.get(GOOGLE_ADS_STATE_COOKIE)?.value !== state) {
+    if (!state || !/^(?:ga4\.)?[A-Za-z0-9_-]{43}$/.test(state) || request.cookies.get(cookie)?.value !== state) {
       return finish('invalid')
     }
     clearState = true
@@ -50,7 +53,16 @@ export async function GET(request: NextRequest) {
     const token = await googleAdsTokenRequest(saved.app, {
       grant_type: 'authorization_code', code, code_verifier: claimed.data.verifier, redirect_uri: callbackUrl.href,
     }, signal)
-    if (!token.refresh_token || !token.scope?.split(/\s+/).includes(GOOGLE_ADS_SCOPE)) return finish('scope')
+    if (!token.refresh_token || !token.scope?.split(/\s+/).includes(analytics ? GA4_SCOPE : GOOGLE_ADS_SCOPE)) return finish('scope')
+    if (analytics) {
+      if (!(await listAnalyticsProperties(token.access_token, signal)).length) return finish('empty')
+      const result = await db.rpc('finish_ga4_oauth', {
+        p_org_id: orgId, p_actor_id: actorId, p_revision: saved.revision, p_state_hash: stateHash,
+        p_refresh_token: token.refresh_token,
+      })
+      if (result.error) return finish('failed')
+      return finish(result.data === true ? 'connected' : 'changed')
+    }
     const manager = managerResult.safeParse(await googleAdsSearch(saved.app.managerId, token.access_token,
       'SELECT customer.id, customer.manager FROM customer', signal))
     if (!manager.success || manager.data.results[0].customer.id !== saved.app.managerId) return finish('manager')

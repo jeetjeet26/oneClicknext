@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { leadRecordRead, leadRecordCommand } from '@/utils/leads/record-contracts';
+import { leadRecordRead, leadRecordCommand, contactError } from '@/utils/leads/record-contracts';
 import { leadRecordActor, leadRecordRpc, InventoryError, LeadRecordError } from '@/utils/leads/record-store';
 import { requireTeamOrigin, teamBody, teamHeaders as headers } from '@/utils/team/http';
 export const runtime = 'nodejs';
@@ -10,7 +10,10 @@ export async function GET(req: Request) {
         if (!parsed.success)
             throw new InventoryError('Choose a property and valid lead history or filters.', 400);
         const { propertyId, ...input } = parsed.data, actorId = await leadRecordActor(propertyId);
-        return NextResponse.json({ ...await leadRecordRpc('read_lead_records', { p_actor_id: actorId, p_property_id: propertyId, p_input: input }), actorId }, { headers });
+        const result = await leadRecordRpc('read_lead_records', { p_actor_id: actorId, p_property_id: propertyId, p_input: input });
+        if ((input.createdFrom || input.createdThrough) && result.dateFilters !== true)
+            throw new InventoryError('Date filtering is unavailable. Clear the dates to view all leads.', 503);
+        return NextResponse.json({ ...result, actorId }, { headers });
     }
     catch (e) {
         return failure(e);
@@ -20,8 +23,12 @@ export async function POST(req: Request) {
     try {
         requireTeamOrigin(req);
         const parsed = leadRecordCommand.safeParse(await teamBody(req, 32768));
-        if (!parsed.success)
-            throw new InventoryError('Review the lead name, contact information, dates and decision.', 400);
+        if (!parsed.success) {
+            const field = parsed.error.issues.find(issue => issue.path[0] === 'fields');
+            return NextResponse.json({ state: 'invalid_input', error: field
+                ? contactError(field.path[1]?.toString())
+                : 'Review the lead name, contact information, dates and decision.' }, { status: 400, headers });
+        }
         const { propertyId, expectedActorId, id, ...input } = parsed.data, actorId = await leadRecordActor(propertyId);
         if (actorId !== expectedActorId)
             throw new InventoryError('Your account changed. Reload before using this lead request.', 409);

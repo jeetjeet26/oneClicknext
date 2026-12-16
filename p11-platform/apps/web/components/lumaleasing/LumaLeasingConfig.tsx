@@ -12,8 +12,13 @@ import {
   UserPlus, Calendar, Code, Loader2,
   Sparkles, CheckCircle, AlertCircle, Mail, XCircle, Wrench
 } from 'lucide-react';
+import type {WidgetBrand} from '@/utils/lumaleasing/brand'
 import { WidgetAppearancePreview } from './WidgetAppearancePreview';
 import { usePropertyContext } from '../layout/PropertyContext';
+
+function widgetColors(brand:WidgetBrand){
+  return {...(brand.primary_color?{primary_color:brand.primary_color}:{}),...(brand.secondary_color?{secondary_color:brand.secondary_color}:{})}
+}
 
 interface WidgetConfig {
   id: string;
@@ -103,7 +108,8 @@ const TIMEZONES = [
   'America/Phoenix',
 ];
 
-export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPreview?: boolean }) {
+export function LumaLeasingConfig({ initiallyPreview = false, onStatusChange }: { initiallyPreview?: boolean; onStatusChange?:()=>void }) {
+  const [brand,setBrand]=useState<WidgetBrand|null>(null);
   const [preview, setPreview] = useState(initiallyPreview);
   const { currentProperty } = usePropertyContext();
   const [config, setConfig] = useState<WidgetConfig | null>(null);
@@ -197,7 +203,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
       const res=await fetch(`/api/lumaleasing/admin/config?propertyId=${currentProperty.id}`,{signal:controller.signal,cache:'no-store'});
       const data=await res.json();
       if(!res.ok||typeof data.revision!=='string'||!('config' in data))throw new Error('Configuration is unavailable. Retry to load saved settings.');
-      if(!controller.signal.aborted){setCanManage(data.canManage===true);setConfig(data.config?editableConfiguration(data.config,data.effectiveTimezone):null);setRevision(data.revision);setDirty(false);setSaveError('');setSaveConflict(false);configIdentity.current=null}
+      if(!controller.signal.aborted){setCanManage(data.canManage===true);setBrand(data.brand??null);setConfig(data.config?editableConfiguration(data.config,data.effectiveTimezone):null);setRevision(data.revision);setDirty(false);setSaveError('');setSaveConflict(false);configIdentity.current=null}
     } catch {
       if(!controller.signal.aborted)setConfigError('Configuration is unavailable. Retry to load saved settings.');
     } finally {if(!controller.signal.aborted)setLoading(false)}
@@ -471,8 +477,13 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
       if(!response.ok){if(!controller.signal.aborted)setSaveConflict(['stale_configuration','request_conflict','already_configured'].includes(data.code));throw new Error(data.error||'The save is unconfirmed. Retry the same change safely.')}
       if(!data.config?.id||!data.actionEventId||!data.revision)throw new Error('The save is unconfirmed. Retry the same change safely.');
       if(!controller.signal.aborted){
-        setConfig(editableConfiguration(data.config,data.effectiveTimezone));setRevision(data.revision);setDirty(false);configIdentity.current=null;
-        setSaveMessage(data.state==='replayed'?'Save recovered. Current saved settings are shown.':'Settings saved with your action history.');
+        const saved=editableConfiguration(data.config,data.effectiveTimezone);
+        const colors=initialize && data.state!=='replayed' && data.brand ? widgetColors(data.brand) : {};
+        const suggested=Object.keys(colors).length>0;
+        if (initialize) setBrand(data.brand??null);
+        onStatusChange?.();
+        setConfig({...saved,...colors});setRevision(data.revision);setDirty(suggested);configIdentity.current=null;
+        setSaveMessage(suggested?'Brand Book colors are ready to preview. Save settings to apply them.':data.state==='replayed'?'Save recovered. Current saved settings are shown.':'Settings saved with your action history.');
         void loadCalendarStatus();
       }
     }catch(cause){if(!controller.signal.aborted)setSaveError(cause instanceof Error&&!(cause instanceof TypeError)?cause.message:'The save is unconfirmed. Retry the same change safely.')}
@@ -611,6 +622,13 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
               <p className="text-xs text-muted-foreground mt-1">This name appears in the chat header</p>
             </div>
 
+            {brand && (brand.primary_color||brand.secondary_color) && <div className="flex flex-wrap items-center gap-2 text-sm">
+              <button type="button" className="console-action" disabled={!canManage || saving} onClick={()=>{
+                setConfig({...config,...widgetColors(brand)});setDirty(true);setPreview(true);
+                setSaveMessage('Review the Brand Book colors and save settings to apply them.');
+              }}>Try approved Brand Book colors</button>
+              {[brand.primary_color,brand.secondary_color].map((color,index)=>color&&<span key={index} className="flex items-center gap-1"><span className="size-4 rounded border" style={{backgroundColor:color}}/>{color}</span>)}
+            </div>}
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-2">Primary color</label>
@@ -683,7 +701,7 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
               </div>
             </div>
 
-            <LumaWidgetOperations propertyId={currentProperty.id} mode="logo" settingsDirty={dirty} onStart={()=>setSaveMessage('')} onChanged={async()=>{await loadConfig();setSaveMessage('Widget decision saved with its history.')}}/>
+            <LumaWidgetOperations propertyId={currentProperty.id} mode="logo" suggestedLogo={brand?.logo} settingsDirty={dirty} onStart={()=>setSaveMessage('')} onChanged={async()=>{await loadConfig();setSaveMessage('Widget decision saved with its history.')}}/>
 
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">Agent photo</label>
@@ -1430,8 +1448,8 @@ export function LumaLeasingConfig({ initiallyPreview = false }: { initiallyPrevi
         {/* Embed Tab */}
         {activeTab === 'embed' && <div className="mb-5 space-y-2 rounded-lg border border-border p-4 text-sm">
           <button type="button" className="console-action" onClick={()=>{setPreview(true);requestAnimationFrame(()=>document.getElementById('widget-appearance-preview')?.scrollIntoView())}}>Preview widget</button>
-          <p>Opening the live widget for <strong>{currentProperty.name}</strong> uses the saved settings. Chats may create leads, schedule real tours and trigger follow-up.</p>
-          <a href={`/lumaleasing/demo?apiKey=${encodeURIComponent(config.api_key)}`} target="_blank" rel="noopener noreferrer" className="console-link underline">Open live widget for {currentProperty.name}</a></div>}
+          <p>Opening the live widget for <strong>{currentProperty.name}</strong> uses the saved settings and counts toward reporting. Chats may create leads, schedule real tours and trigger follow-up.</p>
+          <a href={`/lumaleasing/demo?propertyId=${encodeURIComponent(currentProperty.id)}`} target="_blank" rel="noopener noreferrer" className="console-link underline">Open live widget for {currentProperty.name}</a></div>}
         {activeTab === 'embed' && <LumaWidgetOperations propertyId={currentProperty.id} mode="installation" settingsDirty={dirty} onStart={()=>setSaveMessage('')} onChanged={async()=>{await loadConfig();setSaveMessage('Widget decision saved with its history.')}}/>}
 
       </fieldset>

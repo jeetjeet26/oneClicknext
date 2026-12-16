@@ -103,3 +103,21 @@ test('explicit creation enrollment and CRM setup gaps are accurately recorded', 
         };
     }).crmPreparation.state).toBe('configuration_required');
 });
+
+test('an invalid phone is correctable without creating a recovery request', async ({ page, fixture: f }) => {
+    await login(page, f);
+    const d = await form(page);
+    const phone = d.getByLabel('Phone', { exact: true });
+    const save = d.getByRole('button', { name: 'Create Lead', exact: true });
+    await phone.fill('abc');
+    await save.click();
+    await expect(d.getByRole('alert')).toContainText('Enter a phone number');
+    await expect(phone).toBeFocused();
+    await expect(d.getByRole('region', { name: 'Saved lead request' })).toHaveCount(0);
+    expect(await rows(f)).toHaveLength(0);
+    await phone.fill('+15555550199');
+    await d.getByLabel('Source', {exact: true}).selectOption('Website form');
+    await save.click();
+    await expect(d).toBeHidden();
+    expect(await rows(f)).toMatchObject([{ source: 'Website form', score: 57, score_bucket: 'warm' }]);
+});

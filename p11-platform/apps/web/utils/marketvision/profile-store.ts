@@ -7,7 +7,8 @@ import { historicalBrand, scopeNotes, type ReviewedBrand, type CompetitorProfile
 import { isForSaleResidentialType } from '@/utils/property-types'
 import { advertisedSalePrice } from './sale-prices'
 import { z } from 'zod'
-import { readSavedResearchProfiles } from './research-profile-store'
+import type { ScrapeStatus } from './scrape-status'
+import { readSavedResearchProfiles, type ProfileResearch } from './research-profile-store'
 import { communityModel } from '@/utils/community-model'
 
 const columns = 'competitor_id,last_analyzed_at,positioning_statement,brand_voice,brand_personality,target_audience,unique_selling_points,highlighted_amenities,service_offerings,lifestyle_focus,community_events,active_specials,promotional_messaging,urgency_tactics,key_messaging_themes,call_to_action_patterns,pages_analyzed,raw_extraction'
@@ -61,7 +62,15 @@ export async function readCompetitorProfiles(propertyId: string, actor: string):
   const sale = saleResult.status === 'fulfilled' ? saleResult.value : null
   const forSale = sale?.transaction ? sale.transaction === 'for_sale' : isForSaleResidentialType(sale?.propertyType)
   const saleByCompetitor = new Map(sale?.sources.map(source => [source.competitorId, source]))
-  let research=new Map<string,import('./research-contracts').ResearchProfile>()
+  const latest=new Map<string,ScrapeStatus>()
+  try {
+    const {data,error}=await db.from('marketvision_source_requests')
+      .select('id,competitor_id,state,error_code,created_at').eq('property_id',propertyId)
+      .order('created_at',{ascending:false}).limit(500)
+    if(error)throw error
+    for(const row of data || [])if(!latest.has(row.competitor_id))latest.set(row.competitor_id,row)
+  } catch { warnings.push('Page request history could not be loaded. Open a profile to check its status.') }
+  let research=new Map<string,ProfileResearch>()
   try { research=await readSavedResearchProfiles(propertyId,sale?communityModel({property_type:sale.propertyType,operating_model:sale.transaction}).transaction:null,competitors) } catch { warnings.push('Saved web research could not be loaded. Reload to try again.') }
   return {
     propertyId, readAt: new Date().toISOString(), warnings,
@@ -69,8 +78,12 @@ export async function readCompetitorProfiles(propertyId: string, actor: string):
     competitors: competitors.map(c => {
       const brand = brands.get(c.id) ?? null
       const source = saleByCompetitor.get(c.id)
-      const salePrice = source && source.websiteUrl === c.websiteUrl && isForSaleResidentialType(c.propertyType) ? advertisedSalePrice(source) : null
-      return { ...c, salePrice, research:research.get(c.id)??null, historicalBrand: brand, reviewedBrand: reviews.get(c.id) ?? null, scopeNotes: scopeNotes(c, brand), withheldUnitIds: (c.units ?? []).filter(u => conflicts.has(u.id)).map(u => u.id) }
+      const capturedSalePrice = source && source.websiteUrl === c.websiteUrl && isForSaleResidentialType(c.propertyType) ? advertisedSalePrice(source) : null
+      const evidence=research.get(c.id)
+      const notes=scopeNotes(c, brand)
+      const salePrice=notes.length?null:capturedSalePrice ?? evidence?.salePrice ?? null
+      const observedRents=subjectResult.status==='fulfilled' && !notes.length && c.isActive ? evidence?.rents ?? [] : []
+      return { ...c, latestSource:latest.get(c.id), salePrice, research:evidence?.profile??null, observedRents, historicalBrand: brand, reviewedBrand: reviews.get(c.id) ?? null, scopeNotes: notes, withheldUnitIds: (c.units ?? []).filter(u => conflicts.has(u.id)).map(u => u.id) }
     }),
   }
 }

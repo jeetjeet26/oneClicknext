@@ -19,7 +19,7 @@ import {getMarketingChannelLabel} from '@/utils/analytics/channel-identity'
 import {formatConversions} from '@/utils/analytics/marketing-fact'
 import {metricCurrency,metricPercent,type BiReport} from '@/utils/analytics/report-data'
 
-type Community={id:string;name:string;capabilities:string[]}
+type Community={id:string;name:string;capabilities:string[];group?:string|null}
 type Row=Record<string,unknown>
 type Answer={sessionId:string;propertyIds:string[];operation:string;groups:Array<{propertyId:string;name:string;state:string;data:Row;evidenceKey:string}>;answer:{summary:string;insights:Array<{observation:string;communityIds:string[];evidenceKeys:string[];sourceIds?:string[]}>;missingData?:string[];recommendations:string[]}|null;modelState:string;coverage:{selected:number;returned:number;unavailable:number;nextOffset:number|null}}
 type Detail={file:{id:string;input:{title:string;fileName:string;byteHash:string};state:string};extraction:{id:string;state:string;receipt_hash:string|null;revision:number;receipt:{text:string;limitations:string[];errorCode:string|null}|null}|null;renditions:Array<{id:string;page:number;kind:string;mime_type:string}>;units:Array<{id:string;name:string;hash:string}>}
@@ -30,7 +30,7 @@ type Submission = {
 const examples=[['campaigns','Compare campaign performance and explain the gaps in the available data.'],['facts','What are the current pricing and specials?'],['search','What do these communities say about pet policies?']] as const
 const control='w-full rounded-lg border border-border bg-background px-3 py-2 text-sm'
 const button='rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50'
-export function CommunityBrainWorkspace({propertyId,propertyName,initialScope,portfolio=false,showFolders=false}:{propertyId?:string;propertyName?:string;initialScope?:ReportScope;portfolio?:boolean;showFolders?:boolean}){
+export function CommunityBrainWorkspace({propertyId,propertyName,initialScope,portfolio=false,showFolders=false,showUpload=false}:{propertyId?:string;propertyName?:string;initialScope?:ReportScope;portfolio?:boolean;showFolders?:boolean;showUpload?:boolean}){
  const [communities,setCommunities]=useState<Community[]>([]),[selected,setSelected]=useState<string[]>([]),[community]=useState(propertyId??''),[mode,setMode]=useState<'portfolio'|'knowledge'|'programs'|'access'>(portfolio?'portfolio':'knowledge')
  const [query,setQuery]=useState(''), [override,setOverride]=useState<AssistantSource | 'auto'>(initialScope ? 'campaigns' : 'auto')
  const [communityQuery,setCommunityQuery]=useState(''), [start,setStart]=useState(()=>initialScope?.start ?? completedPeriod().start), [end,setEnd]=useState(()=>initialScope?.end ?? completedPeriod().end)
@@ -50,7 +50,7 @@ export function CommunityBrainWorkspace({propertyId,propertyName,initialScope,po
  useEffect(()=>{
    if (!portfolio) return
    let active = true
-   request<{communities: Community[]}>('/api/community-brain/communities').then(({communities})=>{
+   request<{communities: Community[]}>('/api/community-brain/communities?portfolio=true').then(({communities})=>{
      if (!active) return
      setCommunities(communities)
      if (initialScope) {
@@ -91,7 +91,12 @@ export function CommunityBrainWorkspace({propertyId,propertyName,initialScope,po
   await request('/api/community-brain/uploads',{operation:'finalize',propertyId:community,fileId:saved.fileId});setMessage('Original verified. Processing is queued; refresh its review when processing finishes.');await refreshFiles();await openFile(saved.fileId)
  }catch(e){setError(e instanceof Error?e.message:'Upload could not be confirmed.')}finally{setBusy(false)}}
  async function approve(event:FormEvent<HTMLFormElement>){event.preventDefault();if(!detail)return;setBusy(true);setError('');try{const selectedUnit=detail.units.find(v=>v.id===unit);const saved=await request<{assetId:string}>('/api/community-brain/review',{operation:'asset',propertyId:community,requestId:crypto.randomUUID(),asset:{fileId:detail.file.id,originalHash:detail.file.input.byteHash,renditionId:rendition||null,role,name:fileName,description,isGenerated,rights,license,unitId:selectedUnit?.id??null,unitHash:selectedUnit?.hash??null,reason:'Reviewed the original, selected representation, community ownership and usage rights',confirmed}});setMessage(`Approved ${fileName}. It is available in this community’s asset library${unit?' and linked to the selected floorplan':''}.`);setAssetDirty(false);setConfirmed(false);void saved;await refreshFiles()}catch(e){setError(e instanceof Error?e.message:'Asset review was not confirmed.')}finally{setBusy(false)}}
- const eligible=communities.filter(c=>c.capabilities.includes('portfolio')),matching=eligible.filter(c=>c.name.toLowerCase().includes(communityQuery.trim().toLowerCase()))
+ const eligible=communities.filter(c=>c.capabilities.includes('portfolio')),matching=eligible.filter(c=>(c.name+' '+(c.group??'')).toLowerCase().includes(communityQuery.trim().toLowerCase()))
+ const grouped=new Map<string,Community[]>()
+ for(const c of matching){
+   const label=c.group||'Owner or manager not recorded'
+   grouped.set(label,[...(grouped.get(label)??[]),c])
+ }
  return <div className="space-y-6">
   <header><p className="text-sm text-muted-foreground">{portfolio?'Portfolio scope · choose communities below':propertyName}</p>{portfolio?<h1 className="mt-1 text-3xl font-semibold">Portfolio assistant</h1>:<h2 className="mt-1 text-2xl font-semibold">Community files and assets</h2>}<p className="mt-2 max-w-3xl text-muted-foreground">{portfolio?'Select the communities you want to compare, then ask a question.':'Review originals, approved assets and source updates for the selected community.'}</p></header>
   {!portfolio&&<nav aria-label="Community file sections" className="workspace-tabs">{(['knowledge','programs','access'] as const).map(tab=><button key={tab} type="button" aria-pressed={mode===tab} disabled={busy} onClick={()=>{epoch.current++;setMode(tab);setError('');setMessage('')}}>{({knowledge:'Files and review',programs:'Marketing plans',access:'Permissions'})[tab]}</button>)}</nav>}
@@ -100,9 +105,15 @@ export function CommunityBrainWorkspace({propertyId,propertyName,initialScope,po
    <form onSubmit={e=>{e.preventDefault();void run()}} className="grid gap-5 rounded-2xl border bg-card p-5 md:grid-cols-[300px_1fr]">
     <fieldset disabled={busy} className="min-w-0"><legend className="mb-2 font-medium">Communities ({selected.length} of {eligible.length} selected)</legend>
      {eligible.length>0&&<>
-      <input type="search" aria-label="Search communities" placeholder="Search communities" className={control} value={communityQuery} onChange={e=>setCommunityQuery(e.target.value)}/>
+      <input type="search" aria-label="Search communities" placeholder="Search community, owner or manager" className={control} value={communityQuery} onChange={e=>setCommunityQuery(e.target.value)}/>
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm"><button type="button" className="underline disabled:opacity-50" disabled={!matching.some(c=>!selected.includes(c.id))} onClick={()=>changeSelection([...new Set([...selected,...matching.map(c=>c.id)])])}>{communityQuery.trim()?`Select ${matching.length} matching`:'Select all'}</button><button type="button" className="underline disabled:opacity-50" disabled={!selected.length} onClick={()=>changeSelection([])}>Clear</button></div>
-      <div className="mt-2 max-h-72 space-y-1 overflow-auto rounded-lg border border-border p-2" role="group" aria-label="Communities">{matching.map(c=><label key={c.id} className="flex items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted"><input type="checkbox" checked={selected.includes(c.id)} onChange={e=>changeSelection(e.target.checked?[...selected,c.id]:selected.filter(id=>id!==c.id))}/>{c.name}</label>)}{!matching.length&&<p className="p-1 text-sm text-muted-foreground">No community matches this search.</p>}</div>
+      <div className="mt-2 max-h-72 space-y-1 overflow-auto rounded-lg border border-border p-2" role="group" aria-label="Communities">
+       {Array.from(grouped.entries()).sort(([a],[b])=>a.localeCompare(b)).map(([group,rows])=>
+         <div key={group}>
+           <p className="px-1 pt-2 text-xs font-semibold text-muted-foreground">{group}</p>
+           {rows.map(c=><label key={c.id} className="flex items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted"><input type="checkbox" checked={selected.includes(c.id)} onChange={e=>changeSelection(e.target.checked?[...selected,c.id]:selected.filter(id=>id!==c.id))}/>{c.name}</label>)}
+         </div>)}
+       {!matching.length&&<p className="p-1 text-sm text-muted-foreground">No community matches this search.</p>}</div>
      </>}
      {loadingCommunities && <p className="text-sm" role="status">Loading available communities…</p>}
      {!loadingCommunities&&!eligible.length&&!error&&<p className="text-sm text-muted-foreground">Portfolio access needs an explicit community grant from an administrator.</p>}</fieldset>
@@ -144,8 +155,14 @@ export function CommunityBrainWorkspace({propertyId,propertyName,initialScope,po
   </>:<section className="space-y-5">
    
    {community&&<>
+    <div className="flex flex-wrap items-center gap-3">
+      <a href="#connected-folders" className="console-action" onClick={()=>{const panel=document.getElementById('connected-folders');if(panel instanceof HTMLDetailsElement)panel.open=true}}>Connect Drive or Dropbox</a>
+      <Link className="console-action" href={`/dashboard/forgestudio?tab=assets&propertyId=${community}`}>Open generated and campaign assets</Link>
+      <Link className="console-action" href={`/dashboard/community?section=knowledge&sourceView=files&propertyId=${community}`}>Review document text</Link>
+    </div>
+    <p className="text-sm text-muted-foreground">Originals and reviewed document text share the same files. Upload once. Choose Review file to approve a drawing and link it to its floor plan.</p>
     <FileReviewList propertyId={community} revision={fileRevision} busy={busy} onOpen={openFile}/>
-   <WorkspaceDisclosure title="Upload a file"><form onSubmit={upload} className="space-y-3 rounded-xl border p-5"><label className="block font-medium">Add a document, floorplan, image, logo, font or video<input ref={fileInput} className="mt-3 block w-full text-sm" type="file" accept={intakeAccept} required disabled={busy}/></label><p className="text-sm text-muted-foreground">Documents up to 25 MiB; images 20 MiB; fonts 5 MiB; video 100 MiB; text, CSV and SVG 1 MiB. Originals stay private. Extracted content needs review.</p><button className={button} disabled={busy}>Upload and process</button></form>
+   <WorkspaceDisclosure title="Upload a file" id="upload-original" open={showUpload}><form onSubmit={upload} className="space-y-3 rounded-xl border p-5"><label className="block font-medium">Add a document, floorplan, image, logo, font or video<input ref={fileInput} className="mt-3 block w-full text-sm" type="file" accept={intakeAccept} required disabled={busy}/></label><p className="text-sm text-muted-foreground">Documents up to 25 MiB; images 20 MiB; fonts 5 MiB; video 100 MiB; text, CSV and SVG 1 MiB. Originals stay private. Extracted content needs review.</p><button className={button} disabled={busy}>Upload and process</button></form>
 </WorkspaceDisclosure>
    </>}
    {detail&&<article id="file-review-detail" tabIndex={-1} className="space-y-4 rounded-xl border p-5"><div className="flex justify-between gap-3"><h2 className="text-xl font-semibold">{detail.file.input.title}</h2><button className="text-sm underline" onClick={()=>void openFile(detail.file.id)} disabled={busy} aria-label="Refresh processing">Refresh</button></div><p>Processing: {detail.extraction?.state??'Awaiting extraction'}</p>{detail.extraction?.receipt?.errorCode&&<p role="alert">Processing needs review: {humanize(detail.extraction.receipt.errorCode)}</p>}

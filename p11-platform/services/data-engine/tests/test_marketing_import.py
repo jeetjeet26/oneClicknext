@@ -93,6 +93,13 @@ def accept(req=None):
     return response, tasks
 
 
+def test_analytics_dispatch_requires_matching_active_property_link(db):
+    db.rows['ad_account_connections'].append(dict(id=OTHER, property_id=PROPERTY, platform='ga4', account_id='123', is_active=True))
+    response, _ = accept(request(channels=['ga4'], connection_ids=[OTHER]))
+    assert response['status'] == 'accepted'
+    assert db.rows['import_jobs'][0]['channels'] == ['ga4']
+
+
 def test_accepts_only_a_saved_job_before_dispatch(db):
     response, tasks = accept()
     assert response['job_id'] == JOB and response['status'] == 'accepted'
@@ -275,7 +282,7 @@ def test_tracking_failure_stops_before_provider_calls(db, monkeypatch):
 
 @pytest.mark.parametrize('body', [
     {'property_id': 'invalid'}, {'property_id': PROPERTY, 'channels': []},
-    {'property_id': PROPERTY, 'channels': ['ga4']}, {'property_id': PROPERTY, 'date_range': 'ALL_TIME'},
+    {'property_id': PROPERTY, 'channels': ['unknown_source']}, {'property_id': PROPERTY, 'date_range': 'ALL_TIME'},
     {'property_id': PROPERTY, 'job_id': 'invalid'},
 ])
 def test_http_validation_rejects_unsupported_requests(db, monkeypatch, body):

@@ -193,7 +193,7 @@ test('disabled browser storage prevents an untracked import', async ({ page, fix
 });
 test('BI opens the recorded import controls without starting a job', async ({ page, fixture: f }) => {
     await login(page, f);
-    await page.getByRole('link', { name: 'Open MultiChannel BI' }).click();
+    await page.getByRole('link', { name: 'Open campaign performance' }).click();
     await page.getByRole('button', { name: 'Import data' }).click();
     await page.getByRole('link', { name: 'Import connected accounts' }).click();
     await expect(page).toHaveURL(/dashboard\/pipelines/);
@@ -208,6 +208,8 @@ test('changed account selection is held and a later source change explains the w
     expect(await jobs(f)).toHaveLength(0);
     await page.getByRole('button', { name: 'Cancel unused request' }).click();
     await expect(panel(page)).toContainText('Account 3333333333');
+    await expect(page.getByRole('button', { name: 'Request import', exact: true })).toBeDisabled();
+    await page.getByRole('checkbox', { name: 'Synthetic Search account · Google Ads' }).check();
     await page.getByRole('button', { name: 'Request import', exact: true }).click();
     await expect(selected(page).getByRole('heading', { name: 'Queued import' })).toBeVisible();
     await expect(selected(page)).toContainText('Google Ads · 3333333333');

@@ -40,3 +40,36 @@ it('makes room for approved detail without dropping claims, source references or
  expect(result.contextJson).toMatchObject({canonical:{facts,floorplans:[floorplan]}})
  expect(canonical.facts[0].payload.sourceHash).toBe('a'.repeat(64))
 })
+
+it('uses whole policy and FAQ records with restrictions when design data and inventory exceed the budget',async()=>{
+ const makeFact=(key:string,value:string)=>({key,payload:{value,sourceUrl:'https://example.org/source',reviewAfter:'2027-03-31'}})
+ const facts=[makeFact('restricted_claims','Do not promise street parking.'),makeFact('canonical_name','Harborlight Commons'),
+  makeFact('faqs','Are dogs allowed? Yes, two pets with prior approval.'),makeFact('fees','Parking is extra.'),
+  makeFact('parking_detail','Covered parking by application only.'), makeFact('pet_policy_detail','Ask for full restrictions.')]
+ const canonical={property:{name:'TEST - Harborlight Commons (Onboarding QA)'},brand:{logos:'x'.repeat(21000)},facts,
+  floorplans:Array.from({length:110},(_,i)=>({id:i,unit_type:'Plan '+i,notes:'x'.repeat(200)}))}
+ rpc.mockResolvedValue({propertyId:'a',canonical,evidence:[{content:'all units available'}],asOf:'2026-12-16T10:00:00Z'})
+ const result=await currentPublicCommunityContext('a',{...request,query:'What is the pet policy and parking? '})
+ const rendered=JSON.parse(result.contextMarkdown.split('\n')[1])
+ expect(rendered.canonical.property.name).toBe('Harborlight Commons')
+ expect(rendered.canonical.partial).toBe(true)
+ expect(rendered.canonical.facts).toEqual(expect.arrayContaining(facts))
+ expect(rendered.evidence).toEqual([])
+ expect(JSON.stringify(rendered).length).toBeLessThanOrEqual(16000)
+ expect(result.contextJson).toMatchObject({canonical})
+ expect(result.contextMarkdown).not.toContain('Onboarding QA')
+})
+it('holds oversized claims with mandatory disclaimers intact rather than dropping the disclosure',async()=>{
+ rpc.mockResolvedValue({propertyId:'a',canonical:{facts:[{key:'restricted_claims',payload:{value:'x'.repeat(17000)}}]},evidence:[],asOf:'2026-12-16'})
+ await expect(currentPublicCommunityContext('a',request)).rejects.toThrow('context limit')
+})
+
+it('omits internal names from the property and the facts sent to the model, while preserving the audit record',async()=>{
+ const name='Harborlight Commons - FICTIONAL QA COMMUNITY'
+ const canonical={property:{name},facts:[{key:'canonical_name',payload:{value:name}},{key:'parking',payload:{value:'Available'}}]}
+ rpc.mockResolvedValue({propertyId:'a',canonical,evidence:[],asOf:'2026-12-16T10:00:00Z'})
+ const result=await currentPublicCommunityContext('a',request)
+ expect(result.contextMarkdown).not.toContain(name)
+ expect(result.contextMarkdown).toContain('Available')
+ expect(result.contextJson).toMatchObject({canonical})
+})

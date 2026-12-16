@@ -27,16 +27,15 @@ export function PropertyControls({ propertyId, propertyName }: { propertyId: str
     <section id="community-settings" aria-label="Community settings" className="space-y-4 rounded-xl border border-border bg-card p-5 text-card-foreground">
       <h2 className="text-xl font-semibold">Community settings</h2>
       <p>Set up this community during onboarding and manage it here anytime.</p>
-      <div className="flex flex-wrap gap-4">
-        <Link className="underline" href={`/dashboard/properties/${propertyId}/edit`}>Edit community setup</Link>
-        <Link className="underline" href="/dashboard/settings/crm">CRM setup and delivery</Link>
-        <Link className="underline" href="/dashboard/settings/workflows">Follow-up workflows</Link>
-        <Link className="underline" href="/dashboard/lumaleasing">Messages and handoffs</Link>
-        <Link className="underline" href={propertyWorkflow('/dashboard/community?section=overview&setupPanel=connections#property-connections', propertyId)}>Manage integrations</Link>
-      </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="rounded-lg border px-4 py-2" aria-expanded={panel === 'connections'} onClick={() => togglePanel('connections')}>Advertising connections</button>
-        <button type="button" className="rounded-lg border px-4 py-2" aria-expanded={panel === 'reports'} onClick={() => togglePanel('reports')}>Scheduled reports</button>
+        <Link className="console-action" href={`/dashboard/properties/${propertyId}/edit`}>Edit community setup</Link>
+        <Link className="console-action" href="/dashboard/settings/crm">CRM setup and delivery</Link>
+        <Link className="console-action" href="/dashboard/settings/workflows">Follow-up workflows</Link>
+        <Link className="console-action" href="/dashboard/lumaleasing">Messages and handoffs</Link>
+        <Link className="console-action" href={propertyWorkflow('/dashboard/community?section=overview&setupPanel=connections#property-connections', propertyId)}>Manage integrations</Link>
+        <Link className="console-action" href={propertyWorkflow('/dashboard/community?section=files&setupPanel=folders#connected-folders', propertyId)}>Connect Drive or Dropbox</Link>
+        <button type="button" className="console-action" aria-expanded={panel === 'connections'} onClick={() => togglePanel('connections')}>Advertising connections</button>
+        <button type="button" className="console-action" aria-expanded={panel === 'reports'} onClick={() => togglePanel('reports')}>Scheduled reports</button>
       </div>
       {panel === 'connections' && <AdAccountConnections key={propertyId} propertyId={propertyId} propertyName={propertyName} />}
       <ScheduleReportModal isOpen={panel === 'reports'} onClose={() => setPanel(null)} propertyId={propertyId} propertyName={propertyName} />

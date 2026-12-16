@@ -4,7 +4,11 @@ create function pg_temp.check(ok boolean,label text) returns void language plpgs
 create temp table fixture(property_id uuid,actor_id uuid,lead_id uuid);
 insert into fixture select gen_random_uuid(),id,gen_random_uuid() from public.profiles where org_id='22222222-2222-2222-2222-222222222222' and role='admin' limit 1;
 insert into public.properties(id,org_id,name) select property_id,'22222222-2222-2222-2222-222222222222','LeadPulse SQL fixture' from fixture;
+-- A failed initial score keeps the inquiry available for later scoring.
+create function pg_temp.fail_leadpulse_score() returns trigger language plpgsql as $$begin if new.lead_id=(select lead_id from fixture) then raise exception 'Fixture scoring failure';end if;return new;end$$;
+create trigger leadpulse_fixture_failure before insert on public.lead_scores for each row execute function pg_temp.fail_leadpulse_score();
 insert into public.leads(id,property_id,first_name,email,source,created_at) select lead_id,property_id,'Fixture','private-fixture@example.invalid','website form',now()-interval '25 hours' from fixture;
+drop trigger leadpulse_fixture_failure on public.lead_scores;
 DO $$declare p uuid;actor uuid;l uuid;r jsonb;again jsonb;sid uuid;eid uuid;req uuid:=gen_random_uuid();cor uuid:=gen_random_uuid();batch uuid:=gen_random_uuid();captured_input jsonb;n int;
 begin
  select property_id,actor_id,lead_id into p,actor,l from fixture;
@@ -68,8 +72,8 @@ begin
  select property_id,actor_id,lead_id into p,actor,l from fixture;
  r:=public.read_leadpulse_insights(p,actor);
  perform pg_temp.check(r->'insights'->>'totalLeads'='504','insights include all property leads');
- perform pg_temp.check((r->'insights'->>'scoredLeads')::int<=51,'scored count counts leads, not score attempts');
- perform pg_temp.check((r->'insights'->'recentTrend'->0->>'scoredLeads')::int<=51,'daily trend counts each lead once');
+ perform pg_temp.check((r->'insights'->>'scoredLeads')::int=504,'automatic and repeated scores count each lead once');
+ perform pg_temp.check((r->'insights'->'recentTrend'->0->>'scoredLeads')::int<=504,'daily trend counts each lead once');
  perform pg_temp.check(public.list_leadpulse_leads(p,actor,'Batch fixture','all',1)->>'total'='503','search covers all matching leads');
  perform pg_temp.check(jsonb_array_length(public.list_leadpulse_leads(p,actor,'Batch fixture','all',11)->'leads')=3,'last page includes leads beyond former cap');
  perform pg_temp.check(public.read_leadpulse_insights(p,gen_random_uuid())->>'state'='forbidden','insights enforce current membership in database');
@@ -82,7 +86,6 @@ begin
  update public.profiles set org_id=null where id=peer;
  perform pg_temp.check(public.cancel_lead_score_batch(p,peer,batch,stop)->>'state'='forbidden','removed operator cannot replay former decision');
 end$$;
-create function pg_temp.fail_leadpulse_score() returns trigger language plpgsql as $$begin if new.lead_id=(select lead_id from fixture) then raise exception 'Fixture scoring failure';end if;return new;end$$;
 create trigger leadpulse_fixture_failure before insert on public.lead_scores for each row execute function pg_temp.fail_leadpulse_score();
 create temp table failed_run(id uuid);
 DO $$declare p uuid;actor uuid;l uuid;r jsonb;batch uuid:=gen_random_uuid();n int;

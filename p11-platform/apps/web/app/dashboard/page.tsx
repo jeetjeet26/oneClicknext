@@ -43,7 +43,7 @@ type OverviewData = {
   metrics: {
     totalLeads: Metric;
     costPerLead: Metric;
-    aiResponseRate: Metric & { messagesComplete:boolean };
+    aiResponseRate: Metric & { messagesComplete:boolean; visitors?:number; replies?:number; fallbacks?:number; redirects?:number };
     totalSpend: Metric;
     conversions: Metric;
     documentsCount: number;
@@ -208,7 +208,7 @@ export default function DashboardPage() {
           loading={loading}
         />
         <MetricCard
-          title="Assistant response rate"
+          title="Assistant replies excluding fallbacks"
           value={
             typeof data?.metrics.aiResponseRate.value === "number"
               ? data.metrics.aiResponseRate.value.toFixed(1)
@@ -230,10 +230,14 @@ export default function DashboardPage() {
         />
       </div>
 
+      {!!data?.metrics.aiResponseRate.visitors && <p className="text-sm text-muted-foreground">
+        Of {data.metrics.aiResponseRate.visitors} visitor messages, {data.metrics.aiResponseRate.replies} received a reply beyond the standard responses,
+        {' '}{data.metrics.aiResponseRate.fallbacks} received a missing-information reply and {data.metrics.aiResponseRate.redirects} received a redirect.
+      </p>}
       <details className="text-sm text-muted-foreground">
         <summary className="cursor-pointer">How these figures are calculated</summary>
         <p className="mt-2">Cost per inquiry divides recorded USD spend by all new inquiries in this community, including organic sources. This does not attribute inquiries to a specific ad.</p>
-        <p className="mt-2">The response rate counts visitor messages followed by an assistant reply in the same conversation and period. A reply can cover several messages. Changes are in percentage points.</p>
+        <p className="mt-2">The assistant rate excludes known missing-information replies and standard redirects, including housing suitability requests. One reply can cover several messages within a conversation and period. The rate does not measure accuracy or satisfaction.</p>
       </details>
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -344,7 +348,7 @@ export default function DashboardPage() {
                 <p className="text-xs text-muted-foreground">
                   {loading
                     ? "..."
-                    : data ? `${data.metrics.documentsCount ?? 0} document sections` : "Knowledge status unavailable"}
+                    : data ? `${data.metrics.documentsCount ?? 0} saved text sections across all sources` : "Knowledge status unavailable"}
                 </p>
               </div>
             </div>

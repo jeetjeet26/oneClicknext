@@ -2,8 +2,8 @@ import {z}from 'zod'
 import type {SetupIntake} from './intake'
 import {profileSchema,propertyIdSchema,type SetupSnapshot,type PropertyProfile}from './contracts'
 import {normalizePublicWebsiteUrl}from '@/utils/services/public-url'
-export const templateFlagsSchema=z.object({contacts:z.boolean(),connections:z.boolean(),guidance:z.boolean()}).strict()
-export const templateSelectionSchema=z.object({sourceId:propertyIdSchema,snapshotHash:z.string().regex(/^[a-f0-9]{64}$/),flags:templateFlagsSchema,guidanceConfirmed:z.boolean()}).strict().refine(v=>!v.flags.guidance||v.guidanceConfirmed,'Confirm copied guidance applies to the new property.')
+export const templateFlagsSchema=z.object({contacts:z.literal(false),connections:z.literal(true),guidance:z.literal(false)}).strict()
+export const templateSelectionSchema=z.object({sourceId:propertyIdSchema,snapshotHash:z.string().regex(/^[a-f0-9]{64}$/),flags:templateFlagsSchema,guidanceConfirmed:z.boolean()}).strict()
 export const creationSchema=z.object({requestId:propertyIdSchema,profile:profileSchema,template:templateSelectionSchema.nullable()}).strict()
 export type TemplateFlags=z.infer<typeof templateFlagsSchema>
 export type TemplateSelection=z.infer<typeof templateSelectionSchema>

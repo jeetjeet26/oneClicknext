@@ -1,3 +1,4 @@
+import { verifyAnalyticsProperty } from '@/utils/analytics/ga4'
 import { campaignScope } from '@/utils/analytics/import-status'
 import { createClient } from '@/utils/supabase/server'
 import { createServiceClient } from '@/utils/supabase/admin'
@@ -155,6 +156,28 @@ export async function POST(request: NextRequest) {
 
     if (!property) {
       return NextResponse.json({ error: 'Property not found' }, { status: 404 })
+    }
+
+    if (platform === 'ga4') {
+      if (typeof account_id !== 'string' || !/^[1-9]\d{0,19}$/.test(account_id)) {
+        return NextResponse.json({ error: 'Choose a Google Analytics property.' }, { status: 400 })
+      }
+      const verified = await verifyAnalyticsProperty(supabase, profile.org_id, account_id).catch(() => null)
+      if (!verified) return NextResponse.json({ error: 'Verify Analytics authorization and reporting access for this property.' }, { status: 409 })
+      const { data: connection, error } = await supabase.rpc('link_ga4_property', {
+        p_org_id: profile.org_id, p_actor_id: user.id, p_property_id: property_id, p_revision: verified.revision,
+        p_account_id: account_id, p_account_name: verified.name,
+      })
+      if (error?.code === '23505') return NextResponse.json({ error: 'The community or Analytics property is already linked.' }, { status: 409 })
+      if (error || !connection || typeof connection !== 'object' || Array.isArray(connection) ||
+          typeof connection.id !== 'string' || connection.property_id !== property_id || connection.account_id !== account_id) {
+        return NextResponse.json({ error: 'The Analytics link could not be verified. Refresh before trying again.' }, { status: 409 })
+      }
+      await logAuditEvent({
+        action: 'create', entityType: 'ad_account_connection', entityId: connection.id, entityName: 'ga4:' + account_id,
+        details: { property_id, property_name: property.name, platform, account_id, account_name: verified.name }, request,
+      })
+      return NextResponse.json({ connection }, { status: 201 })
     }
 
     if (platform === 'google_ads') {

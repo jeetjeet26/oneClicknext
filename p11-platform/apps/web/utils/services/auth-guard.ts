@@ -20,6 +20,16 @@ async function communityCapability(client: unknown, actorId: string, propertyId:
   } catch { return false }
 }
 
+// Read RPCs can return role-based management rights even when the community
+// grant is read-only. Check this *in addition to* the RPC's role decision.
+export async function hasCommunityManagementGrant(actorId: string, propertyId: string) {
+  try {
+    return await communityCapability(createServiceClient(), actorId, propertyId, 'manage')
+  } catch {
+    return false
+  }
+}
+
 export interface AccessResult {
   authorized: boolean
   orgId?: string

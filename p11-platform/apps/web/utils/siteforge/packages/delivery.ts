@@ -1,3 +1,6 @@
+import { BrainError } from '@/utils/community-brain/contracts'
+import { requireCurrentSiteIdentity } from './public-identity'
+import { requireApprovedClientReview } from './signoff'
 import {resolveDestinationSsh} from './destination-credentials'
 import {requireGenerationCurrent} from '@/utils/community-brain/generation'
 import 'server-only'
@@ -56,6 +59,37 @@ export function themeArchive(bytes:Uint8Array,slug:string){if(!/^p11-astra-[a-f0
 async function packageBytes(job:Awaited<ReturnType<typeof getPackageJob>>){if(job.state!=='ready'||job.target!=='wordpress'||!job.package_path||!job.package_hash)throw new PackageError('Choose a ready WordPress package.',409);const storageClient=packageDb();const r=await storageClient.storage.from('siteforge-packages').download(job.package_path);if(r.error||!r.data)throw new PackageError('The retained package could not be read.');const b=new Uint8Array(await r.data.arrayBuffer());if(sha256(b)!==job.package_hash)throw new PackageError('Package integrity check failed.',409);return b}
 function themeChecksums(bytes:Uint8Array,slug:string){const files=unpackPackage(themeArchive(bytes,slug));return Object.fromEntries(Object.entries(files).map(([name,b])=>['wp-content/themes/'+name,sha256(b)]))}
 async function verifyPreview(p:Release){const current=await target(p.target_id,p.property_id,p.org_id);if(stableJson(current)!==stableJson(p.target_snapshot))throw new PackageError('Preview destination changed. Create another preview.',409);const latest=await db().from('siteforge_package_releases').select('id').eq('target_id',p.target_id).in('kind',['preview','deploy']).order('created_at',{ascending:false}).limit(1).single();if(latest.data?.id!==p.id)throw new PackageError('The preview has been superseded.',409);return await new SshWordPressInstaller().verifyGeneratedPackage({ssh:await credential(current),releaseId:p.id,packageHash:p.package_hash,theme:String(p.receipt.theme),expectedUrl:current.url,checksums:themeChecksums(await packageBytes(await getPackageJob(p.job_id,p.property_id)),String(p.receipt.theme))});}
+// Project only the verified review fields. Credentials and installation data stay server-side.
+export async function clientPackageFiles(propertyId:string, jobId:string, packageHash:string) {
+ const job=await getPackageJob(jobId,propertyId)
+ if(job.package_hash!==packageHash)throw new PackageError('The website version has changed. Ask for a new review.',409)
+ return unpackPackage(await packageBytes(job))
+}
+
+export async function clientPreview(propertyId:string, previewId:string, destinationId:string, verify:boolean) {
+ const p=await release(previewId,propertyId)
+ if(p.kind!=='preview'||p.state!=='succeeded'||!p.receipt.quality)throw new PackageError('A checked staging preview is required.',409)
+ try {
+   await requireGenerationCurrent('site_package',p.job_id)
+ } catch (error) {
+   if(error instanceof BrainError && error.status===409)throw new PackageError('This preview is out of date. Ask the team to prepare a new website version.',409)
+   throw error
+ }
+ const job=await getPackageJob(p.job_id,propertyId)
+ await requireCurrentSiteIdentity(job.source_snapshot,propertyId)
+ const destination=await target(destinationId,propertyId,p.org_id)
+ const current=await target(p.target_id,propertyId,p.org_id)
+ const latest=await db().from('siteforge_package_releases').select('id').eq('target_id',p.target_id).in('kind',['preview','deploy']).order('created_at',{ascending:false}).limit(1).single()
+ if(latest.data?.id!==p.id || stableJson(current)!==stableJson(p.target_snapshot) || destination.type!=='production' ||
+    current.type!=='staging' || destination.websiteId!==current.websiteId || destination.url===current.url){
+   throw new PackageError('This staging preview or its launch destination has changed. Request a fresh review.',409)
+ }
+ const hash=verify?(await verifyPreview(p)).contentHash:p.receipt.contentHash
+ if(!p.receipt.contentHash || hash!==p.receipt.contentHash)throw new PackageError('Create a fresh version for client review. This staging copy no longer matches the original build or predates private reviews.',409)
+ if(verify&&(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash)))throw new PackageError('The current preview could not be verified.',409)
+ return {jobId:p.job_id,orgId:p.org_id,previewUrl:current.url,destinationUrl:destination.url,packageHash:p.package_hash,hash:typeof hash==='string'?hash:null}
+}
+
 export async function requestDelivery(input:{requestId:string;propertyId:string;jobId:string;targetId:string;kind:Release['kind'];previewId?:string;approvalId?:string},actor:{id:string;orgId:string}){
  const existing=await db().from('siteforge_package_releases').select('*').eq('id',input.requestId).maybeSingle();if(existing.error)throw new PackageError('Release history unavailable.');if(existing.data){const r=existing.data;if(r.actor_id!==actor.id||r.org_id!==actor.orgId||r.property_id!==input.propertyId||r.job_id!==input.jobId||r.target_id!==input.targetId||r.kind!==input.kind||r.preview_id!==(input.previewId??null)||r.approval_id!==(input.approvalId??null))throw new PackageError('This request already has different saved details.',409);return {id:r.id,state:r.state,created:false}}
  const job=await getPackageJob(input.jobId,input.propertyId);if(job.org_id!==actor.orgId)throw new PackageError('Website unavailable.',404);readWebsitePlan(unpackPackage(await packageBytes(job)));
@@ -69,6 +103,7 @@ export async function requestDelivery(input:{requestId:string;propertyId:string;
   if(input.kind==='approve'&&t.id!==p.target_id)throw new PackageError('Approve the preview destination.',409);
   if(input.kind==='deploy'&&(!input.approvalId||t.type!=='production'||t.websiteId!==p.target_snapshot.websiteId||t.url===p.target_snapshot.url))throw new PackageError('Select the separate production destination for this preview.',409);
   if(input.kind==='deploy'){
+   await requireApprovedClientReview({jobId:job.id,propertyId:job.property_id,previewId:p.id,hash:approvedContent.contentHash,target:t})
    const a=await release(input.approvalId!,input.propertyId);if(a.kind!=='approve'||a.state!=='succeeded'||a.preview_id!==p.id||a.package_hash!==p.package_hash||!a.receipt.contentHash||a.receipt.contentHash!==approvedContent.contentHash)throw new PackageError('The preview changed. Approve its current content before publishing.',409);
    const config=getCloudwaysProviderCredentials();if(!config)throw new PackageError('Connect the server Cloudways account before publishing.',409);
    if(p.target_snapshot.serverId!==t.serverId)throw new PackageError('Select staging and production on the same Cloudways server.',409);
@@ -93,7 +128,8 @@ export async function executeDelivery(id:string){
    const archive=themeArchive(bytes,slug);
    receipt=await new SshWordPressInstaller().installGeneratedPackage({ssh:await credential(t),archive:Buffer.from(archive),archiveHash:sha256(archive),slug,releaseId:r.id,packageHash:r.package_hash,expectedUrl:t.url,preview:true,checksums:themeChecksums(bytes,slug),installContent:true});
    receipt={...receipt,stage:'checking',message:'Checking every page, navigation link, image and floorplan.'};await checkpoint(r.id,receipt);
-   await new SshWordPressInstaller().verifyGeneratedPackage({ssh:await credential(t),releaseId:r.id,packageHash:r.package_hash,theme:slug,expectedUrl:t.url,checksums:themeChecksums(bytes,slug)});
+   const proof=await new SshWordPressInstaller().verifyGeneratedPackage({ssh:await credential(t),releaseId:r.id,packageHash:r.package_hash,theme:slug,expectedUrl:t.url,checksums:themeChecksums(bytes,slug)});
+   receipt={...receipt,contentHash:proof.contentHash}
   }else{
    const source=await loadPackageSource(r.property_id,r.actor_id);if(source.hash!==job.source_hash)throw Error('Property information changed');
    const p=await release(r.preview_id!,r.property_id),a=await release(r.approval_id!,r.property_id),proof=await verifyPreview(p);
@@ -109,6 +145,7 @@ export async function executeDelivery(id:string){
    // Recheck approval after backup, immediately before the one-time provider mutation.
    const latestProof=await verifyPreview(p);if(latestProof.contentHash!==a.receipt.contentHash)throw Error('Preview changed');
    await requireGenerationCurrent('site_package',job.id);
+   await requireApprovedClientReview({jobId:job.id,propertyId:r.property_id,previewId:p.id,hash:latestProof.contentHash,target:t})
    const promotion=await provider.promoteStagingApplication({serverId:t.serverId,stagingApplicationId:p.target_snapshot.applicationId,productionApplicationId:t.applicationId});
    receipt={...receipt,backupId,operationId:promotion.operationId,theme:p.receipt.theme,previewReleaseId:p.id};await checkpoint(r.id,receipt);if(!promotion.operationId)throw Error('Promotion result requires inspection');
    await provider.waitForOperation(promotion.operationId,90000);await provider.verifyOperation(promotion.operationId,{kind:'promotion',serverId:t.serverId,applicationId:t.applicationId,stagingApplicationId:p.target_snapshot.applicationId});

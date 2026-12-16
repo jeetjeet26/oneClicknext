@@ -21,6 +21,11 @@ export function reportOutcomeScope(model?: CommunityModel): OutcomeScope {
 export function tracksLeases(scope: OutcomeScope) {
   return scope === "rental" || scope === "commercial_lease";
 }
+export function supportsOutcome(scope: OutcomeScope, stage: string) {
+  if (stage === "contract" || stage === "closing") return scope === "for_sale";
+  if (stage === "lease" || stage === "application") return tracksLeases(scope);
+  return stage === "booked" || stage === "attended";
+}
 export function combinedScope(scopes: OutcomeScope[]): OutcomeScope {
   return new Set(scopes).size > 1 ? "mixed" : (scopes[0] ?? "other");
 }

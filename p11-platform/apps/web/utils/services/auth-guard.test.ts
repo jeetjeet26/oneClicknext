@@ -63,6 +63,19 @@ describe('auth guard', () => {
     vi.clearAllMocks()
   })
 
+  it('requires the management grant and keeps existing reads available when that check fails', async () => {
+    const client = makeSupabaseClient({})
+    createServiceClientMock.mockReturnValue(client)
+    const { hasCommunityManagementGrant } = await import('./auth-guard')
+    expect(await hasCommunityManagementGrant('user-1', 'property-2')).toBe(true)
+    expect(client.rpc).toHaveBeenCalledWith('brain_can', {
+      p_actor_id: 'user-1', p_property_id: 'property-2', p_capability: 'manage',
+    })
+    client.rpc.mockResolvedValueOnce({ data: false, error: null }).mockRejectedValueOnce(new Error('timeout'))
+    expect(await hasCommunityManagementGrant('user-1', 'property-2')).toBe(false)
+    expect(await hasCommunityManagementGrant('user-1', 'property-2')).toBe(false)
+  })
+
   it('returns an error when userId or propertyId is missing', async () => {
     const { validatePropertyAccess } = await import('./auth-guard')
 

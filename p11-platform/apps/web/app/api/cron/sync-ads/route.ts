@@ -1,6 +1,6 @@
 /**
  * Ad Performance Sync Cron
- * Processes all active ad connections (Google Ads + Meta Ads)
+ * Processes all active ad connections (Google Ads, Meta Ads and GA4)
  * Called by Vercel cron every 6 hours
  */
 
@@ -12,6 +12,8 @@ import {
   hasValidCronAuth,
 } from '@/utils/services/api-helpers'
 import { cronStatusFromOutcomes, finishCronJobRun, startCronJobRun } from '@/utils/services/cron-job-runs'
+import { scheduledImportDays } from '@/utils/analytics/import-status'
+import { queueAdConnection } from '@/utils/marketvision/queue-ad-connection'
 import { syncGoogleAdsConnection } from '@/app/api/integrations/google-ads/sync/queue'
 import { syncMetaAdsConnection } from '@/app/api/integrations/meta-ads/sync/queue'
 import { createRequestContext } from '@/utils/services/request-context'
@@ -75,7 +77,7 @@ export async function GET(req: NextRequest) {
     // Fetch all active ad connections
     const { data: connections, error, count } = await supabase
       .from('ad_account_connections')
-      .select('id, property_id, org_id, platform, account_id', { count: 'exact' })
+      .select('id, property_id, org_id, platform, account_id, last_synced_at', { count: 'exact' })
       .eq('is_active', true)
 
     if (error) {
@@ -120,17 +122,20 @@ export async function GET(req: NextRequest) {
       }
 
       const propertyId = conn.property_id
+      const days = scheduledImportDays(conn.last_synced_at)
 
       const executeConnectionSync = async (): Promise<SyncAdsResult> => {
         switch (conn.platform) {
+          case 'ga4':
+            return runConnectionSync(() => queueAdConnection('ga4', conn.id, conn.account_id, propertyId, days))
           case 'google_ads':
             return runConnectionSync(
-              () => syncGoogleAdsConnection(conn.id, conn.account_id, propertyId),
+              () => syncGoogleAdsConnection(conn.id, conn.account_id, propertyId, days),
               2
             )
           case 'meta_ads':
             return runConnectionSync(
-              () => syncMetaAdsConnection(conn.id, conn.account_id, propertyId),
+              () => syncMetaAdsConnection(conn.id, conn.account_id, propertyId, days),
               2
             )
           default:
@@ -151,6 +156,7 @@ export async function GET(req: NextRequest) {
             platform: conn.platform,
             accountId: conn.account_id,
             triggerSource: 'cron',
+            days,
           },
           action: {
             actionType: 'queue_ad_import',

@@ -1,3 +1,4 @@
+import { websiteBlockers, displayBuildError } from '@/utils/siteforge/packages/preflight'
 import { after, NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { PackageError, packageRequestSchema } from '@/utils/siteforge/packages/contracts'
@@ -39,7 +40,9 @@ export async function GET(request:NextRequest) {
       if(selected.data) history.data=[...(history.data??[]),selected.data]
     }
     if(history.error) throw new PackageError('Website package history is unavailable. The local database migration may still be pending.')
-    return reply({jobs:history.data,configured:Boolean(process.env.OPENAI_API_KEY),source:{name:snapshot.source.property.name,hash:snapshot.hash,floorplans:snapshot.source.floorplans.length,assets:snapshot.source.assets.length,brand:Boolean(snapshot.source.brand),direction:Boolean(snapshot.source.direction),directionName:snapshot.source.direction?.name??null,directionSource:snapshot.source.direction?.source??null,warnings:snapshot.source.warnings}})
+    return reply({jobs:history.data.map(job=>({...job,error_message:displayBuildError(job.error_message)})),configured:Boolean(process.env.OPENAI_API_KEY),source:{name:snapshot.source.property.name,hash:snapshot.hash,floorplans:snapshot.source.floorplans.length,assets:snapshot.source.assets.length,brand:Boolean(snapshot.source.brand),direction:Boolean(snapshot.source.direction),directionName:snapshot.source.direction?.name??null,directionSource:snapshot.source.direction?.source??null,warnings:snapshot.source.warnings,
+      blockers:websiteBlockers(snapshot.source),
+      media:snapshot.source.assets.filter(a=>['hero','gallery','exterior','interior'].includes(a.asset_role??'')).map(a=>({id:a.id,name:a.name,role:a.asset_role??'media'}))}})
   }catch(error){return failure(error)}
 }
 const command=z.discriminatedUnion('action',[
@@ -53,7 +56,7 @@ export async function POST(request:NextRequest) {
     if(!parsed.success) throw new PackageError('Review the website request and select a property.',400)
     const input=parsed.data,actor=await requirePackageOperator(input.propertyId)
     if(input.action==='generate') {
-      const draft=packageRequestSchema.parse({requestId:input.requestId,propertyId:input.propertyId,parentId:input.parentId,target:input.target,instructions:input.instructions,...(input.deliverableId?{deliverableId:input.deliverableId}:{})})
+      const draft=packageRequestSchema.parse({requestId:input.requestId,propertyId:input.propertyId,parentId:input.parentId,target:input.target,instructions:input.instructions,...(input.designReference?{designReference:input.designReference}:{}),...(input.deliverableId?{deliverableId:input.deliverableId}:{})})
       const job=await savePackageRequest(draft,actor)
       after(async()=>{await processPackage(job.id).catch(()=>undefined)})
       return reply({id:job.id,state:job.state},202)

@@ -16,6 +16,8 @@ export function clientApiAllowed(path: string, method: string) {
     ].includes(path)
   )
     return ["GET", "HEAD"].includes(method);
+  // A signed-in client may decide only the version explicitly assigned by a manager.
+  if (path === "/api/client-portal/website") return ["GET","POST"].includes(method);
   if (
     path === "/api/client-portal/join" ||
     path === "/api/client-portal/join/session"

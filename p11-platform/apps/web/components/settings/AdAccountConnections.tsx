@@ -7,10 +7,11 @@ import { confirmAction } from '@/components/ui/AppDialogs'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 
-type Platform = 'google_ads' | 'meta_ads'
+type Platform = 'google_ads' | 'meta_ads' | 'ga4'
 const platforms = [
   { id: 'google_ads', label: 'Google Ads', endpoint: '/api/integrations/google-ads/accounts' },
   { id: 'meta_ads', label: 'Meta Ads', endpoint: '/api/integrations/meta-ads/accounts' },
+  { id: 'ga4', label: 'Google Analytics 4', endpoint: '/api/integrations/ga4/accounts' },
 ] as const
 
 type AdConnection = {
@@ -111,11 +112,11 @@ function AccountPicker({ endpoint, label, propertyName, onClose, onLink }: {
       <h4 className="font-medium">Link {label} to {propertyName}</h4>
       <button type="button" className={outlineButton} disabled={saving} onClick={onClose}>Cancel</button>
     </div>
-    <p className="text-sm text-muted-foreground">Choose an ad account dedicated to {propertyName}. Imports include the entire ad account.</p>
+    <p className="text-sm text-muted-foreground">Choose {endpoint.includes('/ga4/') ? 'an Analytics property' : 'an ad account'} dedicated to {propertyName}. All its {endpoint.includes('/ga4/') ? 'traffic channels' : 'campaigns'} will be imported.</p>
     {load.error ? <>
       <p role="alert" className="text-sm text-red-700">{load.error}</p>
       <div className="flex flex-wrap items-center gap-3">
-        {endpoint === '/api/integrations/google-ads/accounts' && (
+        {endpoint !== '/api/integrations/meta-ads/accounts' && (
           <Link href="/dashboard/settings/advertising" className="text-sm underline">Open Agency advertising settings</Link>
         )}
         <button type="button" className={outlineButton} onClick={() => { setLoad({}); setAttempt(value => value + 1) }}>Retry loading accounts</button>
@@ -125,7 +126,7 @@ function AccountPicker({ endpoint, label, propertyName, onClose, onLink }: {
         Search available accounts
         <input type="search" value={search} onChange={event => setSearch(event.target.value)} disabled={saving} className="mt-1 block w-full rounded-lg border bg-background px-3 py-2" />
       </label>
-      {accounts.length ? <ul className="max-h-64 space-y-2 overflow-y-auto" aria-label="Available ad accounts">
+      {accounts.length ? <ul className="max-h-64 space-y-2 overflow-y-auto" aria-label={endpoint.includes('/ga4/') ? 'Available Analytics properties' : 'Available ad accounts'}>
         {accounts.map(candidate => <li key={candidate.id}>
           <button type="button" aria-pressed={account?.id === candidate.id} disabled={saving} onClick={() => setAccount(candidate)} className={`w-full rounded-lg border px-3 py-2 text-left text-sm hover:bg-muted ${account?.id === candidate.id ? 'border-indigo-500 bg-indigo-500/10' : 'bg-background'}`}>
             <span className="font-medium">{candidate.name}</span> <span className="text-muted-foreground">{candidate.id}</span>
@@ -140,22 +141,41 @@ function AccountPicker({ endpoint, label, propertyName, onClose, onLink }: {
 }
 
 function GoogleAgencyStatus() {
-  const [status, setStatus] = useState('Checking saved Google Ads authorization…')
+  const [status, setStatus] = useState('Checking saved agency connections…')
   useEffect(() => {
     const controller = new AbortController()
     void fetch('/api/integrations/google-ads/agency', { signal: controller.signal, cache:'no-store' })
       .then(async response => {
         if (!response.ok) throw new Error()
-        const {authorized, authorizedAt, legacyConfigured} = await response.json()
-        if (!controller.signal.aborted) setStatus(authorized
+        const {authorized, authorizedAt, legacyConfigured, analyticsAuthorizedAt, analyticsUnavailable} = await response.json()
+        if (!controller.signal.aborted) setStatus((authorized
           ? 'Google Ads authorization saved' + (authorizedAt ? ' · ' + formatWhen(authorizedAt) : '')
-          : legacyConfigured ? 'Legacy Google Ads credentials configured' : 'Google Ads needs agency authorization')
+          : legacyConfigured ? 'Google Ads uses the agency account' : 'Google Ads needs agency authorization') +
+          ' · ' + (analyticsAuthorizedAt ? 'Analytics authorization saved ' + formatWhen(analyticsAuthorizedAt)
+            : analyticsUnavailable ? 'Analytics setup unavailable' : 'Analytics needs agency authorization'))
       }).catch(() => {
         if (!controller.signal.aborted) setStatus('Google Ads authorization status unavailable')
       })
     return () => controller.abort()
   }, [])
   return <p><span role="status">{status}</span> · <Link href="/dashboard/settings/advertising" className="underline">Review authorization</Link></p>
+}
+
+function OperatorHandoff({ propertyId, propertyName, provider, recovery = false }: {
+  propertyId: string; propertyName: string; provider: string; recovery?: boolean
+}) {
+  const [result, setResult] = useState<'copied' | 'manual'>()
+  const request = 'Please ' + (recovery ? 'review authorization for ' : 'link ') + provider + ' for ' + propertyName +
+    ' in P11 Console. ' + (typeof window === 'undefined' ? '' : window.location.origin) +
+    '/dashboard/pipelines?propertyId=' + encodeURIComponent(propertyId) + '#connections'
+  return <div className="mt-2 text-sm">
+    <button className={outlineButton} onClick={async () => {
+      try { await navigator.clipboard.writeText(request); setResult('copied') }
+      catch { setResult('manual') }
+    }} type="button">Copy request for a platform operator</button>
+    {result === 'copied' && <p role="status">Copied. Share this request with your operator. Nothing was sent.</p>}
+    {result === 'manual' && <textarea className="mt-2 block w-full rounded border p-2" aria-label="Setup request" readOnly value={request} onFocus={event => event.target.select()} />}
+  </div>
 }
 
 export function AdAccountConnections({ propertyId, propertyName, onChanged, coverage, issues }: {
@@ -266,7 +286,7 @@ export function AdAccountConnections({ propertyId, propertyName, onChanged, cove
       <button type="button" onClick={reload} disabled={!list && !error || editing} className={outlineButton} aria-label="Refresh connections">Refresh</button>
     </div>
     {list && <div className="space-y-1 text-sm text-muted-foreground">
-      {list.canLink ? <GoogleAgencyStatus/> : <p>A platform operator can authorize and link dedicated accounts.</p>}
+      {list.canLink ? <GoogleAgencyStatus/> : <p>Only a platform operator can link accounts. {list.canManage ? 'You can import from linked accounts and pause or resume them.' : 'An administrator or manager can request imports.'}</p>}
       <p>Meta authorization is managed by a platform operator.</p>
       <p>Linked accounts use the last recorded status. Loading this page does not test provider access.</p>
       <p>Next scheduled check for active accounts · {nextCheck.toLocaleString(undefined, {dateStyle:'medium',timeStyle:'short'})} local time. Imports can finish later.</p>
@@ -281,15 +301,16 @@ export function AdAccountConnections({ propertyId, propertyName, onChanged, cove
       return <div key={platform.id} className="space-y-3 rounded-lg border p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="font-medium">{platform.label}</h4>
-          {list.canLink && !connections.length && picker !== platform.id && <button type="button" className={outlineButton} disabled={editing} onClick={() => setPicker(platform.id)}>Link {platform.label} account</button>}
+          {list.canLink && !connections.length && picker !== platform.id && <button type="button" className={outlineButton} disabled={editing} onClick={() => setPicker(platform.id)}>Link {platform.label} {platform.id === 'ga4' ? 'property' : 'account'}</button>}
         </div>
         {issue && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
           <strong>{platform.label} import {issue.partial ? 'partly completed' : 'failed'} · {formatWhen(issue.createdAt)}</strong>
           {issue.reauthorize && <p className="my-1">
-            The import requested a new Google Ads authorization.{' '}
+            The last import requested new {platform.label} authorization. After reconnecting, the next scheduled check can recover up to 30 days. Check saved days afterward.{' '}
             {list.canLink ? <Link href="/dashboard/settings/advertising" className="underline">Review agency authorization</Link>
               : 'Ask a platform operator to review the agency connection.'}
           </p>}
+          {!list.canLink && <OperatorHandoff provider={platform.label} propertyId={propertyId} propertyName={propertyName} recovery />}
           <a href="#import-history" className="block underline">Check the affected accounts in import history</a>
         </div>}
         {connections.length ? <ul className="space-y-2">
@@ -300,7 +321,7 @@ export function AdAccountConnections({ propertyId, propertyName, onChanged, cove
               <p className="font-medium">{connection.account_name || `Account ${connection.account_id}`}</p>
               <p>{connection.account_id} · {connection.is_active === true ? 'Active' : connection.is_active === false ? 'Paused' : 'Status unknown'} · {connection.campaign_scope || 'Campaign scope unavailable'}</p>
               <p className="text-muted-foreground">Last successful sync · {connection.last_synced_at ? formatWhen(connection.last_synced_at) : connection.last_imported_at ? formatWhen(connection.last_imported_at) : 'None recorded'}</p>
-              {coverage && <p className="mt-1">{observation?.days ?? 0}/{coverage.requestedDays} days with saved rows{observation?.lastDate && ' · Latest ' + observation.lastDate}</p>}
+              {coverage && platform.id !== 'ga4' && <p className="mt-1">{observation?.days ?? 0}/{coverage.requestedDays} days with saved rows{observation?.lastDate && ' · Latest ' + observation.lastDate}</p>}
               {connection.last_sync_status && <p>Last reported status · {connection.last_sync_status}</p>}
             </div>
             {list.canManage && <div className="flex flex-wrap gap-2">
@@ -309,7 +330,8 @@ export function AdAccountConnections({ propertyId, propertyName, onChanged, cove
               </button>
               <button type="button" className={outlineButton} disabled={editing} onClick={() => void unlink(connection)}>{unlinking === connection.id ? 'Unlinking…' : 'Unlink'}</button></div>}
           </li>})}
-        </ul> : picker !== platform.id && <p className="text-sm text-muted-foreground">No {platform.label} account is linked to this community.</p>}
+        </ul> : picker !== platform.id && <p className="text-sm text-muted-foreground">No {platform.label} {platform.id === 'ga4' ? 'property' : 'account'} is linked to this community.</p>}
+        {!list.canLink && !connections.length && <OperatorHandoff provider={platform.label} propertyId={propertyId} propertyName={propertyName} />}
         {picker === platform.id && list.canLink && <AccountPicker
           endpoint={platform.endpoint} label={platform.label} propertyName={propertyName}
           onClose={() => setPicker(null)} onLink={(account, managerId) => link(platform.id, account, managerId)}

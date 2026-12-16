@@ -1,4 +1,5 @@
 'use client';
+import { Ga4Traffic } from '@/components/charts/Ga4Traffic'
 import { ReportPagination } from '@/components/charts/ReportPagination'
 import { recentImportIssues } from '@/utils/analytics/import-status'
 import { useSearchParams } from 'next/navigation'
@@ -15,7 +16,7 @@ const storageKey = (actor: string, property: string) => `p11.pipeline.v1:${actor
 const label = (value: string, warning?: string | null) => value === 'complete' && warning ? 'Partially completed' : ({ pending: 'Queued', running: 'Running', complete: 'Completed', partial: 'Partially completed', failed: 'Failed', cancelled: 'Stopped' }[value] || 'Status unknown');
 const date = (value: string | null) => value ? formatWhen(value) : 'Not recorded';
 const periodLabel = (value: string) => value.toLowerCase().replaceAll('_', ' ').replace(/^./, first => first.toUpperCase());
-const channel = (value: string) => value === 'google_ads' ? 'Google Ads' : value === 'meta_ads' ? 'Meta Ads' : value;
+const channel = (value: string) => value === 'google_ads' ? 'Google Ads' : value === 'meta_ads' ? 'Meta Ads' : value === 'ga4' ? 'Google Analytics 4' : value;
 const actionLabel = (value: string) => ({ 'pipeline.import.requested': 'Import requested', 'pipeline.import.retry_requested': 'Retry requested', 'pipeline.import.stopped': 'Import stopped', 'pipeline.import.progress_reviewed': 'Saved progress reviewed', 'pipeline.import.queued': 'Service import queued', 'pipeline.import.started': 'Worker started', 'pipeline.import.progress': 'Records saved', 'pipeline.import.report_saved': 'Source report retained', 'pipeline.import.account_progress': 'Account progress saved', 'pipeline.import.finished': 'Worker finished' }[value] || value);
 function evidenceSummary(value: unknown): string {
     if (value === null || value === undefined)
@@ -141,7 +142,17 @@ function PropertyPipelines({ propertyId, propertyName }: {
             throw new Error('This response does not match the current account or property.');
         return result;
     }
-    function applyList(r: Reply) { setConnectionsHash(r.connectionsHash || ''); setList(r as Page<Job>); setConnections(r.connections || []); setCanManage(!!r.canManage); setCheckedAt(new Date().toISOString()); }
+    function applyList(r: Reply) {
+        const current = r.connections ?? [];
+        setSelection(previous => previous.filter(id => current.some(connection =>
+            connection.id === id && connection.active && connections.some(saved =>
+                saved.id === id && saved.platform === connection.platform && saved.accountId === connection.accountId))));
+        setConnectionsHash(r.connectionsHash || '');
+        setList(r as Page<Job>);
+        setConnections(current);
+        setCanManage(!!r.canManage);
+        setCheckedAt(new Date().toISOString());
+    }
     useEffect(() => {
         const abort = new AbortController();
         controller.current = abort;
@@ -232,7 +243,7 @@ function PropertyPipelines({ propertyId, propertyName }: {
     }, [actor, pending, note, busy, list, selected]);
     const disabled = busy || !!pending || !canManage || !actor;
     return <main className="space-y-6 p-4 text-foreground sm:p-8" aria-label="Import controls">
-  <header className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold">Data imports</h1><p className="mt-2 text-muted-foreground">Import connected ad accounts for {propertyName} and review saved results.</p></div><div className="flex flex-wrap gap-2"><button className={button} disabled={busy || !actor} onClick={() => void work(async () => {
+  <header className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold">Data imports</h1><p className="mt-2 text-muted-foreground">Import advertising and website data for {propertyName} and review saved results.</p></div><div className="flex flex-wrap gap-2"><button className={button} disabled={busy || !actor} onClick={() => void work(async () => {
             setRefresh(value => value + 1);
             await loadList();
             if (selected)
@@ -251,11 +262,14 @@ function PropertyPipelines({ propertyId, propertyName }: {
         setRefresh(value => value + 1);
         void work(()=>loadList());
       }}/>
+    {connections.some(c => c.platform === 'ga4') && <Ga4Traffic key={checkedAt} scope={scope} compact />}
     <a href="#import-history" className="inline-block py-1 text-sm underline">Review failed jobs and retries</a>
   </section>
   {list && <>
   <section className={card} aria-label="New import"><h2 className="text-lg font-semibold">Import accounts</h2><p className="mt-2 text-sm text-muted-foreground">Choose active accounts and a period. The request keeps these sources and each account’s reporting dates. Saved progress can be reviewed before another import.</p>{!canManage && <p className="mt-2 text-sm">An administrator or manager can request and control imports.</p>}
-   <div className="mt-4 grid gap-3 sm:grid-cols-2">{connections.map(c => <article className="min-w-0 rounded-lg border border-border p-4" key={c.id}><label className="flex items-start gap-2"><input type="checkbox" disabled={disabled || !c.active || !['google_ads', 'meta_ads'].includes(c.platform)} checked={selection.includes(c.id)} onChange={e => setSelection(old => e.target.checked ? [...old, c.id] : old.filter(id => id !== c.id))}/><span className="break-words">{c.name || c.accountId} · {channel(c.platform)}</span></label><p className="mt-2 text-xs text-muted-foreground">Account {c.accountId} · {c.active ? 'Connected; provider access not checked' : 'Inactive'} · Last successful sync: {date(c.lastSyncedAt)}</p>{c.lastError && <p className="mt-2 break-words text-sm">Last reported error: {c.lastError}</p>}</article>)}</div>{connections.length === 0 && <p className="mt-4 text-sm">Link an ad account in <a href="#connections" className="underline">Connections</a> to request an import.</p>}
+   <div className="mt-4 grid gap-3 sm:grid-cols-2">{connections.map(c => <article className="min-w-0 rounded-lg border border-border p-4" key={c.id}><label className="flex items-start gap-2"><input type="checkbox" disabled={disabled || !c.active || !['google_ads', 'meta_ads', 'ga4'].includes(c.platform)} checked={selection.includes(c.id)} onChange={e => setSelection(old => e.target.checked ? [...old, c.id] : old.filter(id => id !== c.id))}/><span className="break-words">{c.name || c.accountId} · {channel(c.platform)}</span></label><p className="mt-2 text-xs text-muted-foreground">Account {c.accountId} · {c.active ? 'Connected; provider access not checked' : 'Inactive'} · Last successful sync: {date(c.lastSyncedAt)}</p>{c.lastError && <p className="mt-2 break-words text-sm">Last reported error: {c.lastError}</p>}</article>)}</div>{connections.length === 0 && <p className="mt-4 text-sm">Link an ad account or Analytics property in <a href="#connections" className="underline">Connections</a> to request an import.</p>}
+   {canManage && connections.length > 0 && !selection.length && <p className="mt-3 text-sm text-muted-foreground">{connections.some(c => c.active && ['google_ads','meta_ads','ga4'].includes(c.platform))
+     ? 'Select at least one active account above to request an import.' : 'Resume a paused connection or link a supported account first.'}</p>}
    <div className="mt-4 flex flex-wrap items-end gap-3"><label className="text-sm">Import period<select className={field} value={period} disabled={disabled} onChange={e => setPeriod(e.target.value)}>{[['TODAY', 'Today'], ['YESTERDAY', 'Yesterday'], ['LAST_7_DAYS', 'Last 7 days'], ['LAST_14_DAYS', 'Last 14 days'], ['LAST_30_DAYS', 'Last 30 days'], ['THIS_MONTH', 'This month'], ['LAST_MONTH', 'Last month']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label><button className={button} disabled={disabled || selection.length === 0} onClick={() => void work(() => decide({ operation: 'start', connectionsHash, connectionIds: [...selection].sort(), dateRange: period }))}>Request import</button></div>
   </section>
   <section id="import-history" className={card + ' scroll-mt-24'} aria-label="Import history"><h2 className="text-lg font-semibold">Import history</h2><p className="mt-2 text-sm text-muted-foreground">All recorded imports for this property. Last checked: {date(checkedAt)}. Select a job to see account errors and retry options. Queued jobs are still waiting to run.</p><div className="mt-4 space-y-2">{list.items.map(j => <button key={j.id} className="w-full rounded-lg border border-border p-4 text-left hover:bg-muted disabled:opacity-40" disabled={busy} onClick={() => void work(async () => {

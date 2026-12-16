@@ -1,24 +1,8 @@
 import { NextRequest } from 'next/server'
-import { createAdminClient } from '@/utils/supabase/admin'
+import { brandExportLocation, exportBucket } from '@/utils/brandforge/private-export'
 import { buildBrandBookPdf } from '@/utils/brandforge/pdf'
 import { normalizeBrandAssetRow } from '@/utils/brandforge/normalize'
 
-async function ensureBrandAssetsBucket(supabaseAdmin: ReturnType<typeof createAdminClient>) {
-  const { error } = await supabaseAdmin.storage.createBucket('brand-assets', {
-    public: true,
-    fileSizeLimit: '20MB',
-  })
-
-  // Bucket may already exist (ignore this case).
-  const message = error?.message?.toLowerCase() || ''
-  if (error && !message.includes('already exists')) {
-    throw error
-  }
-}
-
-/**
- * Generate final brand book PDF artifact.
- */
 import { runBrandCommand } from '@/utils/brandforge/operations'
 
 export async function POST(request: NextRequest) {
@@ -58,30 +42,12 @@ export async function POST(request: NextRequest) {
     }
 
     const pdfBytes = buildBrandBookPdf(brandBook)
-    const fileName = `${brand.property_id}/brand-book-${brand.id}-r${brand.revision}-${body.requestId}.pdf`
-    let { error: uploadError } = await supabaseAdmin.storage
-      .from('brand-assets')
-      .upload(fileName, pdfBytes, {
-        contentType: 'application/pdf',
-        upsert: false
-      })
-
-    if (uploadError && uploadError.message.toLowerCase().includes('bucket not found')) {
-      await ensureBrandAssetsBucket(supabaseAdmin)
-      ;({ error: uploadError } = await supabaseAdmin.storage
-        .from('brand-assets')
-        .upload(fileName, pdfBytes, {
-          contentType: 'application/pdf',
-          upsert: false
-        }))
-    }
-
-    if (uploadError) throw new Error('Brand export upload failed')
-
-    const { data: urlData } = supabaseAdmin.storage
-      .from('brand-assets')
-      .getPublicUrl(fileName)
-
-    return { updates: { brand_book_pdf_url: urlData.publicUrl, pdf_generated_at: new Date().toISOString() }, result: { pdfUrl: urlData.publicUrl, exportFormat: 'pdf', embeddedToKnowledgeBase: false, exportedRevision: brand.revision } }
+    const file = brandExportLocation(brand.property_id, brand.id, brand.revision, body.requestId)
+    const { error } = await supabaseAdmin.storage.from(exportBucket).upload(file.path, pdfBytes, {
+      contentType: 'application/pdf', cacheControl: '0', upsert: false,
+    })
+    if (error) throw new Error('Private brand export upload failed')
+    return { updates: { brand_book_pdf_url: file.url, pdf_generated_at: new Date().toISOString() },
+      result: { pdfUrl: file.url, exportFormat: 'pdf', embeddedToKnowledgeBase: false, exportedRevision: brand.revision } }
  })
 }

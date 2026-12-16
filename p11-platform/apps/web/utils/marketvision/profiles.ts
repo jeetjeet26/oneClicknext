@@ -36,6 +36,8 @@ export interface CompetitorProfile extends Competitor {
   withheldUnitIds: string[]
   salePrice?: AdvertisedSalePrice | null
   research?: ResearchProfile | null
+  observedRents?: import('./rental-evidence').ObservedRent[]
+  latestSource?: import('./scrape-status').ScrapeStatus
 }
 export interface SubjectProfile {
   name: string
@@ -101,4 +103,33 @@ export function rentSummary(units: Array<{ rentMin: number | null; bedrooms: num
   const selected = bedrooms === undefined ? units : units.filter(u => u.bedrooms === bedrooms)
   const rents = selected.flatMap(u => u.rentMin !== null && Number.isFinite(u.rentMin) ? [u.rentMin] : [])
   return { total: selected.length, priced: rents.length, mean: rents.length ? Math.round(rents.reduce((a,b) => a+b, 0) / rents.length) : null }
+}
+
+export type RentPlan = {
+  bedrooms:number
+  rentMin:number|null
+  lastUpdatedAt?:string|null
+  sourceUrl?:string
+  name?:string
+  terms?:string|null
+}
+
+/** A saved plan price has priority within its bedroom group. Do not mix
+ * in a duplicate listing or use research to defeat a price-history hold. */
+export function comparisonRents(c:CompetitorProfile):RentPlan[] {
+  if(c.scopeNotes.length || c.salePrice || (c.research && c.research.transaction!=='rental'))return []
+  const units=c.units || []
+  const saved=units.filter(u=>!c.withheldUnitIds.includes(u.id))
+  const blocked=new Set(units.filter(u=>u.rentMin!==null || c.withheldUnitIds.includes(u.id)).map(u=>u.bedrooms))
+  const observed=(c.observedRents || []).filter(r=>!blocked.has(r.bedrooms))
+  return [...saved,...observed]
+}
+
+export function startingRent(plans:RentPlan[],bedrooms?:number) {
+  const group=plans.filter(p=>bedrooms===undefined || p.bedrooms===bedrooms)
+  const valid=group.filter((p):p is RentPlan & {rentMin:number}=>p.rentMin!==null && p.rentMin>0 && Number.isFinite(p.rentMin))
+    .sort((a,b)=>a.rentMin-b.rentMin)
+  const first=valid[0] ?? null
+  const mean=valid.length?Math.round(valid.reduce((sum,p)=>sum+p.rentMin,0)/valid.length):null
+  return {first,high:valid.at(-1)?.rentMin ?? null,mean,total:group.length,priced:valid.length,observed:valid.filter(p=>p.sourceUrl).length}
 }

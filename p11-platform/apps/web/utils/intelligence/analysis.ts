@@ -144,7 +144,7 @@ export function scoreInsights(s: PropertyScore) {
       title: "Reporting coverage is incomplete",
       observation: s.comparisonReason || `Marketing records cover ${s.observedDays} of ${s.days} requested days; the prior period covers ${s.previousObservedDays} of ${s.days}.`,
       interpretation:
-        "Missing days can distort comparisons; absence of rows does not prove zero activity.",
+        "Some dates are missing. Check the import before comparing results.",
       confidence: "low",
       targetMetric: "Data coverage",
       action: "Reconcile the missing source dates before changing marketing.",
@@ -165,7 +165,7 @@ export function scoreInsights(s: PropertyScore) {
       title: `Inquiries have no recorded ${booked}`,
       observation: `${s.inquiries} inquiries and no recorded ${booked} in the selected inquiry cohort.`,
       interpretation:
-        "Bookings may be unreported or may occur later. This is not proof that none happened.",
+        "Some bookings may arrive later or still need to be recorded.",
       confidence: "low",
       targetMetric: "Recorded booking outcomes",
       action: "Check booking outcomes with the community team.",

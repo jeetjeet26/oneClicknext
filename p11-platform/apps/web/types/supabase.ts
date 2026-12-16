@@ -1,4 +1,4 @@
-// schema_migration_version: 20261204214031
+// schema_migration_version: 20261216184309
 export type Json =
   | string
   | number
@@ -15,6 +15,141 @@ export type Database = {
   }
   public: {
     Tables: {
+      siteforge_client_signoffs: {
+        Row: {
+          account_revision: number
+          client_id: string
+          content_hash: string
+          declined_at: string | null
+          design_at: string | null
+          destination_id: string
+          destination_url: string
+          expires_at: string
+          feedback: string | null
+          id: string
+          issued_at: string
+          issued_by: string
+          job_id: string
+          launch_at: string | null
+          org_id: string
+          package_hash: string
+          preview_id: string
+          property_id: string
+          state: string
+          superseded_at: string | null
+          siteforge_signer_active: boolean | null
+        }
+        ComputedFields: "siteforge_signer_active"
+        Insert: {
+          account_revision: number
+          client_id: string
+          content_hash: string
+          declined_at?: string | null
+          design_at?: string | null
+          destination_id: string
+          destination_url: string
+          expires_at?: string
+          feedback?: string | null
+          id: string
+          issued_at?: string
+          issued_by: string
+          job_id: string
+          launch_at?: string | null
+          org_id: string
+          package_hash: string
+          preview_id: string
+          property_id: string
+          state?: string
+          superseded_at?: string | null
+        }
+        Update: {
+          account_revision?: number
+          client_id?: string
+          content_hash?: string
+          declined_at?: string | null
+          design_at?: string | null
+          destination_id?: string
+          destination_url?: string
+          expires_at?: string
+          feedback?: string | null
+          id?: string
+          issued_at?: string
+          issued_by?: string
+          job_id?: string
+          launch_at?: string | null
+          org_id?: string
+          package_hash?: string
+          preview_id?: string
+          property_id?: string
+          state?: string
+          superseded_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "siteforge_client_signoffs_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "client_portal_accounts"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "siteforge_client_signoffs_destination_id_fkey"
+            columns: ["destination_id"]
+            isOneToOne: false
+            referencedRelation: "siteforge_wordpress_targets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "siteforge_client_signoffs_issued_by_fkey"
+            columns: ["issued_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "siteforge_client_signoffs_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "siteforge_package_jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "siteforge_client_signoffs_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "siteforge_client_signoffs_preview_id_fkey"
+            columns: ["preview_id"]
+            isOneToOne: false
+            referencedRelation: "siteforge_package_releases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "siteforge_client_signoffs_property_id_fkey"
+            columns: ["property_id"]
+            isOneToOne: false
+            referencedRelation: "properties"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "siteforge_client_signoffs_property_id_fkey"
+            columns: ["property_id"]
+            isOneToOne: false
+            referencedRelation: "vw_import_status"
+            referencedColumns: ["property_id"]
+          },
+          {
+            foreignKeyName: "siteforge_client_signoffs_property_id_fkey"
+            columns: ["property_id"]
+            isOneToOne: false
+            referencedRelation: "vw_property_marketing_setup"
+            referencedColumns: ["property_id"]
+          },
+        ]
+      }
       marketvision_research_jobs: {
         Row: {
           id: string
@@ -36321,11 +36456,71 @@ export type Database = {
       }
     }
     Functions: {
+      luma_staff_test_context: {
+        Args: { p_actor_id: string; p_property_id: string; p_query: string }
+        Returns: Json
+      }
+      reviewflow_inherited_voice: {
+        Args: { p_property_id: string }
+        Returns: Json
+      }
+      siteforge_signer_active: {
+        Args: {
+          s: Omit<
+            Database["public"]["Tables"]["siteforge_client_signoffs"]["Row"],
+            Database["public"]["Tables"]["siteforge_client_signoffs"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
       community_transaction: { Args: { p_property_type: string; p_settings: Json }; Returns: string }
       claim_marketvision_research: { Args: { p_id?: string }; Returns: Json }
       due_marketvision_research: { Args: { p_limit?: number }; Returns: string[] }
 
 
+      finish_ga4_oauth: {
+        Args: {
+          p_actor_id: string
+          p_org_id: string
+          p_refresh_token: string
+          p_revision: number
+          p_state_hash: string
+        }
+        Returns: boolean
+      }
+      read_ga4_credentials: { Args: { p_org_id: string }; Returns: Json }
+      read_ga4_import_credentials: {
+        Args: {
+          p_account_id: string
+          p_connection_id: string
+          p_property_id: string
+        }
+        Returns: Json
+      }
+      link_ga4_property: {
+        Args: {
+          p_account_id: string
+          p_account_name: string
+          p_actor_id: string
+          p_org_id: string
+          p_property_id: string
+          p_revision: number
+        }
+        Returns: Json
+      }
+      commit_ga4_report: {
+        Args: {
+          p_connection_id: string
+          p_job_id: string
+          p_report: Json
+          p_token: string
+        }
+        Returns: undefined
+      }
+      read_ga4_traffic: {
+        Args: { p_end: string; p_property_id: string; p_start: string }
+        Returns: Json
+      }
       read_google_ads_import_credentials: {
         Args: { p_account_id: string; p_property_id: string }
         Returns: Json
@@ -39656,6 +39851,7 @@ export type Database = {
         }
         Returns: Json
       }
+      community_public_name: { Args: { p_property_id: string }; Returns: string | null }
       brain_can: {
         Args: {
           p_actor_id: string

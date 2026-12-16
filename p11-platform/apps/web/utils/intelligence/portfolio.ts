@@ -249,6 +249,9 @@ export async function readPortfolio(
           });
         return {
           score,
+          inquirySources: funnel.sources.map(({ source, inquiries }) => ({ source, inquiries })),
+          visitActivity: funnel.visitActivity,
+          salesActivity: score.outcome === "for_sale" ? funnel.salesActivity : undefined,
           accountCoverage: client ? undefined : report.coverage,
           incompleteMarketingRows: current.length - source.currentRows.length,
           periodMeasures: periodMeasures(observations, start, end),

@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { fileSize } from '@/utils/knowledge/presentation'
 import { formatWhen, humanize } from '@/utils/format/display'
 
-type FileRow={id:string;input:{fileName:string;title:string};state:string;created_at:string;accepted_version_id:string|null;latest_extraction_id:string|null;assets:{id:string}[]}
+type FileRow={id:string;input:{fileName:string;title:string;size?:number};state:string;created_at:string;accepted_version_id:string|null;latest_extraction_id:string|null;assets:{id:string}[]}
 type Listing={files:FileRow[];offset:number;total:number;limit:number}
 type Folder={id:string;provider:string;external_folder_name:string|null}
 const control='block mt-1 w-full min-w-0 rounded-lg border bg-background p-2 text-sm'
@@ -66,7 +67,7 @@ export function FileReviewList({propertyId,revision,busy,onOpen}:{
         </div>
         <ul className="divide-y rounded-xl border">{page.files.map(file=><li className="flex flex-wrap items-center justify-between gap-3 p-3" key={file.id}>
           <div className="min-w-0 flex-1 break-words"><p className="font-medium">{file.input.title||file.input.fileName}</p>
-            <p className="text-sm text-muted-foreground">{file.input.title!==file.input.fileName&&file.input.fileName+' · '}{formatWhen(file.created_at)} · {file.assets.length?'Approved asset':file.accepted_version_id?'Text reviewed':humanize(file.state)}</p></div>
+            <p className="text-sm text-muted-foreground">{file.input.title!==file.input.fileName&&file.input.fileName+' · '}{typeof file.input.size==='number'&&fileSize(file.input.size)+' · '}{formatWhen(file.created_at)} · {file.assets.length?'Approved asset':file.accepted_version_id?'Text reviewed':humanize(file.state)}</p></div>
           <button className="console-action" disabled={busy} onClick={()=>onOpen(file.id)}>Review file</button>
         </li>)}</ul>
       </>}

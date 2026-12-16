@@ -75,7 +75,7 @@ After the automated assertions pass:
 - Confirm the prospect email receives the confirmation with the `.ics` attachment.
 - Confirm a row appears in `tour_bookings`, `lead_activities` (with `type='tour_booked'`), and `calendar_events`.
 - Confirm the smoke lead appears in the connected CRM if CRM mapping is configured for the property.
-- Visit `/lumaleasing/demo?apiKey=$LUMALEASING_REAL_SMOKE_API_KEY` on staging and confirm the embedded widget loads via `lumaleasing.js`, not the React preview component.
+- Sign in as an authorized operator and visit `/lumaleasing/demo?propertyId=<community-uuid>` on staging and confirm the embedded widget loads via `lumaleasing.js`, not the React preview component.
 - Hit `Esc` while the chat dialog is open and confirm it closes (accessibility regression check).
 
 ## Failure Triage

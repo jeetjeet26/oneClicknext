@@ -14,6 +14,11 @@ export function CommunityFields({ value, onChange }: { value: CommunityData; onC
   const state=value.address.state.trim().toUpperCase()
   const zones:Record<string,string>={CA:'America/Los_Angeles',WA:'America/Los_Angeles',NY:'America/New_York',MA:'America/New_York',NJ:'America/New_York',IL:'America/Chicago',CO:'America/Denver',UT:'America/Denver',HI:'Pacific/Honolulu'}
   const zone=zones[state]
+  const isDevelopment = intake.transaction === 'for_sale' || intake.scope === 'development' || intake.subjectKind === 'real_estate_development'
+  const suggestedAmenities = isDevelopment
+    ? ['Model Homes', 'Sales Center', 'Walking Trails', 'Bike Paths', 'Parks', 'Community Garden', 'Pool', 'Fitness Center', 'Clubhouse', 'Playground', 'Dog Park', 'Tennis Court', 'Gated Community', 'EV Charging']
+    : AMENITY_OPTIONS
+  const amenities = Array.from(new Set([...suggestedAmenities, ...value.amenities]))
   const residential=['rental','for_sale'].includes(intake.transaction)
   return <div className="space-y-5"><TextField label="Community name (required)"  value={value.name} onChange={name => onChange({ name })} required />
     <IntakeFields section="identity" value={value.intake} onChange={intake => onChange({ intake })} />
@@ -36,7 +41,8 @@ export function CommunityFields({ value, onChange }: { value: CommunityData; onC
       <TextField label={value.intake?.transaction==='for_sale'?'Total planned homes':'Number of units'} type="number" value={value.unitCount} onChange={unitCount => onChange({ unitCount })} /><TextField label="Year built" type="number" value={value.yearBuilt} onChange={yearBuilt => onChange({ yearBuilt })} />
       <label className="block text-sm font-medium">Property style<select className={setupInput} value={value.type} onChange={e => { const type=e.target.value as CommunityData['type']; onChange({type}) }}><option value="">Not specified</option>{PROPERTY_TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
     </div><div className="mt-4"><TextField label="Additional page addresses, one per line" area value={value.additionalUrls.join('\n')} onChange={v => onChange({ additionalUrls: v.split('\n') })} /></div><p className="mt-2 text-sm">Addresses are references. Capture and review their content in Sources after saving.</p></details>
-    <details><summary className="cursor-pointer font-medium">Amenities ({value.amenities.length} selected)</summary><div className="mt-4 grid gap-3 sm:grid-cols-3">{AMENITY_OPTIONS.map(amenity => <label key={amenity} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={value.amenities.includes(amenity)} onChange={e => onChange({ amenities: e.target.checked ? [...value.amenities, amenity] : value.amenities.filter(a => a !== amenity) })} />{amenity}</label>)}</div></details>
+    {isDevelopment && <p className="text-sm text-muted-foreground">Add HOA fees and school boundary documents under Sources for review. The checklist below covers physical features only.</p>}
+    <details><summary className="cursor-pointer font-medium">Amenities ({value.amenities.length} selected)</summary><div className="mt-4 grid gap-3 sm:grid-cols-3">{amenities.map(amenity => <label key={amenity} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={value.amenities.includes(amenity)} onChange={e => onChange({ amenities: e.target.checked ? [...value.amenities, amenity] : value.amenities.filter(a => a !== amenity) })} />{amenity}</label>)}</div></details>
   </div>
 }
 

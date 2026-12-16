@@ -45,6 +45,14 @@ export function ClientAccess() {
     [invitation, setInvitation] = useState(""),
     [propertySearch, setPropertySearch] = useState(""),
     [copied, setCopied] = useState(false);
+  // Confirmation applies only to the exact selection shown in the portal preview.
+  const [reviewed, setReviewed] = useState<Editor | null>(null);
+  const needsReview = (editor?.kind === "edit" || editor?.kind === "pending") && reviewed !== editor;
+  const recipient = editor?.kind === "invite" ? editor.email.trim().toLowerCase() : "";
+  const duplicateRecipient = !!recipient && !!data && (
+    data.accounts.some(a => a.email.toLowerCase() === recipient) ||
+    data.invitations.some(i => i.status === "pending" && i.email.toLowerCase() === recipient)
+  );
   const changed = accessChanged(editor);
   const unchanged = (editor?.kind === "edit" || editor?.kind === "pending") && !changed;
   useUnsavedChanges(changed);
@@ -86,6 +94,7 @@ export function ClientAccess() {
   }, [invitation]);
   function close() {
     if (busy) return;
+    setReviewed(null);
     setEditor(null);
     setInvitation("");
     setCopied(false);
@@ -95,12 +104,13 @@ export function ClientAccess() {
     setError("");
     setNotice("");
     setPropertySearch("");
+    setReviewed(null);
     setEditor(value);
     if (dialog.current) dialog.current.scrollTop=0;
     request.current = null;
   }
   async function save() {
-    if (!editor || busy || unchanged) return;
+    if (!editor || busy || unchanged || needsReview || duplicateRecipient || !data?.canManage) return;
     setBusy(true);
     setError("");
     try {
@@ -152,8 +162,12 @@ export function ClientAccess() {
         setNotice(
           editor.kind === "invite"
             ? "This invitation was already created. If you did not save its link, withdraw it and create a new one."
+            : editor.kind === "revoke" ? "Client access removed. The account remains listed for history."
+            : editor.kind === "revoke_invitation" ? "Invitation withdrawn. The previous link is no longer valid."
+            : editor.kind === "pending" ? "Invitation pages updated. The current link still works."
             : "Client access updated.",
         );
+      setReviewed(null);
       setEditor(null);
       await refresh();
     } catch (e) {
@@ -217,7 +231,7 @@ export function ClientAccess() {
           <div>
             <h2 className="font-semibold">Read-only property access</h2>
             <p className="console-muted mt-1 max-w-2xl">
-              Choose a client to review their properties and portal pages. Changing client visibility leaves internal tools available to staff.
+              Choose which properties and read-only pages each client sees. Internal tools stay with your team.
             </p>
           </div>
         </div>
@@ -230,14 +244,14 @@ export function ClientAccess() {
       </div>
       {!loading && data && !data.canManage && (
         <p className="console-muted">
-          Only workspace administrators can invite clients or change access.
+          View only. Ask a workspace administrator to create an invitation link, adjust visible pages or remove access.
         </p>
       )}
       {(loading || data) && <section className="console-panel overflow-hidden">
         <div className="console-panel-heading">
           <div>
             <h2>Client accounts</h2>
-            <p>Review who can view each property.</p>
+            <p>{data?.canManage ? "Choose Edit access to preview changes before saving. Remove access ends a client’s portal access and preserves their account history." : "Review who can view each property."}</p>
           </div>
         </div>
         {loading ? (
@@ -336,7 +350,7 @@ export function ClientAccess() {
         <div className="console-panel-heading">
           <div>
             <h2>Pending invitations</h2>
-            <p>Private invitation links expire after seven days.</p>
+            <p>Private links expire after seven days. Share the link directly with your client. P11 does not send an invitation email.</p>
           </div>
         </div>
         {pending.length ? (
@@ -508,7 +522,9 @@ export function ClientAccess() {
                         }
                       />
                     </label>
+                    {duplicateRecipient && <p className="console-error" role="alert">This address already has a client account or pending invitation. Review the existing entry to edit or restore access. If a link was lost, withdraw the invitation before creating another.</p>}
                     <p className="console-muted">
+                      You’ll get a private link to copy. No email is sent automatically.
                       Use a separate account for client reporting. Existing
                       internal team accounts keep their workspace access.
                     </p>
@@ -557,7 +573,7 @@ export function ClientAccess() {
                 {(editor.kind === "invite" || editor.kind === "edit" || editor.kind === "pending") && (
                   <fieldset disabled={busy}>
                     <legend className="font-medium text-sm mb-2">Products shown in the client portal</legend>
-                    <p className="console-muted mb-3">Choose what this client can see across their assigned properties. Hiding a product does not deactivate it or change your team’s access.</p>
+                    <p className="console-muted mb-3">These selections update the preview below. The client’s pages change only after you save.</p>
                     <div className="console-property-checks">
                       {portalProducts.map(product => <label key={product.id}>
                         <input type="checkbox" checked={editor.products.includes(product.id)} onChange={event => setEditor({ ...editor, products: event.target.checked ? [...editor.products, product.id] : editor.products.filter(id => id !== product.id) })} />
@@ -574,7 +590,16 @@ export function ClientAccess() {
                   properties={editor.properties}
                   products={editor.products}
                 />}
-                {editor.kind === "invite" && <p className="console-muted">Create a private link to share yourself. No email will be sent.</p>}
+                {(editor.kind === "edit" || editor.kind === "pending") && changed && (
+                  <label className="flex items-start gap-3 rounded-xl border p-4 text-sm">
+                    <input type="checkbox" className="mt-1" required disabled={busy}
+                      checked={reviewed === editor} onChange={event => setReviewed(event.target.checked ? editor : null)} />
+                    <span>I reviewed the properties and pages for {editor.account.email}.
+                      {editor.kind === "pending" ? " The invitation link will keep working." :
+                        editor.account.status === "revoked" ? " Saving will restore this client’s access." : " Saving will update their access immediately."}
+                    </span>
+                  </label>
+                )}
                 {editor.kind === "revoke" && (
                   <p className="console-muted">
                     {editor.account.name} will lose access to all property
@@ -605,7 +630,7 @@ export function ClientAccess() {
                   <button
                     className="console-action console-action-primary max-w-full whitespace-normal! break-all"
                     disabled={
-                      busy || unchanged ||
+                      busy || unchanged || needsReview || duplicateRecipient || !data?.canManage ||
                       ((editor.kind === "invite" || editor.kind === "edit") &&
                         (!editor.properties.length || editor.properties.length > 100))
                     }

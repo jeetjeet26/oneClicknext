@@ -22,7 +22,7 @@ import {
   componentGuides,
   publishingTargets,
 } from "@/utils/intelligence/components";
-import { reportHref, type ReportScope } from '@/utils/analytics/reporting-period';
+import { connectionsHref, reportHref, type ReportScope } from '@/utils/analytics/reporting-period';
 import { InsightsView } from "./InsightsView";
 import { AIRecommendations } from './AIRecommendations';
 const today = () => new Date().toISOString().slice(0, 10);
@@ -422,7 +422,7 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
       setBusy(false);
     }
   }
-  const heading = mode === "facts" ? "Community facts" : mode === "creative" ? "Property design brief" : "Performance";
+  const heading = mode === "facts" ? "Community facts" : mode === "creative" ? "Property design brief" : "Property intelligence";
   const frozen =
     !!editing &&
     (editing.status === "measured" ||
@@ -449,6 +449,13 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
               : "Performance, market context and measured improvements for the selected property."}
         </p>
       </header>
+      {mode === "performance" && tab === "sources" && reportScope && (
+        <section className="console-panel p-5">
+          <h2 className="text-xl font-semibold">Connected accounts</h2>
+          <p className="mt-2 text-sm">Manage Google Ads, Meta Ads and Google Analytics 4 imports and check when each account last synced.</p>
+          <Link className="console-action mt-3 inline-flex" href={connectionsHref(reportScope)}>Manage connections</Link>
+        </section>
+      )}
       {mode === "facts" && <p className="text-sm text-gray-600">Facts are reviewed statements about this community. Source approval and fact approval are separate. Use <Link className="underline" href={`/dashboard/properties/${propertyId}/edit`}>property setup</Link> for identity and basic details, and <Link className="underline" href="/dashboard/floor-plans">Floorplans</Link> for current inventory.</p>}
       {mode === "performance" && <nav aria-label="Performance sections" className="workspace-tabs">
         {[
@@ -675,8 +682,7 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
               <section className="console-panel p-6">
                 <h2 className="text-xl font-semibold">Review a data import</h2>
                 <p className="mt-2 text-sm text-gray-600">
-                  Source connections are activated separately. Fetching prepares
-                  a preview; only approved imports appear in analytics.
+                  Preview a Search Console or file import before adding it to reports.
                 </p>
                 <div className="mt-5 grid gap-4 sm:grid-cols-2">
                   <label>
@@ -709,7 +715,7 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
                         <p className="text-xs text-gray-500">
                           {c.configured
                             ? "Ready to retrieve a review preview"
-                            : "Account activation deferred"}
+                            : "Connection required"}
                         </p>
                       </div>
                       <button

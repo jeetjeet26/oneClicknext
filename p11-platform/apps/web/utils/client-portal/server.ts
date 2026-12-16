@@ -207,6 +207,21 @@ export async function readPortal(
       limitations:
         "Recorded inquiry cohorts; cross-system duplicate people and unreported outcomes may remain.",
     };
+    if (values.length && values.every(f => f.visitActivity && f.salesActivity && f.definition === "inquiry-cohort-v2")) {
+      result.definition = "inquiry-cohort-v2";
+      result.visitActivity = { bookings: 0, scheduled: 0, attended: 0 };
+      result.salesActivity = { contracts: 0, closings: 0 };
+      result.contracts = 0;
+      result.closings = 0;
+      for (const f of values) {
+        for (const metric of ["bookings","scheduled","attended"] as const)
+          result.visitActivity[metric] += f.visitActivity![metric];
+        for (const metric of ["contracts","closings"] as const) {
+          result.salesActivity[metric] += f.salesActivity![metric];
+          result[metric] = (result[metric] ?? 0) + (f[metric] ?? 0);
+        }
+      }
+    }
     const campaignTotals = new Map<string, NonNullable<Funnel["campaigns"]>[number]>();
     const bookingTotals = new Map<string, NonNullable<Funnel["bookingCampaigns"]>[number]>();
     for (const f of values) {
@@ -260,6 +275,10 @@ export async function readPortal(
           "leases",
         ] as const)
           entry[metric] += row[metric];
+        if (result.definition === "inquiry-cohort-v2") {
+          entry.contracts = (entry.contracts ?? 0) + (row.contracts ?? 0);
+          entry.closings = (entry.closings ?? 0) + (row.closings ?? 0);
+        }
       }
     }
     result.bookingCampaigns = [...bookingTotals.values()].sort((a,b) => b.bookings-a.bookings);

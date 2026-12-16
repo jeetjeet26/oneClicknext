@@ -23,3 +23,12 @@ describe('Audit coverage',()=>{
     expect(auditReadiness({queries:40,models:0,repeats:1}).problem).toContain('model')
   })
 })
+
+it('blocks internal names in paid question sets without rejecting an ordinary customer question',async()=>{
+  const {auditNameIssue,hasInternalAuditLabel}=await import('./measurement-display')
+  expect(auditNameIssue('')).toContain('public name')
+  expect(auditNameIssue('TEST - Harborlight Commons (Onboarding QA)')).toContain('public name')
+  expect(auditNameIssue('Harborlight Commons')).toBe('')
+  expect(hasInternalAuditLabel('What is TEST - Harborlight Commons?')).toBe(true)
+  expect(hasInternalAuditLabel('Where is the latest model home?')).toBe(false)
+})

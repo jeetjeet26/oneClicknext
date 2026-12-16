@@ -1,4 +1,5 @@
 'use client';
+import {LumaAnswerTest} from '@/components/lumaleasing/LumaAnswerTest';
 import {LumaConversationInbox} from '@/components/lumaleasing/LumaConversationInbox';
 
 import {IntegrationReplacementPanel} from '@/components/lumaleasing/IntegrationReplacementPanel';
@@ -28,6 +29,9 @@ import {PropertyTimezoneSetup} from '@/components/leads/PropertyTimezoneSetup';
 import React,{ useEffect,useState } from 'react';
 
 interface WidgetStats {
+  widgetState?: 'unknown'|'unconfigured'|'inactive'|'active';
+  publicName?: string|null;
+  disclosuresApproved?: boolean|null;
   totalSessions: number;
   totalConversations: number;
   linkedSessions: number;
@@ -73,6 +77,7 @@ function LumaLeasingWorkspace() {
   const initialConversation=requested&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requested)?requested:null
   const [activeTab, setActiveTab] = useState<'overview' | 'conversations' | 'integrations' | 'config'>(params.has('success')||params.has('error')?'integrations':initialConversation||params.get('tab')==='conversations'?'conversations':'overview');
   const [waiting,setWaiting]=useState(params.get('filter')==='needs-reply')
+  const [testing,setTesting]=useState(false);
   const [previewRequested,setPreviewRequested] = useState(false);
   const [connectionError,setConnectionError] = useState<string|null>(params.get('error'));
   const [selectedConversation,setSelectedConversation]=useState<string|null>(initialConversation);
@@ -111,9 +116,23 @@ function LumaLeasingWorkspace() {
             <p className="text-muted-foreground">LumaLeasing · Conversations, tours and leasing support for {currentProperty.name}</p>
           </div>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <button type="button" className="console-action" aria-expanded={testing} aria-controls="luma-answer-test" onClick={()=>setTesting(value=>!value)}>
+          <Bot size={16}/>{testing?'Close test chat':'Test answers'}
+        </button>
         {activeTab !== 'config' && <button type="button" className="console-action" onClick={() => {setPreviewRequested(true);setActiveTab('config')}}><Eye size={16}/>Preview widget</button>}
+        </div>
       </div>
 
+      {stats && !loadError && !loading && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-card px-4 py-3 text-sm">
+        <strong>{stats.widgetState==='active'?'Widget active':stats.widgetState==='inactive'?'Widget off':stats.widgetState==='unconfigured'?'Widget not configured':'Widget status unavailable'}</strong>
+        {stats.widgetState==='unconfigured'&&activeTab!=='config'&&<button type="button" className="underline" onClick={()=>setActiveTab('config')}>Set up widget</button>}
+        {stats.publicName && <span>{stats.publicName}</span>}
+        {stats.publicName===null&&<a className="underline" href={`/dashboard/community?propertyId=${currentProperty.id}&section=facts`}>Check the public name</a>}
+        {stats.disclosuresApproved===false&&<a className="text-amber-800 underline" href={`/dashboard/community?propertyId=${currentProperty.id}&section=checklist`}>Review disclosures before launch. No current approval found.</a>}
+        {stats.disclosuresApproved===null&&<span>Disclosure status unavailable</span>}
+      </div>}
+      {testing&&<LumaAnswerTest key={currentProperty.id} propertyId={currentProperty.id}/>}
       {connectionError && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
         <p className="font-semibold">Connection needs attention</p>
         <p>{integrationFailureMessage(connectionError)}</p>
@@ -262,7 +281,7 @@ function LumaLeasingWorkspace() {
         <IntegrationsPanel propertyId={currentProperty.id} />
       )}
 
-      {activeTab === 'config' && <LumaLeasingConfig initiallyPreview={previewRequested} />}
+      {activeTab === 'config' && <LumaLeasingConfig initiallyPreview={previewRequested} onStatusChange={()=>setRevision(v=>v+1)} />}
     </div>
   );
 }

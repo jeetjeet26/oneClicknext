@@ -47,3 +47,12 @@ it('requires a matching component-guide version in enriched packages',()=>{
  output['component-bindings.json']=text(JSON.stringify({version:1,floorplanIds:['plan-a'],components:[{name:'Floorplans',guideId:'p11.floorplans',guideVersion:'1.0.0',sourceFields:['floorplans'],editableIn:'website/index.html'}]}));
  expect(()=>retainFinishedPackage(zipSync(output),input,{id:'build',source_hash:'hash',target:'standalone'})).not.toThrow();
 })
+
+it('keeps private design input out of the downloadable package even if the generator copies it under another name',()=>{
+  const pdf=text('%PDF-1.7 private layout')
+  const input=zipSync({...unpackPackage(source()),'design-reference/layout.pdf':pdf})
+  const job={id:'build',source_hash:'hash',target:'standalone'}
+  const files=unpackPackage(retainFinishedPackage(zipSync(site()),input,job))
+  expect(files['source/design-reference/layout.pdf']).toBeUndefined()
+  expect(()=>retainFinishedPackage(zipSync({...site(),'website/other.pdf':pdf}),input,job)).toThrow('private design reference')
+})

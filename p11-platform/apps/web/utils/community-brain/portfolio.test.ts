@@ -6,7 +6,7 @@ vi.mock('@/utils/analytics/read-marketing-facts',()=>({readMarketingFacts:vi.fn(
 vi.mock('@/utils/marketvision/profile-store',()=>({readCompetitorProfiles:vi.fn().mockResolvedValue({warnings:[],competitors:[]})}))
 import {readMarketingFacts,type MarketingFact} from '@/utils/analytics/read-marketing-facts'
 import {brainRpc,resolvePortfolioScope} from './server'
-import {readPortfolioBrain,validatePortfolioAnswer,type PortfolioGroup} from './portfolio'
+import {portfolioSourceExcerpt,readPortfolioBrain,validatePortfolioAnswer,type PortfolioGroup} from './portfolio'
 const id='11111111-1111-4111-8111-111111111111'
 const groups:PortfolioGroup[]=[{propertyId:id,name:'Test',state:'ready',evidenceKey:`community:${id}`,data:{sources:[{id:'source-a',propertyId:id,content:{rent:2000}},{id:'source-b',propertyId:id,content:{rent:3000}}]}}]
 const answer=()=>({summary:'Available evidence is limited.',insights:[{observation:'Recorded rent is 2000.',communityIds:[id],evidenceKeys:[`community:${id}`],sourceIds:['source-a']}],missingData:['Observation date is unknown. Current pricing cannot be confirmed.'],recommendations:['Verify current pricing before comparison.']})
@@ -129,4 +129,19 @@ describe('campaign portfolio answers',()=>{
       p_id:requestId,p_role:'assistant',p_evidence:expect.objectContaining({result}),
     }))
   })
+})
+
+it('preserves the approved A1 range and its dates beyond a large brand document',()=>{
+  const active={active:true,review_status:'approved',unit_type:'A1',bedrooms:1,rent_min:2050,rent_max:2350,effective_at:'2026-11-01',source_updated_at:'2026-10-31'}
+  const canonical={brand:'x'.repeat(30000),floorplans:[
+    {...active,review_status:'draft',rent_min:999},{...active,pricingExpired:true},{...active,active:false},
+    {...active,unit_type:'B1',effective_at:null,source_updated_at:null},active]}
+  for(const record of [{canonical},{context:{canonical}}]){
+    const result=portfolioSourceExcerpt(record,24000,true)
+    expect(result.excerpted).toBe(true)
+    expect(result.content).toMatchObject({approvedPlanPrices:[
+      {unit_type:'A1',rent_min:2050,rent_max:2350,effective_at:'2026-11-01',source_updated_at:'2026-10-31'},
+      {unit_type:'B1',effective_at:null}]})
+    expect(portfolioSourceExcerpt(record,24000,false).content).toBe(JSON.stringify(record).slice(0,24000))
+  }
 })

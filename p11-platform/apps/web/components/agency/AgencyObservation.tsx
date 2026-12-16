@@ -8,7 +8,8 @@ import Link from 'next/link'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {usePropertyContext} from '@/components/layout/PropertyContext'
 import {ACTION_LABELS,PRODUCT_LABELS} from '@/utils/actions/catalog'
-import {boardSchema,historySchema,choices,currentWork,needsAgencyReview,workSourceLabels,workExplanation,type Board,type ReviewInput,type ReviewRecord} from '@/utils/agency/contracts'
+import {loadAgencySections} from '@/utils/agency/sections'
+import {historySchema,choices,currentWork,needsAgencyReview,workSourceLabels,workExplanation,type Board,type ReviewInput,type ReviewRecord} from '@/utils/agency/contracts'
 import {agencyFetch,agencyUrl,pendingReview,postReview,recoverReview,type PendingReview} from '@/utils/agency/client'
 
 const button='rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 disabled:opacity-50'
@@ -16,7 +17,7 @@ const date=(value:string)=>formatWhen(value)
 export function AgencyObservation(){
  const {currentProperty,hasLoadedProperties}=usePropertyContext()
  return <div className="mx-auto max-w-6xl p-4 sm:p-0">
-  <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold text-slate-900">Agency review</h1><span className="rounded-full bg-indigo-50 px-3 py-1 text-sm font-medium text-indigo-800">Observation only</span></div>
+  <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold text-slate-900">Agency review</h1><span className="rounded-full bg-indigo-50 px-3 py-1 text-sm font-medium text-indigo-800">Review only</span></div>
   <Link href="/dashboard/agency/plans" className="mt-3 inline-block text-sm font-medium text-indigo-700 underline">Draft follow-up plans</Link>
 
   <p className="mt-2 text-slate-600">Review recorded work across products for {currentProperty.name}.</p>
@@ -27,21 +28,24 @@ export function AgencyObservation(){
 function Workbench({propertyId}:{propertyId:string}){
  const [board,setBoard]=useState<Board|null>(null),[history,setHistory]=useState<ReviewRecord[]>([]),[next,setNext]=useState<string|null>(null)
  const [pending,setPending]=useState<PendingReview|null>(()=>pendingReview(propertyId)),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false)
+ const [boardError,setBoardError]=useState<string|null>(null),[historyError,setHistoryError]=useState<string|null>(null)
+ const [historyLoaded,setHistoryLoaded]=useState(false)
  const alive=useRef(false),loading=useRef(false),generation=useRef(0)
  const refresh = useCallback(() => {
   const current=++generation.current
-  return Promise.all([agencyFetch(agencyUrl(propertyId)),agencyFetch(agencyUrl(propertyId,{kind:'history'}))])
-    .then(([snapshot,entries])=>{
-      if(current!==generation.current||!alive.current)return
-      const b=boardSchema.parse(snapshot),h=historySchema.parse(entries)
-      if(b.propertyId!==propertyId||h.propertyId!==propertyId)throw new Error('The review does not match this property.')
-      setBoard(b);setHistory(h.items);setNext(h.nextBefore)
-    })
-    .catch(error=>{if(current===generation.current&&alive.current)throw error})
+  const active=()=>current===generation.current&&alive.current
+  return loadAgencySections(propertyId, result=>{
+    if(!active())return
+    setBoard(result.value);setBoardError(result.error)
+  },result=>{
+    if(!active())return
+    setHistory(result.value?.items??[]);setNext(result.value?.nextBefore??null)
+    setHistoryLoaded(true);setHistoryError(result.error)
+  })
  }, [propertyId])
  useEffect(()=>{
   alive.current=true
-  void refresh().catch(()=>{if(alive.current)setError('Agency evidence could not be loaded. Refresh to try again.')})
+  void refresh()
   return()=>{alive.current=false}
  },[refresh])
  async function run(task:()=>Promise<void>){if(loading.current)return;loading.current=true;setBusy(true);setError('');setNotice('');try{await task()}catch(e){if(alive.current)setError(e instanceof Error?e.message:'The review could not be confirmed.')}finally{loading.current=false;if(alive.current){setBusy(false);setPending(pendingReview(propertyId))}}}
@@ -53,10 +57,11 @@ function Workbench({propertyId}:{propertyId:string}){
   {error&&<p role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{error}</p>}
   {notice&&<p role="status" className="mb-4 text-sm text-emerald-800">{notice}</p>}
   {pending&&<section aria-label="Unconfirmed review" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4"><h2 className="font-medium">Your last change may not have saved</h2><p className="my-2 text-sm">Its reply was interrupted. Check the saved decision, or close the request if it was never saved.</p><div className="flex flex-wrap gap-2"><button className={button} disabled={busy} onClick={()=>void recover(false)} aria-label="Check saved review">Check</button><button className={button} disabled={busy} onClick={()=>void recover(true)}>Close unused request</button></div></section>}
-  {!board&&!error&&<p className="text-sm text-slate-500">Loading recorded work…</p>}
+  {boardError&&<p role="alert" className="my-3 text-sm text-amber-900">{boardError}</p>}
+  {!board&&!boardError&&!error&&<p className="text-sm text-slate-500">Loading recorded work…</p>}
   {board&&<>
-   <section aria-label="Recommendations" className="space-y-4"><h2 className="text-lg font-semibold">Suggested reviews</h2><p className="text-sm text-slate-600">Failed actions and unfinished work are listed separately. Open the product to see the work itself.</p>
-    {!board.items.some(i=>needsAgencyReview(i.evidence))&&<p className="rounded-xl border border-dashed p-5 text-sm text-slate-600">No recent failures or unfinished items were found in the checked sources. This does not establish complete coverage or readiness.</p>}
+   <section aria-label="Recommendations" className="space-y-4"><h2 className="text-lg font-semibold">Suggested reviews</h2><p className="text-sm text-slate-600">Choose what to investigate, monitor or close. Open the product to make a change.</p>
+    {!board.items.some(i=>needsAgencyReview(i.evidence))&&<p className="rounded-xl border border-dashed p-5 text-sm text-slate-600">No recent failures or unfinished work appeared in the sources checked.</p>}
     {board.items.filter(i=>needsAgencyReview(i.evidence)).map(item=><Recommendation key={`${item.evidence.product}:${item.evidence.sourceHash}:${item.review?.id||''}`} item={item} propertyId={propertyId} disabled={busy||!!pending||!board.canManage} onSave={save}/>)}
     {!board.canManage&&<p className="text-sm text-slate-500">A manager can save review decisions.</p>}
    </section>
@@ -65,7 +70,9 @@ function Workbench({propertyId}:{propertyId:string}){
    </section>
   </>}
   <section aria-label="Saved agency reviews" className="mt-8 space-y-3"><h2 className="text-lg font-semibold">Saved review history</h2><p className="text-sm text-slate-600">Each decision keeps the information that was available when it was made. New decisions don’t replace earlier ones.</p>
-   {board&&history.length===0&&<p className="text-sm text-slate-500">No agency reviews saved yet.</p>}
+   {historyError&&<p role="alert" className="text-sm text-amber-900">{historyError}</p>}
+   {!historyLoaded&&<p role="status" className="text-sm">Loading review history…</p>}
+   {historyLoaded&&!historyError&&history.length===0&&<p className="text-sm text-slate-500">No agency reviews saved yet.</p>}
    {history.map(r=><article key={r.id} className="rounded-xl border border-slate-200 bg-white p-4"><h3 className="font-medium">{r.kind==='cancel_unused'?'Unused request closed':`${r.evidence?PRODUCT_LABELS[r.evidence.product]:''}: ${r.decision?choices[r.decision]:''}`}</h3><p className="mt-1 text-xs text-slate-500">{date(r.created_at)}</p>{r.reason&&<HistoryNote value={r.reason}/>}<details className="mt-2 text-xs text-slate-500"><summary>Saved evidence</summary>{r.evidence&&<><p className="mt-2">{r.evidence.failedCount} recorded failures among {r.evidence.confirmedCount} recorded actions. {currentWork(r.evidence)?`${currentWork(r.evidence)!.total} unfinished items in the saved summary.`:'Earlier review of recorded actions only.'}</p><p>Observed: {date(r.evidence.capturedAt)}</p>{currentWork(r.evidence)?.items.map(item=><p key={`${item.source}:${item.id}`} className="mt-1 break-all">{workSourceLabels[item.source]} · {item.category==='unconfirmed'?'Result unconfirmed':item.category==='incident'?'Open incident':'Waiting for review'} · {item.id}</p>)}{r.evidence.failures.map(f=><p key={f.eventId} className="mt-1 break-all">{ACTION_LABELS[f.action]||'Recorded product action'} · {date(f.recordedAt)} · {f.eventId}</p>)}</>}<p className="mt-2 break-all">Review: {r.id}</p><p className="break-all">Reviewer record: {r.actor_id}</p></details></article>)}
    {next&&<button className={button} disabled={busy} onClick={()=>void more()}>Load older reviews</button>}
   </section>

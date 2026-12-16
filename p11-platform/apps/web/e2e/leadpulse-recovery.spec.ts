@@ -27,14 +27,14 @@ async function rpc(f:Fixture,name:string,args:Record<string,unknown>){const r=aw
 async function openProperty(page:import('@playwright/test').Page,property:string){await page.addInitScript(p=>localStorage.setItem('p11_selected_property_id',p),property);await page.goto('/dashboard/leadpulse');await expect(page.getByRole('button',{name:'LeadPulse One',exact:true})).toBeVisible()}
 test('opening a lead is read-only; lost score response recovers after reload',async({page,fixture},info)=>{
  await openProperty(page,fixture.property);await page.getByRole('button',{name:'LeadPulse One',exact:true}).click()
- await expect(page.getByText('This lead has not been scored. Opening it does not calculate a score.')).toBeVisible()
- expect((await fixture.db.from('lead_scores').select('id').eq('lead_id',fixture.lead)).data).toHaveLength(0)
+ await expect(page.getByText('Saved scoring evidence is available.')).toBeVisible()
+ expect((await fixture.db.from('lead_scores').select('id').eq('lead_id',fixture.lead)).data).toHaveLength(1)
  let posts=0
  await page.route('**/api/leadpulse/score',async route=>{if(route.request().method()!=='POST')return route.continue();posts++;const r=await route.fetch();expect(r.ok(),await r.text()).toBeTruthy();await route.fulfill({status:503,json:{error:'Score reply lost. Check saved progress.'}})})
- await page.getByRole('button',{name:'Calculate score',exact:true}).click();await expect(page.getByText('Score reply lost. Check saved progress.')).toBeAttached()
+ await page.getByRole('button',{name:'Rescore',exact:true}).click();await expect(page.getByText('Score reply lost. Check saved progress.')).toBeAttached()
  await page.reload();await expect(page.getByText('Completed · 1 of 1 scored · 0 failed · 0 remaining')).toBeVisible();await page.getByRole('button',{name:'LeadPulse One',exact:true}).click()
  await expect(page.getByText('Saved scoring evidence is available.')).toBeVisible();expect(posts).toBe(1)
- expect((await fixture.db.from('lead_scores').select('id').eq('lead_id',fixture.lead)).data).toHaveLength(1)
+ expect((await fixture.db.from('lead_scores').select('id').eq('lead_id',fixture.lead)).data).toHaveLength(2)
  await page.getByRole('combobox',{name:'Assessment',exact:true}).selectOption('too_high');await page.getByLabel('Assessment reason').fill('This lead still needs a clear move-in timeline.');await page.getByRole('button',{name:'Save assessment',exact:true}).click();await expect(page.getByText('Assessment saved.')).toBeVisible()
  const reviews=await fixture.db.from('lead_score_reviews').select('score_id,judgment').eq('lead_id',fixture.lead);expect(reviews.data).toHaveLength(1);expect(reviews.data![0].judgment).toBe('too_high')
  const actions=await fixture.db.from('shared_action_events').select('action,training_eligible').eq('property_id',fixture.property).eq('action','lead.score.reviewed');expect(actions.data).toHaveLength(1);expect(actions.data![0].training_eligible).toBe(false)
@@ -45,8 +45,8 @@ test('ambiguous engagement reply retries once and correction preserves its origi
  let posts=0;const keys:string[]=[]
  await page.route('**/api/leadpulse/events',async route=>{if(route.request().method()!=='POST')return route.continue();posts++;keys.push(route.request().postDataJSON().requestId);const r=await route.fetch();expect(r.ok(),await r.text()).toBeTruthy();if(posts===1)await route.fulfill({status:503,json:{error:'Event reply lost. Reload saved events or retry the same report.'}});else await route.fulfill({response:r})})
  await page.getByLabel('Report note (optional)').fill('Discussed availability by phone.');await page.getByRole('button',{name:'Save report and rescore'}).click();await expect(page.getByText('Event reply lost. Reload saved events or retry the same report.')).toBeVisible()
- await page.reload();await page.getByRole('button',{name:'LeadPulse One',exact:true}).click();await expect(page.getByText('1 recorded events')).toBeVisible();await page.getByLabel('Report note (optional)').fill('Discussed availability by phone.');await page.getByRole('button',{name:'Save report and rescore'}).click();await expect(page.getByLabel('Report note (optional)')).toHaveValue('');expect(keys[0]).toBe(keys[1])
- expect((await fixture.db.from('lead_engagement_events').select('id').eq('lead_id',fixture.lead)).data).toHaveLength(1);expect((await fixture.db.from('lead_scores').select('id').eq('lead_id',fixture.lead)).data).toHaveLength(1)
+ await page.reload();await page.getByRole('button',{name:'LeadPulse One',exact:true}).click();await expect(page.getByText('1 recorded event')).toBeVisible();await page.getByLabel('Report note (optional)').fill('Discussed availability by phone.');await page.getByRole('button',{name:'Save report and rescore'}).click();await expect(page.getByLabel('Report note (optional)')).toHaveValue('');expect(keys[0]).toBe(keys[1])
+ expect((await fixture.db.from('lead_engagement_events').select('id').eq('lead_id',fixture.lead)).data).toHaveLength(1);expect((await fixture.db.from('lead_scores').select('id').eq('lead_id',fixture.lead)).data).toHaveLength(2)
  await page.getByRole('button',{name:'Withdraw report',exact:true}).click();await page.getByLabel('Correction reason').fill('This call was entered for the wrong lead.');await page.getByRole('button',{name:'Confirm withdrawal'}).click();await expect(page.getByText('call inbound · Withdrawn')).toBeVisible()
  expect((await fixture.db.from('lead_engagement_events').select('id').eq('lead_id',fixture.lead)).data).toHaveLength(1);expect((await fixture.db.from('lead_event_corrections').select('id').eq('lead_id',fixture.lead)).data).toHaveLength(1)
  const score=await fixture.db.from('lead_scores').select('engagement_score').eq('lead_id',fixture.lead).order('scored_at',{ascending:false}).limit(1).single();expect(score.data!.engagement_score).toBe(0)
@@ -64,10 +64,11 @@ test('resumes an interrupted run and stops the remainder after a later reload',a
  const actions=await fixture.db.from('shared_action_events').select('id').eq('episode_id',batch).eq('action','lead.score.recalculated');expect(actions.data).toHaveLength(50)
 })
 test('all-property scoring and unscored filtering use the full saved selection',async({page,fixture})=>{
- await openProperty(page,fixture.property);await page.getByLabel('Score category').selectOption('unscored');await expect(page.getByText('2 matching leads · Page 1 of 1')).toBeVisible()
+ await openProperty(page,fixture.property);await expect(page.getByText('2 matching leads · Page 1 of 1')).toBeVisible()
+ await page.getByLabel('Score category').selectOption('unscored');await expect(page.getByText('0 matching leads · Page 1 of 1')).toBeVisible()
  await page.getByRole('button',{name:'Rescore all property leads'}).click();await expect(page.getByText('Completed · 2 of 2 scored · 0 failed · 0 remaining')).toBeVisible();await expect(page.getByText('No leads match these filters.')).toBeVisible()
- const scores=await fixture.db.from('lead_score_inputs').select('score_id').eq('property_id',fixture.property);expect(scores.data).toHaveLength(2)
- await page.getByLabel('Score category').selectOption('all');await page.getByLabel('Search leads').fill('LeadPulse Two');await expect(page.getByText('1 matching leads · Page 1 of 1')).toBeVisible();await expect(page.getByRole('button',{name:'LeadPulse One',exact:true})).toHaveCount(0)
+ const scores=await fixture.db.from('lead_score_inputs').select('score_id').eq('property_id',fixture.property);expect(scores.data).toHaveLength(4)
+ await page.getByLabel('Score category').selectOption('all');await page.getByLabel('Search leads').fill('LeadPulse Two');await expect(page.getByText('1 matching lead · Page 1 of 1')).toBeVisible();await expect(page.getByRole('button',{name:'LeadPulse One',exact:true})).toHaveCount(0)
 })
 
 test('a late score read cannot replace another lead and the drawer fits a phone',async({page,fixture},info)=>{

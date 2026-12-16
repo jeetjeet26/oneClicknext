@@ -3,7 +3,7 @@ import { createServiceClient } from '@/utils/supabase/admin'
 import { getDataEngineUrl } from '@/utils/services/runtime-config'
 
 export type QueuedAdImport = { synced: number; accepted?: boolean; jobId?: string; error?: string; retryable?: boolean }
-export async function queueAdConnection(platform: 'google_ads' | 'meta_ads', connectionId: string, accountId: string, propertyId: string, daysBack = 7): Promise<QueuedAdImport> {
+export async function queueAdConnection(platform: 'google_ads' | 'meta_ads' | 'ga4', connectionId: string, accountId: string, propertyId: string, daysBack = 7): Promise<QueuedAdImport> {
   const periods: Record<number, string> = { 1: 'YESTERDAY', 7: 'LAST_7_DAYS', 14: 'LAST_14_DAYS', 30: 'LAST_30_DAYS' }
   const dateRange = periods[daysBack]
   if (!dateRange) return { synced: 0, error: 'Choose 1, 7, 14 or 30 days.', retryable: false }

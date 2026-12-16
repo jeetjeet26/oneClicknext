@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { dateRange } from "@/utils/intelligence/contracts";
 import { readPortfolio } from "@/utils/intelligence/portfolio";
+import { questionPeriod } from "@/utils/intelligence/question-period";
 import { answerPortfolioQuestion } from "@/utils/intelligence/questions";
 import { IntelligenceError } from "@/utils/intelligence/store";
 const reply = (data: unknown, status = 200) =>
@@ -13,7 +14,7 @@ const reply = (data: unknown, status = 200) =>
 export async function GET(req: NextRequest) {
   try {
     const p = req.nextUrl.searchParams;
-    const range = dateRange.parse({ start: p.get("start"), end: p.get("end") });
+    const range = questionPeriod(p.get("question") ?? "", dateRange.parse({ start: p.get("start"), end: p.get("end") }));
     const id = z
       .string()
       .uuid()

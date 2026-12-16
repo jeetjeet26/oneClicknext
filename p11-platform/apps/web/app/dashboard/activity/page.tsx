@@ -5,7 +5,8 @@ import {useEffect,useRef,useState,Suspense} from 'react'
 import {useSearchParams} from 'next/navigation'
 import Link from 'next/link'
 import {usePropertyContext} from '@/components/layout/PropertyContext'
-import {ACTION_LABELS,PRODUCT_LABELS,type ProductKey} from '@/utils/actions/catalog'
+import {activityLabels} from './activity-labels'
+import {ACTION_LABELS,type ProductKey} from '@/utils/actions/catalog'
 import type {ActionEvent} from '@/utils/actions/history'
 type Event=Omit<ActionEvent,'actor_id'>&{actor:string}
 type Cursor={before:string;beforeId:string}
@@ -55,12 +56,14 @@ function ActivityContent(){
 }
 function ActivityList({propertyId,eventId}:{propertyId:string;eventId:string|null}) {
  const [phase, setPhase]=useState(''),[product,setProduct]=useState(''),[evidence,setEvidence]=useState('server_confirmed'),[revision,setRevision]=useState(0)
- return <><div className="my-6 flex flex-wrap gap-3">
+ return <><div className="my-6 flex flex-wrap items-end gap-3">
   {eventId ? <><p className="text-sm">Selected activity record</p><Link className="text-sm underline" href={`/dashboard/activity?propertyId=${propertyId}`}>View all activity</Link></> :
-  <><label className="text-sm text-slate-600">Product<select aria-label="Product" value={product} onChange={e=>setProduct(e.target.value)} className="ml-2 rounded border bg-white p-2"><option value="">All products</option>{Object.entries(PRODUCT_LABELS).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+  <><p className="basis-full text-sm text-slate-600">Filter by workspace area. Brand and Onboarding are in Community knowledge. This list also includes background tasks and areas with no activity yet.</p>
+  <label className="min-w-0 max-w-full text-sm text-slate-600">Product<select aria-label="Product" value={product} onChange={e=>setProduct(e.target.value)} className="mt-1 block w-full max-w-full rounded border bg-white p-2"><option value="">All products</option>{Object.entries(activityLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
   <label className="text-sm text-slate-600">Show<select aria-label="Show" value={evidence} onChange={e=>{setEvidence(e.target.value);setPhase('')}} className="ml-2 rounded border bg-white p-2"><option value="server_confirmed">Confirmed actions</option><option value="browser_observed">Page observations</option><option value="">All activity</option></select></label>
   <label className="text-sm text-slate-600">Result<select aria-label="Result" value={phase} onChange={e=>{setPhase(e.target.value); if(e.target.value)setEvidence('server_confirmed')}} className="ml-2 rounded border bg-white p-2"><option value="">All results</option><option value="failed">Failed</option><option value="succeeded">Succeeded</option></select></label></>}
-  <button className="rounded border bg-white px-3 py-2 text-sm" onClick={()=>setRevision(x=>x+1)} aria-label="Refresh history">Refresh</button>
+  {!eventId && !!(product||phase||evidence) && <button className="self-end rounded border bg-white px-3 py-2 text-sm" onClick={()=>{setProduct('');setEvidence('');setPhase('')}}>Show all activity</button>}
+  <button className="self-end rounded border bg-white px-3 py-2 text-sm" onClick={()=>setRevision(x=>x+1)} aria-label="Refresh history">Refresh</button>
  </div><HistoryRows key={`${product}/${evidence}/${revision}/${phase}`} eventId={eventId} phase={phase} propertyId={propertyId} product={product} evidence={evidence}/></>
 }
 function HistoryRows({propertyId,product,evidence,eventId,phase}:{propertyId:string;product:string;evidence:string;eventId:string|null;phase:string}) {
@@ -82,10 +85,10 @@ function HistoryRows({propertyId,product,evidence,eventId,phase}:{propertyId:str
  return <section aria-label="Recorded activity" className="space-y-4">
   {error&&<p role="alert" className="text-sm text-red-700">{error} Use Refresh history to try again.</p>}
   {!events&&!error&&<p className="text-sm text-slate-500">Loading activity…</p>}
-  {events?.length===0&&<p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-500">No recorded activity matches these filters.</p>}
+  {events?.length===0&&<p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-500">No recorded activity matches these filters.{!eventId&&!!(product||phase||evidence)&&<span className="block pt-2">Choose All products, All activity and All results to include visits and background tasks.</span>}</p>}
   {events?.map(event=><article key={event.id} className="rounded-xl border border-slate-200 bg-white p-4">
    <div className="flex flex-wrap items-start justify-between gap-2"><h2 className="font-medium text-slate-900">{event.phase==='failed'&&event.action==='integration.account.replaced'?'Account replacement stopped':ACTION_LABELS[event.action]||event.action}</h2><span className={`rounded px-2 py-1 text-xs ${event.phase==='failed'?'bg-amber-50 text-amber-900':'bg-slate-100 text-slate-700'}`}>{statusLabel(event)}</span></div>
-   <p className="mt-1 text-xs text-slate-500">{PRODUCT_LABELS[event.product as ProductKey]||event.product} · {event.actor} · {formatWhen(event.created_at)}</p>
+   <p className="mt-1 text-xs text-slate-500">{activityLabels[event.product as ProductKey]||event.product} · {event.actor} · {formatWhen(event.created_at)}</p>
    {transitionSummary(event)&&<p className="mt-3 text-sm text-slate-700">{transitionSummary(event)}</p>}
    {event.product==='integrations'&&event.phase==='failed'&&event.result&&typeof event.result==='object'&&!Array.isArray(event.result)&&typeof event.result.state==='string'&&<p className="mt-2 text-sm text-amber-900">{integrationFailureMessage(event.result.state)}</p>}
    <details className="mt-3 text-xs text-slate-500"><summary className="cursor-pointer">Record details</summary><p className="mt-2 break-all">Action: {event.id}</p><p className="mt-1 break-all">Task: {event.episode_id}</p><p className="mt-1">{event.evidence==='server_confirmed'?'Confirmed by the server':'Observed in the browser'}</p></details>

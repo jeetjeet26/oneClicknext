@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
-const mocks = vi.hoisted(() => ({ client: vi.fn(), start: vi.fn(), finish: vi.fn(), google: vi.fn(), meta: vi.fn(), executor: vi.fn() }))
+const mocks = vi.hoisted(() => ({ client: vi.fn(), start: vi.fn(), finish: vi.fn(), google: vi.fn(), meta: vi.fn(), ga4: vi.fn(), executor: vi.fn() }))
 vi.mock('@/utils/supabase/admin', () => ({ createServiceClient: mocks.client }))
 vi.mock('@/utils/services/cron-job-runs', async importOriginal => ({
   ...await importOriginal<typeof import('@/utils/services/cron-job-runs')>(),
@@ -9,6 +9,7 @@ vi.mock('@/utils/services/cron-job-runs', async importOriginal => ({
 }))
 vi.mock('@/app/api/integrations/google-ads/sync/queue', () => ({ syncGoogleAdsConnection: mocks.google }))
 vi.mock('@/app/api/integrations/meta-ads/sync/queue', () => ({ syncMetaAdsConnection: mocks.meta }))
+vi.mock('@/utils/marketvision/queue-ad-connection', () => ({ queueAdConnection: mocks.ga4 }))
 vi.mock('@/utils/services/shared-executor', () => ({ runSharedExecutorJob: mocks.executor }))
 import { GET } from './route'
 
@@ -43,6 +44,21 @@ describe('scheduled ad sync outcomes', () => {
     expect(mocks.start).not.toHaveBeenCalled()
     expect(mocks.client).not.toHaveBeenCalled()
     expect(mocks.executor).not.toHaveBeenCalled()
+  })
+  it('schedules the linked Analytics property through the same durable job path', async () => {
+    connections([{ ...google, id: 'ga4-1', platform: 'ga4' }])
+    mocks.ga4.mockResolvedValue({ synced: 0, accepted: true, jobId: 'website' })
+    expect(await (await GET(request())).json()).toMatchObject({ success: true, totalQueued: 1, failures: 0 })
+    expect(mocks.ga4).toHaveBeenCalledWith('ga4', 'ga4-1', google.account_id, google.property_id, 30)
+    expect(mocks.google).not.toHaveBeenCalled()
+    expect(mocks.meta).not.toHaveBeenCalled()
+  })
+  it('widens the provider lookback only when the last successful check is stale', async () => {
+    connections([{ ...google, last_synced_at: new Date(Date.now() - 8 * 86_400_000).toISOString() },
+      { ...meta, last_synced_at: new Date(Date.now() - 3_600_000).toISOString() }])
+    await GET(request())
+    expect(mocks.google).toHaveBeenCalledWith(google.id, google.account_id, google.property_id, 14)
+    expect(mocks.meta).toHaveBeenCalledWith(meta.id, meta.account_id, meta.property_id, 7)
   })
   it('does not sync without a durable cron run', async () => {
     mocks.start.mockResolvedValue(null)

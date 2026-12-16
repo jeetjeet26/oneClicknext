@@ -469,7 +469,7 @@ export function LumaLeasingWidget({
                   </button>
                 </div>
                 <p className="text-xs text-gray-400 text-center mt-2">
-                  Powered by P11 Concierge
+                  Powered by LumaLeasing
                 </p>
               </div>
             </>

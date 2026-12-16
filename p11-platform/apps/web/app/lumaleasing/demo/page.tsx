@@ -14,7 +14,25 @@ const SCRIPT_ID = 'lumaleasing-embed-script';
 
 function DemoContent() {
   const searchParams = useSearchParams();
-  const apiKey = searchParams.get('apiKey');
+  const propertyId = searchParams.get('propertyId');
+  const [widget,setWidget] = useState<{propertyId:string;key:string|null;name:string|null}|null>(null);
+  const apiKey=widget?.propertyId===propertyId ? widget?.key : null;
+  useEffect(()=>{
+    if (!propertyId) return;
+    const controller=new AbortController();
+    async function read(id:string){
+      try {
+        const result=await fetch('/api/lumaleasing/admin/config?'+new URLSearchParams({propertyId:id}),{cache:'no-store',signal:controller.signal});
+        const body=await result.json();
+        if (!result.ok || body.config?.property_id!==id || !body.config?.is_active || !body.config.api_key) throw new Error();
+        if (!controller.signal.aborted) setWidget({propertyId:id,key:body.config.api_key,name:body.publicName??null});
+      } catch {
+        if (!controller.signal.aborted) setWidget({propertyId:id,key:null,name:null});
+      }
+    }
+    void read(propertyId);
+    return ()=>controller.abort();
+  },[propertyId]);
   const [authorizedKey, setAuthorizedKey] = useState<string | null>(null);
   const [scriptStatus, setScriptStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
 
@@ -63,6 +81,7 @@ function DemoContent() {
     };
   }, [apiKey, authorizedKey]);
 
+  if (propertyId && widget?.propertyId!==propertyId) return <p role="status" className="p-6">Checking widget access…</p>;
   if (!apiKey) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-100">
@@ -71,9 +90,7 @@ function DemoContent() {
           <p className="text-gray-600 mb-4">
             Open the live widget from your community’s Embed code settings.
           </p>
-          <code className="block p-3 bg-gray-100 rounded text-sm text-gray-800 break-all">
-            /lumaleasing/demo?apiKey=YOUR_API_KEY
-          </code>
+          {propertyId && <p role="alert">Sign in to the console and check that the widget is active for this community.</p>}
           <p className="text-xs text-gray-500 mt-4">
             This page loads the same <code>lumaleasing.js</code> script clients embed,
             so what you see here matches the production embed behavior.
@@ -86,8 +103,8 @@ function DemoContent() {
   if (authorizedKey !== apiKey) {
     return (
       <main className="mx-auto mt-16 max-w-md space-y-4 rounded-xl border bg-white p-6 text-slate-900">
-        <h1 className="text-xl font-semibold">Open the live widget?</h1>
-        <p>This connects to the community’s real inbox. Contact details can create leads, start follow-ups and reserve appointments.</p>
+        <h1 className="text-xl font-semibold">Open the live widget{widget?.name?' for '+widget.name:''}?</h1>
+        <p>Chats appear in the community inbox and affect reporting. Contact details can create leads, start follow-ups and reserve appointments.</p>
         <p>For a practice conversation, choose Simulate conversation in the widget preview.</p>
         <button type="button" className="rounded-lg bg-indigo-700 px-4 py-3 text-white" onClick={() => { setScriptStatus('loading');setAuthorizedKey(apiKey) }}>Start live chat</button>
       </main>

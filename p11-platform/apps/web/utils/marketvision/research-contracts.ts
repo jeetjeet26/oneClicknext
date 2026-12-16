@@ -32,7 +32,7 @@ export const researchInsight = z.object({
 export type ResearchProfile = z.infer<typeof researchProfile>
 export type ResearchInsight = z.infer<typeof researchInsight>
 export type ResearchOffering = z.infer<typeof researchOffering>
-export interface ResearchTarget {entityKey:string;name:string;website:string;propertyType:string|null;competitorId:string|null;additionalSources:Array<{url:string;kind:ResearchDocument['kind']}>}
+export interface ResearchTarget {location?:{street:string;city:string};entityKey:string;name:string;website:string;propertyType:string|null;competitorId:string|null;additionalSources:Array<{url:string;kind:ResearchDocument['kind']}>}
 export interface ResearchComparison {
   competitorKey:string;subjectPlan:string;competitorPlan:string;subjectPrice:number;competitorPrice:number;premiumPct:number;
   subjectSqft:number|null;competitorSqft:number|null;subjectPricePerSqft:number|null;competitorPricePerSqft:number|null;

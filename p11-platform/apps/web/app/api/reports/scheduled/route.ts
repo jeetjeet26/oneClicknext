@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { hasCommunityManagementGrant } from '@/utils/services/auth-guard';
 import { scheduleCommand, schedulePreview, scheduleRead } from '@/utils/analytics/schedule-contracts';
 import { scheduleActor, scheduleDecisionRpc, scheduleRpc, BiError } from '@/utils/analytics/schedule-store';
 import { currentBiReport } from '@/utils/analytics/report-store';
@@ -13,7 +14,9 @@ export async function GET(req: Request) {
         if (!parsed.success)
             throw new BiError('Choose a property and valid schedule history.', 400);
         const { propertyId, ...input } = parsed.data, actorId = await scheduleActor(propertyId);
-        return NextResponse.json({ ...await scheduleDecisionRpc('read_bi_schedules', { p_actor_id: actorId, p_property_id: propertyId, p_input: input }), actorId, deliveryPaused: deliveryPaused() }, { headers });
+        const result = await scheduleDecisionRpc('read_bi_schedules', { p_actor_id: actorId, p_property_id: propertyId, p_input: input });
+        if (result.canManage === true) result.canManage = await hasCommunityManagementGrant(actorId, propertyId);
+        return NextResponse.json({ ...result, actorId, deliveryPaused: deliveryPaused() }, { headers });
     }
     catch (e) {
         return failure(e);
@@ -30,6 +33,8 @@ export async function POST(req: Request) {
                 throw new BiError('Your account changed. Reload before using this schedule.', 409);
             // Native timing defines completed UTC dates; preview does not authorize a send.
             const timing = await scheduleRpc('preview_bi_schedule', { p_actor_id: actorId, p_property_id: c.propertyId, p_config: c.config });
+            if (timing.state === 'forbidden')
+                throw new BiError('You need management access to this community to preview a schedule.', 403);
             if (timing.state !== 'ready')
                 throw new BiError('Review the schedule configuration.', 400);
             const report = timing.filters ? await currentBiReport(actorId, c.propertyId, timing.filters as Parameters<typeof currentBiReport>[2]) : null;

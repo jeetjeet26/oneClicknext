@@ -1,3 +1,5 @@
+import { readDesignReference, type DesignReference } from './reference'
+import { requireWebsiteInputs } from './preflight'
 import {saveGenerationContext,readServiceDeliverable} from '@/utils/community-brain/generation'
 import { createClient as createSupabase } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
@@ -9,7 +11,7 @@ import type { Json } from '@/types/supabase'
 
 export type PackageJob={
   id:string;property_id:string;org_id:string;actor_id:string;parent_id:string|null;target:'wordpress'|'standalone';
-  instructions:string;request_hash:string;source_hash:string;source_snapshot:PackageSource;model:string;
+  instructions:string;request_hash:string;source_hash:string;source_snapshot:PackageSource & {designReference?:DesignReference};model:string;
   state:PackageState;response_id:string|null;input_file_id:string|null;input_path:string|null;
   package_path:string|null;package_hash:string|null;package_bytes:number|null;error_message:string|null;
   brain_context_id?:string|null;community_deliverable_id?:string|null;
@@ -41,12 +43,17 @@ export async function savePackageRequest(input:PackageRequest,actor:{id:string;o
     if(existing.request_hash!==requestHash || existing.org_id!==actor.orgId) throw new PackageError('This request is already saved with different details. Reload before generating.',409)
     return existing
   }
-  if(!process.env.OPENAI_API_KEY) throw new PackageError('Astra is not configured on this server yet. Your saved information has not been changed.')
+  if(!process.env.OPENAI_API_KEY) throw new PackageError('Website generation is unavailable. Ask your administrator to check the connection.')
   const {source,hash,context,scope}=await loadPackageSource(input.propertyId,actor.id)
+  requireWebsiteInputs(source)
+  if(input.designReference)await readDesignReference(input.propertyId,actor.id,input.designReference)
+  // The community hash tracks mutable shared information. The job request hash
+  // separately pins the reviewed design attachment, just like the written brief.
+  const snapshot=input.designReference?{...source,designReference:input.designReference}:source
   const deliverable=input.deliverableId?await readServiceDeliverable(actor.id,input.propertyId,'site',input.deliverableId):null
   const saved=deliverable?.context??await saveGenerationContext(scope,{propertyId:input.propertyId,query:'community facts amenities policies brand floorplans',assetIds:source.assets.map(a=>a.id)},context)
   if(saved.readSetHash!==context.readSetHash)throw new PackageError('The service package sources changed. Refresh its deliverable before building.',409)
-  const {data,error}=await db.from('siteforge_package_jobs').insert({id:input.requestId,property_id:input.propertyId,org_id:actor.orgId,actor_id:actor.id,parent_id:input.parentId,target:input.target,instructions:input.instructions,request_hash:requestHash,source_hash:hash,source_snapshot:source,brain_context_id:saved.snapshotId,community_deliverable_id:input.deliverableId??null}).select('*').single()
+  const {data,error}=await db.from('siteforge_package_jobs').insert({id:input.requestId,property_id:input.propertyId,org_id:actor.orgId,actor_id:actor.id,parent_id:input.parentId,target:input.target,instructions:input.instructions,request_hash:requestHash,source_hash:hash,source_snapshot:snapshot,brain_context_id:saved.snapshotId,community_deliverable_id:input.deliverableId??null}).select('*').single()
   if(error||!data) {
     if(error?.code==='23505') {
       const retry=await db.from('siteforge_package_jobs').select('*').eq('id',input.requestId).maybeSingle()

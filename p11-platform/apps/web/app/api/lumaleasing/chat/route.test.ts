@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NextRequest } from 'next/server'
 import { ACACIA_REGRESSION_BASELINE_V1 as acacia } from '@/fixtures/acacia-regression.v1'
 
+vi.mock('@/utils/lumaleasing/identity', () => ({lumaPublicName: async () => 'Acacia'}))
 const createServiceClientMock = vi.fn()
 const validateBodyMock = vi.fn()
 const getRateLimitKeyMock = vi.fn()

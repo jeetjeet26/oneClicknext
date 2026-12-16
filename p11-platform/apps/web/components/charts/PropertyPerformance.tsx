@@ -9,6 +9,7 @@ import { usePropertyContext } from '@/components/layout/PropertyContext';
 import { DateRangePicker, NaturalLanguageQuery, CampaignTable, CampaignDetailDrawer, ScheduleReportModal, GoalTracker, AnomalyAlert, CSVUploadModal, type DateRange } from '@/components/charts';
 import { RefreshCw, AlertCircle, ArrowLeftRight, CalendarClock, ChevronDown, ChevronUp, Table, Upload, Download, } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
+import { Ga4Traffic } from './Ga4Traffic';
 import { ReportCoverage } from './ReportCoverage';
 import { completedPeriod, connectionsHref, isoDay, readReportScope, reportHref, type ReportScope } from '@/utils/analytics/reporting-period';
 
@@ -38,6 +39,7 @@ function PropertyBI({ scope }: { scope: ReportScope }) {
     const [data, setData] = useState<AnalyticsData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [trafficRefresh, setTrafficRefresh] = useState(0);
     const [showCampaigns, setShowCampaigns] = useState(true);
     const [picked, setSelectedCampaign] = useState<Campaign | null>(null);
     const selectedCampaign = picked ?? (targetCampaign && channel !== 'all' && account !== 'all'
@@ -63,6 +65,11 @@ function PropertyBI({ scope }: { scope: ReportScope }) {
         setSelectedCampaign(null);
         setLoading(true);
         setError(null);
+        if (channel === 'ga4') {
+            // Website sessions never use the paid campaign model.
+            setLoading(false);
+            return;
+        }
         const params = new URLSearchParams({ propertyId: currentProperty.id, startDate: dateRange.start, endDate: dateRange.end, compare: String(compareEnabled) });
         if (channel !== 'all')
             params.set('channel', channel);
@@ -109,14 +116,14 @@ function PropertyBI({ scope }: { scope: ReportScope }) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <button onClick={() => { changeFilters({ compare: !compareEnabled }); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${compareEnabled
+          {channel !== 'ga4' && <button onClick={() => { changeFilters({ compare: !compareEnabled }); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${compareEnabled
             ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
             : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`} aria-pressed={compareEnabled} title={compareEnabled ? 'Disable period comparison' : 'Enable period comparison'}>
             <ArrowLeftRight size={16}/>
             <span >Compare</span>
-          </button>
+          </button>}
           <DateRangePicker value={dateRange} onChange={range => { changeFilters({ start: range.start, end: range.end }); }}/>
-          {currentProperty && <MarketingDataReview key={currentProperty.id} propertyId={currentProperty.id} startDate={dateRange.start} endDate={dateRange.end}/>}
+          {channel !== 'ga4' && currentProperty && <MarketingDataReview key={currentProperty.id} propertyId={currentProperty.id} startDate={dateRange.start} endDate={dateRange.end}/>}
 
           
           {/* Import Dropdown */}
@@ -139,7 +146,7 @@ function PropertyBI({ scope }: { scope: ReportScope }) {
                     <p className="text-xs text-slate-500">Choose accounts and review saved progress</p>
                   </div>
                 </Link>
-                <button onClick={() => {
+                {channel !== 'ga4' && <button onClick={() => {
                 setShowImportMenu(false);
                 setShowUploadModal(true);
             }} className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 transition-colors text-left">
@@ -150,15 +157,15 @@ function PropertyBI({ scope }: { scope: ReportScope }) {
                     <p className="text-sm font-medium text-slate-900">Upload CSV</p>
                     <p className="text-xs text-slate-500">Manual file upload</p>
                   </div>
-                </button>
+                </button>}
               </div>)}
           </div>
           
-          <button onClick={() => setShowScheduleModal(true)} className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors text-sm font-medium text-slate-700" title="Schedule automated email report">
+          {channel !== 'ga4' && <button onClick={() => setShowScheduleModal(true)} className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors text-sm font-medium text-slate-700" title="Schedule automated email report">
             <CalendarClock size={16}/>
-            <span >Schedule all accounts</span>
-          </button>
-          <button onClick={fetchData} disabled={loading} className="p-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50" title="Refresh data">
+            <span >Schedule ad accounts</span>
+          </button>}
+          <button onClick={() => { setTrafficRefresh(value => value + 1); void fetchData(); }} disabled={loading} className="p-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50" title="Refresh data">
             <RefreshCw size={18} className={`text-slate-600 ${loading ? 'animate-spin' : ''}`}/>
           </button>
         </div>
@@ -179,9 +186,11 @@ function PropertyBI({ scope }: { scope: ReportScope }) {
 
 
       <p className="text-sm font-medium">
-        {currentProperty.name} · {start} to {end} UTC{live ? ' · Live, today is incomplete' : ''}
+        {currentProperty.name} · {start} to {end}{channel !== 'ga4' && ' UTC'}{live ? ' · Live, today is incomplete' : ''}
         {compareEnabled && data?.comparison?.previousPeriod && <> · Prior {data.comparison.previousPeriod.start} to {data.comparison.previousPeriod.end}</>}
       </p>
+      {(channel === 'all' || channel === 'ga4') && <Ga4Traffic key={trafficRefresh} scope={scope} />}
+      {channel !== 'ga4' && <>
       <Link className="inline-block text-sm underline" href={`/dashboard/portfolio?${new URLSearchParams({
         propertyId:currentProperty.id,start,end,source:'campaigns',...selectedSegment(scope)
       })}`}>Ask the portfolio assistant about these campaigns</Link>
@@ -232,7 +241,7 @@ function PropertyBI({ scope }: { scope: ReportScope }) {
 
       {!loading && !error && !hasData && (
         <section className="console-panel space-y-3 p-5">
-          <h2 className="text-xl font-semibold">No matching marketing records</h2>
+          <h2 className="text-xl font-semibold">No matching campaign records</h2>
           <p>Check the date range and filters first. Then review how the accounts are linked and when each last imported.</p>
           <div className="flex flex-wrap gap-3">
             <button type="button" className="console-action" onClick={() => {
@@ -265,6 +274,7 @@ function PropertyBI({ scope }: { scope: ReportScope }) {
         <NaturalLanguageQuery key={currentProperty.id} propertyId={currentProperty.id} report={data}/>
       </div>
 
+      </>}
       {/* Schedule Report Modal */}
       <ScheduleReportModal isOpen={showScheduleModal} onClose={() => setShowScheduleModal(false)} propertyId={currentProperty?.id} propertyName={currentProperty?.name}/>
 

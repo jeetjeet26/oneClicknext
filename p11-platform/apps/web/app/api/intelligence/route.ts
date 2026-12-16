@@ -40,6 +40,7 @@ import {
   webflowCsv,
 } from "@/utils/intelligence/components";
 import { readPortfolio } from "@/utils/intelligence/portfolio";
+import { questionPeriod } from "@/utils/intelligence/question-period";
 import { answerPortfolioQuestion } from "@/utils/intelligence/questions";
 import { selectPackageDirection } from "@/utils/siteforge/packages/direction";
 export const maxDuration = 300;
@@ -175,7 +176,7 @@ export async function POST(req: NextRequest) {
         })
         .strict()
         .parse(body);
-      const range = dateRange.parse(q);
+      const range = questionPeriod(q.question, dateRange.parse(q));
       const data = await readPortfolio(
         range.start,
         range.end,

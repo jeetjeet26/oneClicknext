@@ -1106,7 +1106,7 @@
             </button>
           </div>
           ${pendingQuestion ? '<button type="button" id="ll-edit-question" style="padding:8px">Edit question</button>' : ''}
-          <div class="ll-powered">Powered by P11 Concierge</div>
+          <div class="ll-powered">Powered by LumaLeasing</div>
         </div>
       </div>
     `;

@@ -42,3 +42,12 @@ it('reports existing open work without claiming success', async () => {
   send.mockResolvedValue({result: {state: 'busy'}})
   expect(await scrapeCompetitor('property', 'competitor')).toContain('already open')
 })
+
+it('passes the exact saved request to the status watcher after submission',async()=>{
+  source()
+  send.mockResolvedValue({result:{state:'queued',requestId:'saved-123'}})
+  const accepted=vi.fn()
+  await scrapeCompetitor('property','competitor',accepted)
+  expect(accepted).toHaveBeenCalledWith('saved-123')
+  expect(send).toHaveBeenCalledTimes(1)
+})

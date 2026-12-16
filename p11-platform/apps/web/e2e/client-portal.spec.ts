@@ -360,6 +360,8 @@ test("staff invite clients into assigned-property reporting; client sessions can
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await page.getByRole("button", { name: "Edit access" }).click();
   await dialog.getByLabel("Juniper Place (preview)", { exact: true }).uncheck();
+  await expect(dialog.getByRole("button", { name: "Save access for Alex Morgan" })).toBeDisabled();
+  await dialog.getByLabel(/I reviewed the properties and pages/).check();
   await dialog.getByRole("button", { name: "Save access for Alex Morgan" }).click();
   await expect(dialog).not.toBeVisible();
   expect(
@@ -384,6 +386,8 @@ test("staff invite clients into assigned-property reporting; client sessions can
     clientPage.locator('.console-error[role="alert"]'),
   ).toBeVisible();
   await page.getByRole("button", { name: "Restore access" }).click();
+  await expect(dialog.getByRole("button", { name: "Save access for Alex Morgan" })).toBeDisabled();
+  await dialog.getByLabel(/I reviewed the properties and pages/).check();
   await dialog.getByRole("button", { name: "Save access for Alex Morgan" }).click();
   await expect(dialog).not.toBeVisible();
   await clientPage.getByRole("button", { name: "Try again" }).click();

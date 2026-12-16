@@ -57,6 +57,8 @@ const bindingsSchema=z.object({
 })
 export function retainFinishedPackage(output:Uint8Array,input:Uint8Array,job:{id:string;source_hash:string;target:string}) {
   const files=unpackPackage(output), source=unpackPackage(input)
+  const references=Object.entries(source).filter(([name])=>name.startsWith('design-reference/')).map(([,bytes])=>sha256(bytes))
+  if(references.length&&Object.entries(files).some(([name,bytes])=>name.includes('design-reference/')||references.includes(sha256(bytes))))throw new PackageError('Remove the private design reference from the delivery files before continuing.',422)
   for(const name of ['INSTALL.md','EDITING.md','REVIEW.md','component-bindings.json','build-report.json']) {
     if(!files[name]?.length) throw new PackageError(`The generated package is missing ${name}.`,422)
   }
@@ -71,7 +73,7 @@ export function retainFinishedPackage(output:Uint8Array,input:Uint8Array,job:{id
   if(job.target==='wordpress'){const plan=readWebsitePlan(files);validateDesignEvidence(files);if(property.floorplans.some(f=>!plan.pages.some(p=>p.floorplanIds.includes(f.id))))throw new PackageError('The page content is missing approved floorplans.',422)}
   // A model-authored build report is useful evidence for a reviewer, never an independent acceptance test.
   for(const [name,bytes] of Object.entries(source)) {
-    if(!name.startsWith('previous-website/')) files[`source/${name}`]=bytes
+    if(!name.startsWith('previous-website/')&&!name.startsWith('design-reference/')) files[`source/${name}`]=bytes
   }
   if(job.target==='wordpress') {
     const theme:Record<string,Uint8Array>={}

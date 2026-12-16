@@ -64,7 +64,7 @@ describe('brandforge generate-pdf route', () => {
     validatePropertyAccessMock.mockResolvedValue({ authorized: false })
 
     const singleMock = vi.fn().mockResolvedValue({
-      data: { property_id: 'property-1' },
+      data: { property_id: '22222222-2222-4222-8222-222222222222' },
       error: null,
     })
     const eqMock = vi.fn().mockReturnValue({ single: singleMock })
@@ -92,7 +92,7 @@ describe('brandforge generate-pdf route', () => {
     const brandRow = {
       id: '11111111-1111-4111-8111-111111111111',
       revision: 1,
-      property_id: 'property-1',
+      property_id: '22222222-2222-4222-8222-222222222222',
       generation_status: 'complete',
       approval_status: 'approved',
       section_1_introduction: { title: 'Intro', tagline: 'Tag', story: 'Story', brandEssence: 'Essence' },
@@ -151,6 +151,8 @@ describe('brandforge generate-pdf route', () => {
 
     expect(response.status).toBe(200)
     expect(uploadMock).toHaveBeenCalledTimes(1)
+    expect(getPublicUrlMock).not.toHaveBeenCalled()
+    expect(createAdminClientMock.mock.results.at(-1)?.value.storage.from).toHaveBeenCalledWith('brand-exports')
     const [uploadedPath, uploadedPayload, uploadOptions] = uploadMock.mock.calls[0]
     expect(uploadedPath).toContain('-r1-55555555-5555-4555-8555-555555555555.pdf')
     expect(uploadedPayload).toBeInstanceOf(Uint8Array)
@@ -158,7 +160,7 @@ describe('brandforge generate-pdf route', () => {
     await expect(response.json()).resolves.toEqual(
       expect.objectContaining({
         state: 'applied',
-        pdfUrl: 'https://cdn.test/brand-book.pdf',
+        pdfUrl: '/api/brandforge/export?brandAssetId=11111111-1111-4111-8111-111111111111&version=1&request=55555555-5555-4555-8555-555555555555',
         exportFormat: 'pdf',
       })
     )

@@ -1,5 +1,6 @@
 'use client';
-import { describeBasis, type MentionBases, type VisibilityEvidence } from '@/utils/propertyaudit/measurement-display'
+import { AuditMethod } from '@/components/propertyaudit/AuditMethod'
+import { auditNameIssue, describeBasis, type MentionBases, type VisibilityEvidence } from '@/utils/propertyaudit/measurement-display'
 import { getSurfaceLabel } from '@/utils/propertyaudit/types'
 import {AuditRecommendationWork} from '@/components/propertyaudit/AuditRecommendationWork';
 import { useAuditDecisions } from '@/utils/propertyaudit/use-audit-decisions';
@@ -363,21 +364,23 @@ function PropertyAuditWorkspace() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button onClick={() => { setReportFormat('html'); setShowReportBuilder(true); }} className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+          <button onClick={() => { setReportFormat('html'); setShowReportBuilder(true); }} className="flex items-center gap-2 px-4 py-2 border bg-white text-foreground rounded-lg hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
             <FileText className="w-4 h-4"/>
             Reports & exports
           </button>
-          {!empty && <button onClick={() => setShowRunAuditModal(true)} disabled={isRunning || audit.busy || !!audit.pending || !audit.canManage || !audit.context?.queryCount} className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+          {!empty && <button onClick={() => setShowRunAuditModal(true)} disabled={isRunning || audit.busy || !!audit.pending || !audit.canManage || !audit.context?.queryCount} className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
             <Play className={`w-4 h-4 ${isRunning ? 'animate-pulse' : ''}`}/>
             {isRunning ? 'Audit in progress' : 'Run Audit'}
           </button>}
         </div>
       </div>
 
+      {activeTab==='overview' && <AuditMethod/>}
+      {audit.context && auditNameIssue(audit.context.property.name) && <p role="alert" className="rounded-lg border border-amber-300 p-3 text-sm">{auditNameIssue(audit.context.property.name)} <a href={'/dashboard/community?section=facts&propertyId='+currentProperty.id} className="underline">Review community facts</a></p>}
       {empty && activeTab==='overview' && <section className="rounded-xl border bg-white p-5">
         <h2 className="text-lg font-semibold">What would a customer ask?</h2>
         <p className="my-3 text-sm">Start from the community, brand and competitor facts. Review the suggested questions, then choose which models to measure. Preparing questions does not run an audit.</p>
-        {audit.canManage?<button className="rounded-lg bg-indigo-700 px-4 py-2 text-white" disabled={!audit.context||audit.busy||!!audit.pending} onClick={generateQueryPanel}>Prepare questions for review</button>:<p>A manager can prepare the first audit.</p>}
+        {audit.canManage?<button className="rounded-lg bg-primary px-4 py-2 text-primary-foreground" disabled={!audit.context||!!auditNameIssue(audit.context.property.name)||audit.busy||!!audit.pending} onClick={generateQueryPanel}>Prepare questions for review</button>:<p>A manager can prepare the first audit.</p>}
       </section>}
       <AuditDecisionRecovery controller={audit}/>
       <ReliabilityPanel key={currentProperty.id} propertyId={currentProperty.id} area="geo"/>
@@ -601,7 +604,7 @@ function PropertyAuditWorkspace() {
       {/* Modals/Drawers */}
       <RunDetails onReport={run=>{setReportRun(run);setSelectedRunId(null);setReportFormat('html');setShowReportBuilder(true)}} key={selectedRunId} controller={audit} onOpenRun={setSelectedRunId} runId={selectedRunId} isOpen={selectedRunId !== null} onClose={() => setSelectedRunId(null)}/>
 
-      <ReportBuilder initialFormat={reportFormat} isOpen={showReportBuilder} onClose={()=>{setShowReportBuilder(false);setReportRun(null)}} propertyId={currentProperty.id} propertyName={currentProperty.name}
+      <ReportBuilder initialFormat={reportFormat} isOpen={showReportBuilder} onClose={()=>{setShowReportBuilder(false);setReportRun(null)}} propertyId={currentProperty.id} propertyName={audit.context?.property.name || 'Community'}
        runId={reportRun?.id || latestCompletedRun?.id || null} batchId={reportRun ? null : latestCompletedBatchId}
        runs={reportRuns} onSource={id=>{setShowReportBuilder(false);setReportRun(null);setSelectedRunId(id)}}/>
 

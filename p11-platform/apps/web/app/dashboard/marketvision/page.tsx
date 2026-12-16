@@ -187,14 +187,17 @@ export default function MarketVisionPage() {
           <MarketSummary 
             key={`summary-${refreshKey}`}
             propertyId={currentProperty?.id} 
-            onRefresh={handleRefresh}
+            profiles={overviewProfiles.data}
+            onRefresh={()=>{overviewProfiles.refresh();handleRefresh()}}
           />
 
           {/* Charts Row */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid min-w-0 grid-cols-1 gap-6">
             <RentComparisonChart 
               key={`comparison-${currentProperty?.id}-${refreshKey}`}
               propertyId={currentProperty?.id}
+              profiles={overviewProfiles.data}
+              onRefresh={overviewProfiles.refresh}
               ourPropertyName={currentProperty?.name}
             />
             <PriceTrendChart 
@@ -329,6 +332,7 @@ export default function MarketVisionPage() {
             <CompetitorDetailDrawer
               key={drawerCompetitor.id}
               profile={viewingCompetitor}
+              onPricesChanged={handleRefresh}
               competitor={drawerCompetitor}
               onClose={() => setViewingCompetitor(null)}
               onEdit={(comp) => {

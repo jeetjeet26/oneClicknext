@@ -14,10 +14,14 @@ const messages:Record<string,string> = {
 async function rpc(name:string,args:Record<string,unknown>,kind:'board'|'history'|'decision') {
  const db=createServiceClient() as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:Record<string,unknown>|null;error:unknown}>}
  const {data,error}=await db.rpc(name,args)
- if(error||!data)throw new InventoryError('The agency review could not be confirmed. Check the saved request before trying again.')
+ if(error||!data)throw new InventoryError(kind==='decision'?'The agency review could not be confirmed. Check the saved request before trying again.':'The review data could not be confirmed. Refresh to try again.')
  if(!['ready','saved','replayed'].includes(String(data.state)))throw new InventoryError(messages[String(data.state)]||'The agency review result could not be verified.',data.state==='forbidden'?403:data.state==='not_found'?404:409)
  const parsed=(kind==='board'?boardSchema:kind==='history'?historySchema:receiptSchema).safeParse(data)
- if(!parsed.success||parsed.data.propertyId!==args.p_property_id)throw new InventoryError('The agency review receipt could not be verified.')
+ if(!parsed.success||parsed.data.propertyId!==args.p_property_id)throw new InventoryError(kind==='decision'?'The agency review receipt could not be verified.':'The review data could not be verified for this community. Refresh to try again.')
+ if(kind==='board' && boardSchema.parse(data).items.some(i=>i.evidence.propertyId!==args.p_property_id))
+   throw new InventoryError('The review evidence does not match this community.')
+ if(kind==='history' && historySchema.parse(data).items.some(i=>i.property_id!==args.p_property_id||(i.evidence&&i.evidence.propertyId!==args.p_property_id)))
+   throw new InventoryError('The review history does not match this community.')
  if(kind==='decision'){
   const receipt=receiptSchema.parse(data)
   const expected=args.p_id||(args.p_input as Record<string,unknown>).decisionId

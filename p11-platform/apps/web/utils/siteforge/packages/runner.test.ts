@@ -1,4 +1,5 @@
 import { beforeEach,describe,it,expect,vi } from 'vitest'
+vi.mock('./public-identity',()=>({requireCurrentSiteIdentity:vi.fn()}))
 vi.mock('@/utils/community-brain/budgets',()=>({reservePackageProcessing:vi.fn().mockResolvedValue({state:'no_package'})}))
 import {zipSync,strToU8} from 'fflate'
 import type { PackageJob } from './store'

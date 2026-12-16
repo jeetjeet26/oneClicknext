@@ -31,6 +31,8 @@ export const stages = {
   attended: "Tour attended",
   application: "Application received",
   lease: "Lease signed",
+  contract: "Contract signed",
+  closing: "Sale closed",
 } as const;
 export const workStatuses = {
   draft: "In preparation",
@@ -85,7 +87,7 @@ export const playbooks = {
 export const outcomeRow = z
   .object({
     leadId: id,
-    stage: z.enum(["booked", "attended", "application", "lease"]),
+    stage: z.enum(["booked", "attended", "application", "lease", "contract", "closing"]),
     occurredOn: calendarDate,
     source: z.enum(["staff_reported", "reviewed_import"]),
     reference: z.string().trim().min(3).max(500),
@@ -244,7 +246,12 @@ export type DeliveryCommand = z.infer<typeof deliveryCommand>;
 export type OutcomeInput = z.infer<typeof outcomeRow>;
 export type Assessment = z.infer<typeof assessment>;
 export type Funnel = {
-  definition: "inquiry-cohort-v1";
+  definition: "inquiry-cohort-v1" | "inquiry-cohort-v2";
+  // Older published snapshots retain the original visit-date definition.
+  visitActivity?: { bookings: number; scheduled: number; attended: number };
+  salesActivity?: { contracts: number; closings: number };
+  contracts?: number;
+  closings?: number;
   start: string;
   end: string;
   inquiries: number;
@@ -252,7 +259,7 @@ export type Funnel = {
   attended: number;
   applications: number;
   leases: number;
-  sources: ({ source: string } & Pick<
+  sources: ({ source: string; contracts?: number; closings?: number } & Pick<
     Funnel,
     "inquiries" | "booked" | "attended" | "applications" | "leases"
   >)[];

@@ -17,7 +17,7 @@ JOB_FIELDS = 'id,property_id,channels,date_range,status,records_imported,recover
 class SyncMarketingRequest(BaseModel):
     property_id: UUID
     job_id: UUID = Field(default_factory=uuid4)
-    channels: list[Literal['google_ads', 'meta_ads']] = Field(default_factory=lambda: ['google_ads', 'meta_ads'], min_length=1, max_length=2)
+    channels: list[Literal['google_ads', 'meta_ads', 'ga4']] = Field(default_factory=lambda: ['google_ads', 'meta_ads'], min_length=1, max_length=3)
     connection_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=100)
     date_range: Literal['TODAY', 'YESTERDAY', 'LAST_7_DAYS', 'LAST_14_DAYS', 'LAST_30_DAYS', 'THIS_MONTH', 'LAST_MONTH'] = 'LAST_7_DAYS'
 
@@ -72,7 +72,7 @@ async def sync_marketing_data(request: SyncMarketingRequest, background_tasks: B
         if request.connection_ids and not set(str(value) for value in request.connection_ids).issubset({connection.get('id') for connection in matching}):
             raise HTTPException(422, 'The requested accounts are not active for this property and channel.')
         if not matching:
-            raise HTTPException(422, 'No active accounts match the requested channels. Connect an ad account in Settings.')
+            raise HTTPException(422, 'No active accounts match the requested channels. Link an account in Data imports.')
         try:
             result = supabase.table('import_jobs').insert({
                 'id': job_id, 'property_id': str(request.property_id),

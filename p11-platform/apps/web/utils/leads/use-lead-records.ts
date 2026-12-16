@@ -74,18 +74,30 @@ class ReplyError extends Error {
 const key = (actor: string, property: string) => `p11.lead-record.v1:${actor}:${property}`;
 export function useLeadRecords(propertyId: string, onSaved: (lead: RecordLead) => void) {
     const controller = useRef<AbortController | null>(null), locked = useRef(false), actorRef = useRef(''), savedRef = useRef(onSaved);
-    savedRef.current = onSaved;
+    useEffect(() => { savedRef.current = onSaved; }, [onSaved]);
     const [actor, setActor] = useState(''), [canManage, setCanManage] = useState(false), [followup, setFollowup] = useState<Followup | null>(null), [pending, setPending] = useState<{
         id: string;
     } | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState(''), [matches, setMatches] = useState<LeadMatches | null>(null);
+    const [crmState, setCrmState] = useState<unknown>(null);
+    useEffect(() => {
+        if (!notice) return;
+        const timer = setTimeout(() => setNotice(''), 6000);
+        return () => clearTimeout(timer);
+    }, [notice]);
     async function request(input: Record<string, unknown>, method: 'GET' | 'POST' = 'GET', expectedActor = actorRef.current): Promise<Reply> {
         const q = new URLSearchParams(method === 'GET' ? Object.fromEntries(Object.entries({ ...input, propertyId }).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)])) : {});
         const response = await fetch('/api/leads' + (method === 'GET' ? '?' + q : ''), { method, cache: 'no-store', signal: controller.current?.signal, ...(method === 'POST' ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, propertyId, expectedActorId: expectedActor }) } : {}) });
         const r = await response.json();
+        if (response.status === 400 && method === 'POST' && r.state === 'invalid_input' && input.operation !== 'cancel_request') {
+            sessionStorage.removeItem(key(actorRef.current, propertyId));
+            setPending(null);
+            setMatches(null);
+        }
         if (!response.ok)
             throw new ReplyError(r.error || 'Lead result unavailable.', r);
         if (r.propertyId !== propertyId || method === 'POST' && input.id && r.id !== input.id || method === 'GET' && expectedActor && r.actorId !== expectedActor)
             throw new Error('This lead response does not match the current property, account or request.');
+        if (input.kind === 'context' && !controller.current?.signal.aborted) setCrmState(r.crmState);
         return r;
     }
     async function refreshContext() { const r = await request({ kind: 'context' }); setCanManage(!!r.canManage); setFollowup(r.followup!); return r; }
@@ -200,6 +212,6 @@ export function useLeadRecords(propertyId: string, onSaved: (lead: RecordLead) =
             return save(input);
         });
     }
-    return { actor, canManage, followup, pending, busy, error, notice, matches, execute, recover, cancel, saveSeparate, read: request, refreshContext: () => work(refreshContext), clearNotice: () => setNotice('') };
+    return { actor, canManage, crmState, followup, pending, busy, error, notice, matches, execute, recover, cancel, saveSeparate, read: request, refreshContext: () => work(refreshContext), clearNotice: () => setNotice('') };
 }
 export type LeadRecordController = ReturnType<typeof useLeadRecords>;

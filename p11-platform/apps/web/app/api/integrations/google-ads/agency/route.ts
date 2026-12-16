@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
+import { GA4_SCOPE, GA4_STATE_COOKIE, readAnalyticsGrant } from '@/utils/analytics/ga4'
 import { z } from 'zod'
 import {
   formatGoogleAdsCustomerId, GOOGLE_ADS_CALLBACK, GOOGLE_ADS_SCOPE,
@@ -10,6 +11,7 @@ import { googleAdsOperator, GOOGLE_ADS_STATE_COOKIE, GOOGLE_ADS_STATE_MAX_AGE } 
 const input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('configure'), revision: z.number().int().nonnegative(), app: googleAdsApp }).strict(),
   z.object({ action: z.literal('authorize') }).strict(),
+  z.object({ action: z.literal('authorizeAnalytics') }).strict(),
 ])
 
 export async function GET() {
@@ -17,9 +19,12 @@ export async function GET() {
     const operator = await googleAdsOperator()
     if (!operator) return NextResponse.json({ error: 'Google Ads setup requires a platform operator.' }, { status: 403 })
     const saved = await readGoogleAdsAgency(operator.db, operator.orgId)
+    // Analytics setup must never block access to the Ads recovery controls.
+    const analytics = await readAnalyticsGrant(operator.db, operator.orgId).catch(() => undefined)
     const legacy = saved?.refreshToken ? null : legacyGoogleAdsGrant()
     const managerId = saved?.app.managerId ?? legacy?.managerId
     return NextResponse.json({
+      analyticsAuthorizedAt: analytics?.authorizedAt ?? null, analyticsUnavailable: analytics === undefined,
       appConfigured: !!saved, authorized: !!saved?.refreshToken, legacyConfigured: !!legacy,
       revision: saved?.revision ?? 0, authorizedAt: saved?.authorizedAt ?? null,
       managerId: managerId ? formatGoogleAdsCustomerId(managerId) : null, callbackUrl: googleAdsCallbackUrl(),
@@ -52,7 +57,8 @@ export async function POST(request: NextRequest) {
 
     const saved = await readGoogleAdsAgency(db, orgId)
     if (!saved) return NextResponse.json({ error: 'Save the Google OAuth app first.' }, { status: 409 })
-    const state = randomBytes(32).toString('base64url')
+    const analytics = parsed.data.action === 'authorizeAnalytics'
+    const state = (analytics ? 'ga4.' : '') + randomBytes(32).toString('base64url')
     const verifier = randomBytes(32).toString('base64url')
     const { data, error } = await db.rpc('begin_google_ads_oauth', {
       p_org_id: orgId, p_actor_id: actorId, p_revision: saved.revision, p_verifier: verifier,
@@ -62,11 +68,11 @@ export async function POST(request: NextRequest) {
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth')
     url.search = new URLSearchParams({
       client_id: saved.app.clientId, response_type: 'code', redirect_uri: callbackUrl.href,
-      scope: GOOGLE_ADS_SCOPE, access_type: 'offline', prompt: 'consent select_account', state,
+      scope: analytics ? GA4_SCOPE : GOOGLE_ADS_SCOPE, access_type: 'offline', prompt: 'consent select_account', state,
       code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url'),
     }).toString()
     const response = NextResponse.json({ authorizationUrl: url.href }, { headers: { 'Cache-Control': 'no-store' } })
-    response.cookies.set(GOOGLE_ADS_STATE_COOKIE, state, {
+    response.cookies.set(analytics ? GA4_STATE_COOKIE : GOOGLE_ADS_STATE_COOKIE, state, {
       httpOnly: true, sameSite: 'lax', secure: callbackUrl.protocol === 'https:', path: GOOGLE_ADS_CALLBACK,
       maxAge: GOOGLE_ADS_STATE_MAX_AGE,
     })

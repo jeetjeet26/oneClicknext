@@ -1,0 +1,14 @@
+-- Hash and cite only the eligible public community name in response approvals.
+-- Update only the implementation. The public SECURITY DEFINER wrapper
+-- continues to enforce brain_can(actor, property, 'manage').
+create or replace function public._brain_reviewflow_response_context(p_property_id uuid,p_actor_id uuid,p_review_id uuid) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare source public.reviews;property public.properties;config jsonb;analysis jsonb;context jsonb;responses jsonb;begin
+ if not exists(select 1 from public.properties p join public.profiles u on u.org_id=p.org_id where p.id=p_property_id and u.id=p_actor_id) then return '{"state":"forbidden"}';end if;
+ select * into source from public.reviews where id=p_review_id and property_id=p_property_id for share;if not found then return '{"state":"not_found"}';end if;
+ select * into property from public.properties where id=p_property_id for share;
+ select jsonb_build_object('propertyPersonality',property_personality,'defaultTone',default_tone) into config from public.reviewflow_config where property_id=p_property_id;
+ select jsonb_build_object('id',a.id,'sourceVersion',a.source_version,'policyClass',a.policy_class,'riskClass',a.risk_class,'confidence',a.confidence,'isUrgent',a.is_urgent) into analysis from public.review_analyses a where a.review_id=p_review_id and a.property_id=p_property_id and a.source_version=source.source_version and a.status in('completed','manual_review_required') order by a.analysis_version desc limit 1;
+ context:=jsonb_build_object('review',jsonb_build_object('id',source.id,'sourceVersion',source.source_version,'reviewText',source.review_text,'rating',source.rating,'reviewerName',source.reviewer_name,'platform',source.platform,'sentiment',source.sentiment,'topics',source.topics,'isUrgent',source.is_urgent),'property',jsonb_build_object('id',property.id,'orgId',property.org_id,'name',public.community_public_name(p_property_id),'brandVoice',public.reviewflow_inherited_voice(p_property_id)->>'voice','targetAudience',property.target_audience,'websiteUrl',property.website_url),'configuration',config,'analysis',analysis);
+ select coalesce(jsonb_agg(jsonb_build_object('id',d.id,'version',d.version,'status',d.status,'contentHash',coalesce(d.content_hash,public.crm_configuration_hash(to_jsonb(d.response_text))),'legacy',d.source_version is null) order by d.id),'[]'::jsonb) into responses from public.review_responses d where d.review_id=p_review_id and d.property_id=p_property_id and d.superseded_at is null and d.status in('draft','approved');
+ return jsonb_build_object('state','ready','context',context,'contextHash',public.crm_configuration_hash(context),'pendingResponses',responses,'responseSetHash',public.crm_configuration_hash(responses));
+end$$;

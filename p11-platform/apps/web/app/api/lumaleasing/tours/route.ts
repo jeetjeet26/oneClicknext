@@ -1,3 +1,4 @@
+import { lumaPublicName } from '@/utils/lumaleasing/identity'
 import { admitLumaRead } from '@/utils/services/luma-public-read'
 import {
 badRequest,
@@ -330,7 +331,7 @@ async function handlePost(req: NextRequest) {
       address?: unknown
       website_url?: string 
     } | null = propertyData || null;
-    const propertyName = property?.name || 'Property Tour';
+    const propertyName = await lumaPublicName(supabase,propertyId).catch(()=>null) || 'Property Tour';
     const propertyAddress = formatPropertyAddress(property?.address);
 
     // Get slot info (if slot-based booking) or use direct date/time

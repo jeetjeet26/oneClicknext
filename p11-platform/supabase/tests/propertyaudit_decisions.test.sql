@@ -39,6 +39,7 @@ insert into st values('request',pg_temp.run_request());insert into st values('re
 select pg_temp.check_it((select v->>'expectedExecutions'='1'from st where k='requested'),'exact run queued');
 select pg_temp.check_it(pg_temp.command(307,(select v from st where k='request'))->>'state'='replayed','run request lost reply cannot duplicate calls');
 insert into st values('run',pg_temp.read_it('run',(select(v#>>'{runIds,0}')::uuid from st where k='requested')));
+select pg_temp.check_it((select snapshot#>>'{property,name}'=public.community_public_name(pg_temp.i(201)) from public.geo_execution_jobs where run_id=(select(v#>>'{runIds,0}')::uuid from st where k='requested')),'worker context matches the reviewed public name');
 select pg_temp.check_it((select v#>>'{items,0,query,text}'='Reviewed revised question'from st where k='run'),'worker receives captured query wording');
 select pg_temp.check_it(not exists(select 1 from public.geo_execution_jobs j join public.geo_runs r on r.id=j.run_id where r.property_id=pg_temp.i(201)and r.measurement_mode<>'local_fixture'),'only isolated fixture work exists');
 select pg_temp.check_it(pg_temp.run_change(308,'run_archive')->>'state'='run_open','running work cannot be hidden through archive');
@@ -140,6 +141,9 @@ select pg_temp.check_it(pg_temp.read_it('crawl',pg_temp.i(703),103)->>'state'='f
 select pg_temp.check_it(pg_temp.read_it('crawl',pg_temp.i(703))#>'{source,lease_token}'is null,'crawl read never exposes lease token');
 select pg_temp.check_it((select bool_and(not training_eligible)from public.shared_action_events where property_id=pg_temp.i(201)),'worker and human decisions remain training ineligible');
 
+select pg_temp.check_it(pg_temp.query_change(9001,'query_edit',pg_temp.query_fields('What is TEST - Example (Onboarding QA)?'))->>'state'='saved','old internal wording may be retained for correction');
+select pg_temp.check_it(pg_temp.command(9002,pg_temp.run_request())->>'state'='internal_audit_question','internal wording cannot start a paid measurement');
+select pg_temp.check_it(not exists(select 1 from public.geo_runs where operator_request_id=pg_temp.i(9002)),'rejected internal questions do not create a job');
 insert into public.geo_queries(property_id,text,type,is_active)select pg_temp.i(201),'Bulk question '||n,'faq',false from generate_series(1,1205)n;
 select pg_temp.check_it(pg_temp.read_it('queries')->>'count'='1206','query inventory complete beyond API row cap');
 select pg_temp.check_it(jsonb_array_length(pg_temp.read_it('queries',null,101,1200)->'items')=6,'last query page reachable');

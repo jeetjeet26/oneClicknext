@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback,useEffect,useRef,useState } from 'react'
+import { fileDigest, postOriginal } from '@/utils/knowledge/file-client'
+import type { DesignReference } from '@/utils/siteforge/packages/reference'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { PackageProgress } from './PackageProgress'
@@ -13,15 +15,21 @@ import { Download,Loader2,Sparkles } from 'lucide-react'
 import type { PackageSourceSummary,PackageSummary } from '@/utils/siteforge/packages/contracts'
 
 type View={jobs:PackageSummary[];source:PackageSourceSummary;configured:boolean}
-const labels:Record<PackageSummary['state'],string>={queued:'Waiting to begin',preparing:'Gathering property information',starting:'Starting Astra',generating:'Designing, building and reviewing your website',packaging:'Reviewing design and checking the website',ready:'Website package ready',failed:'Build needs attention',uncertain:'Build status needs confirmation'}
+const labels:Record<PackageSummary['state'],string>={queued:'Waiting to begin',preparing:'Gathering property information',starting:'Starting the build',generating:'Designing, building and reviewing your website',packaging:'Reviewing design and checking the website',ready:'Website package ready',failed:'Build needs attention',uncertain:'Build status needs confirmation'}
 const active=(job:PackageSummary)=>!['ready','failed'].includes(job.state)
 export function SiteForgePackages({propertyId,packageId}:{propertyId:string;packageId?:string}) {
   const router=useRouter()
   const [view,setView]=useState<View|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
   const [target,setTarget]=useState<'wordpress'|'standalone'>('wordpress'),[notes,setNotes]=useState('')
   const [audience,setAudience]=useState(''),[action,setAction]=useState(''),[reference,setReference]=useState('')
-  const instructions=websiteInstructions({audience,action,reference,notes})
-  useUnsavedChanges(Boolean(instructions))
+  const [attachment, setAttachment] = useState<File|null>(null)
+  const [confirmed, setConfirmed] = useState(false)
+  const savedReference = useRef<{file:File;reference:DesignReference}|null>(null)
+  const [featured, setFeatured] = useState('')
+  const media = view?.source.media?.find(asset=>asset.id===featured)
+  const blocked = Boolean(view?.source.blockers?.length)
+  const instructions=websiteInstructions({audience,action,reference,notes:[notes,media && 'Feature the approved '+media.role+' image “'+media.name+'” (asset '+media.id+').'].filter(Boolean).join('\n')})
+  useUnsavedChanges(Boolean(instructions || attachment))
   const checkDelivery=!!view?.jobs.some(job=>job.target==='wordpress' && job.state==='ready' && (!packageId || job.id===packageId))
   const delivery=useDeliveryView(propertyId,checkDelivery)
   const selectedDelivery=deliveryForJob(delivery.view,packageId??'')
@@ -64,16 +72,23 @@ export function SiteForgePackages({propertyId,packageId}:{propertyId:string;pack
   },[runningId,runningState,propertyId,load])
   async function generate(event:React.FormEvent) {
     event.preventDefault()
-    if(!instructions || instructions.length>8000 || busy || running || !view?.configured || (packageId && !parent))return
+    if((attachment && !confirmed) || blocked || !instructions || instructions.length>8000 || busy || running || !view?.configured || (packageId && !parent))return
     setBusy(true);setError('')
-    const body={propertyId,target:parent?.target??target,instructions,parentId:parent?.id??null}
-    const key=JSON.stringify(body)
-    if(request.current?.key!==key)request.current={key,id:crypto.randomUUID()}
     try {
+      if (attachment && savedReference.current?.file!==attachment) {
+        if(attachment.size>4_000_000 || !attachment.size)throw new Error('Choose a design file up to 4 MB.')
+        const hash=await fileDigest(await attachment.arrayBuffer())
+        const saved=await postOriginal(propertyId,attachment,attachment.name,'Private website design reference',null)
+        if(saved.fileState!=='stored')throw new Error('Your reference upload is incomplete. Check Community files before trying again.')
+        savedReference.current={file:attachment,reference:{fileId:saved.fileId,hash,confirmed:true}}
+      }
+      const body={propertyId,target:parent?.target??target,instructions,parentId:parent?.id??null,...(attachment?{designReference:savedReference.current?.reference}:{})}
+      const key=JSON.stringify(body)
+      if(request.current?.key!==key)request.current={key,id:crypto.randomUUID()}
       const response=await fetch('/api/siteforge/packages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'generate',requestId:request.current!.id,...body})})
       const data=await response.json()
       if(!response.ok)throw new Error(data.error)
-      await load();request.current=null;setNotes('');setAudience('');setReference('');setAction('');router.push(versionUrl(data.id))
+      await load();request.current=null;savedReference.current=null;setAttachment(null);setConfirmed(false);setFeatured('');setNotes('');setAudience('');setReference('');setAction('');router.push(versionUrl(data.id))
     }catch(e){setError(e instanceof Error?e.message:'This request could not be confirmed. Retry to check the same saved request.')}
     finally{setBusy(false)}
   }
@@ -97,6 +112,7 @@ export function SiteForgePackages({propertyId,packageId}:{propertyId:string;pack
         <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-5"><p className="text-sm text-indigo-700">{view.source.name}</p><h3 className="mt-1 text-lg font-semibold">{versionName(selected)}</h3><p role="status" className="mt-2 text-sm">{selected.target==='wordpress'&&selected.state==='ready'?selectedDelivery.status:labels[selected.state]}</p>{selected.state!=='ready'?<PackageProgress state={selected.state}/>:null}</div>
         {selected.parent_id?<p className="text-sm text-gray-600">Revision of <Link href={versionUrl(selected.parent_id)} className="underline">an earlier version</Link>.</p>:null}
         {selected.error_message?<p role="alert" className="text-sm text-red-800">{selected.error_message}</p>:null}
+        {selected.state==='failed'&&<Link href="/dashboard/siteforge#new-website" className="console-action">Review the inputs and start a new build</Link>}
         {selected.source_hash!==view.source.hash?<p className="text-sm text-amber-800">Saved property information has changed. Your next version will include it.</p>:null}
         {selected.state==='ready'?<div className="flex flex-wrap gap-4 text-sm"><a href="#package-notes" className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white">Request changes</a><a href={`/api/siteforge/packages?propertyId=${propertyId}&downloadId=${selected.id}`} download className="inline-flex items-center gap-2 rounded-lg border px-4 py-2"><Download className="h-4 w-4"/>Download package</a></div>:null}
         <details className="rounded-lg border p-4 text-sm"><summary className="cursor-pointer font-medium">Request used for this version</summary><p className="mt-3 whitespace-pre-wrap text-gray-600">{selected.instructions}</p></details>
@@ -119,6 +135,15 @@ export function SiteForgePackages({propertyId,packageId}:{propertyId:string;pack
       ].map(([label,value])=><div key={label} className="rounded-xl bg-stone-50 p-4"><p className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</p><p className="mt-1 text-sm font-medium text-gray-900">{value}</p></div>)}</div>
       <div className="mt-4 flex flex-wrap gap-4 text-sm"><Link href="/dashboard/community?section=facts" className="underline">Review community facts</Link><Link href="/dashboard/siteforge/direction" className="underline">Review website design direction</Link></div>
       {view.source.direction ? <p className="mt-3 text-sm text-gray-600">Design direction: {view.source.directionName??'Approved direction'} · {view.source.directionSource==='website'?'Approved website direction':'Reusable property design brief'}. This is the direction used for the next build.</p> : null}
+      {blocked && <div role="alert" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+        <h4 className="font-medium">Resolve these files before starting the build</h4>
+        <ul className="mt-2 list-disc space-y-2 pl-5">{view.source.blockers?.map(message=><li key={message}>{message}</li>)}</ul>
+        <div className="mt-3 flex flex-wrap gap-4">
+          <Link className="underline" href={`/dashboard/community?propertyId=${propertyId}&section=floorplans`} target="_blank">Review floor plans</Link>
+          <Link className="underline" href={`/dashboard/community?propertyId=${propertyId}&section=files&setupPanel=upload#upload-original`} target="_blank">Upload an original</Link>
+          <button type="button" className="underline" disabled={busy} onClick={()=>{setError('');void load().catch(e=>setError(e.message))}}>Check again</button>
+        </div>
+      </div>}
       {view.source.warnings.length ? <div className="mt-4 rounded-lg border border-amber-200 p-3 text-sm text-amber-900"><p className="font-medium">Information to review ({view.source.warnings.length})</p><ul className="mt-2 list-disc space-y-1 pl-5">{view.source.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul></div> : null}
       </section>
       {running?<p role="status" className="mt-4 rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900">A website build is in progress. <Link href={versionUrl(running.id)} className="underline">View its progress</Link> before requesting another version.</p>:null}
@@ -127,7 +152,7 @@ export function SiteForgePackages({propertyId,packageId}:{propertyId:string;pack
       {parent?<PackagePreview url={previewUrl} isWordPress={parent.target==='wordpress'}/>:null}
       <form onSubmit={generate} className="min-w-0 space-y-4 rounded-xl border border-gray-200 bg-white p-5 lg:sticky lg:top-24">
         <h3 className="text-lg font-semibold">{parent?'Request changes to this version':'Create a new website'}</h3>
-        {parent?<p className="text-sm leading-6 text-gray-600">Browse the preview, then describe the page and changes you want. Astra creates a new version from this package and keeps the rest of the design. Direct WordPress edits are not imported.</p>:null}
+        {parent?<p className="text-sm leading-6 text-gray-600">Browse the preview, then describe the page and changes you want. SiteForge creates a new version from this package and keeps the rest of the design. Direct WordPress edits are not imported.</p>:null}
         {!parent && <>
           <p className="text-sm text-gray-600">WordPress supports staging and publication through connected destinations. Standalone sites are downloaded for review and uploaded separately.</p>
           <div className="grid gap-4 md:grid-cols-2">
@@ -142,11 +167,25 @@ export function SiteForgePackages({propertyId,packageId}:{propertyId:string;pack
             <input className="mt-1 w-full rounded-lg border p-3" value={reference} maxLength={1000} disabled={busy||!!running} onChange={e=>setReference(e.target.value)} placeholder="A site or style you like, and why"/>
           </label>
         </>}
+        <div className="space-y-2 text-sm">
+          <label className="block font-medium">Design reference (optional)
+            <input type="file" accept=".pdf,.png,.jpg,.jpeg" className="mt-2 block w-full rounded-lg border p-2" disabled={busy||!!running}
+              onChange={event=>{setAttachment(event.target.files?.[0]??null);setConfirmed(false)}}/>
+          </label>
+          <p className="text-gray-600">Use a PDF or a PNG or JPEG export from Figma up to 4 MB. The builder can use the layout and visual style. Only approved community information and media can appear on the site.</p>
+          {attachment && <label className="flex gap-2"><input type="checkbox" checked={confirmed} disabled={busy} onChange={event=>setConfirmed(event.target.checked)}/>I can save this reference privately in Community files and share it with the website generator for this build.</label>}
+        </div>
+        {!!view.source.media?.length && <label className="block text-sm font-medium">Featured image from approved media (optional)
+          <select className="mt-1 block w-full rounded-lg border p-3" disabled={busy||!!running} value={media?.id??''} onChange={e=>setFeatured(e.target.value)}>
+            <option value="">Choose automatically</option>
+            {view.source.media.map(asset=><option key={asset.id} value={asset.id}>{asset.name} · {asset.role}</option>)}
+          </select>
+        </label>}
         {!parent?<div><label htmlFor="package-target" className="block text-sm font-medium text-gray-800">Website format</label><select id="package-target" value={target} disabled={busy||Boolean(running)} onChange={e=>setTarget(e.target.value as 'wordpress'|'standalone')} className="mt-1 w-full rounded-lg border border-gray-300 bg-white p-3 sm:max-w-sm"><option value="wordpress">WordPress — editable by your team</option><option value="standalone">Standalone website — ready to upload</option></select></div>:null}
-        <div><label htmlFor="package-notes" className="block text-sm font-medium text-gray-800">{parent?'What should change?':'What would you like to create?'}</label><textarea id="package-notes" value={notes} onChange={e=>setNotes(e.target.value)} required={!!parent} maxLength={8000} rows={parent?7:4} disabled={busy||Boolean(running)} placeholder={parent?"Tell Astra which page to change, what to change, and what to keep. For example: On Community, shorten the introduction and add a neighborhood section. Keep the colors, fonts and other pages unchanged.":"Describe the style, pages and priorities. Saved property information is included automatically."} className="mt-1 w-full rounded-lg border border-gray-300 p-3 text-sm"/></div>
+        <div><label htmlFor="package-notes" className="block text-sm font-medium text-gray-800">{parent?'What should change?':'What would you like to create?'}</label><textarea id="package-notes" value={notes} onChange={e=>setNotes(e.target.value)} required={!!parent} maxLength={8000} rows={parent?7:4} disabled={busy||Boolean(running)} placeholder={parent?"Specify which page to change, what to change, and what to keep. For example: On Community, shorten the introduction and add a neighborhood section. Keep the colors, fonts and other pages unchanged.":"Describe the style, pages and priorities. Saved property information is included automatically."} className="mt-1 w-full rounded-lg border border-gray-300 p-3 text-sm"/></div>
         {instructions.length>8000?<p role="alert">Shorten the brief by {instructions.length-8000} characters.</p>:!instructions?<p className="text-sm text-gray-600">{parent?'Describe the change to request a new version.':'Add an audience, action, reference or instructions to get started.'}</p>:null}
-        <div className="flex flex-wrap items-center gap-4"><button type="submit" disabled={busy||Boolean(running)||!view.configured||!instructions||instructions.length>8000} className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-5 py-3 text-sm font-medium text-white disabled:opacity-50">{busy?<Loader2 className="h-4 w-4 animate-spin"/>:<Sparkles className="h-4 w-4"/>}{parent?'Generate new version':'Generate website'}</button><p className="text-xs text-gray-500">Builds may take several minutes. You can leave this page and return.</p></div>
-        {!view.configured?<p className="text-sm text-amber-800">Astra needs to be connected on this server before you can generate a website.</p>:null}
+        <div className="flex flex-wrap items-center gap-4"><button type="submit" disabled={!!attachment&&!confirmed||blocked||busy||Boolean(running)||!view.configured||!instructions||instructions.length>8000} className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-5 py-3 text-sm font-medium text-white disabled:opacity-50">{busy?<Loader2 className="h-4 w-4 animate-spin"/>:<Sparkles className="h-4 w-4"/>}{parent?'Generate new version':'Generate website'}</button><p className="text-xs text-gray-500">Builds may take several minutes. You can leave this page and return.</p></div>
+        {!view.configured?<p className="text-sm text-amber-800">Website generation is unavailable. Ask your administrator to check the connection.</p>:null}
       </form>
       </div>
       {parent?.target==='wordpress'?<section id="publication" className="mt-6 rounded-xl border p-4"><h3 className="font-medium">Staging and publication</h3>

@@ -9,6 +9,8 @@ const inputClass = 'w-full rounded-lg border border-border bg-background px-3 py
 const buttonClass = 'rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50'
 
 type Setup = {
+  analyticsAuthorizedAt: string | null
+  analyticsUnavailable: boolean
   appConfigured: boolean
   authorized: boolean
   legacyConfigured: boolean
@@ -30,12 +32,17 @@ const callbackMessages: Record<string, string> = {
 async function requestSetup<T>(options: RequestInit = {}): Promise<T> {
   const response = await fetch(endpoint, { cache: 'no-store', ...options })
   const result = await response.json()
+  if (response.status === 403) throw new Error('Only a platform operator can authorize shared providers.')
   if (!response.ok) throw new Error(result.error || 'Google Ads setup could not be loaded.')
   return result
 }
 
 function AgencyAdvertisingPanel() {
-  const callback = useSearchParams().get('googleAds')
+  const params = useSearchParams()
+  const callback = params.get('googleAds')
+  const analytics = params.get('analytics')
+  const [verification, setVerification] = useState('')
+  const [restricted, setRestricted] = useState(false)
   const [setup, setSetup] = useState<Setup>()
   const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState('')
@@ -47,7 +54,10 @@ function AgencyAdvertisingPanel() {
     requestSetup<Setup>({ signal: controller.signal }).then(data => {
       if (!controller.signal.aborted) setSetup(data)
     }).catch((failure: Error) => {
-      if (!controller.signal.aborted) setError(failure.message)
+      if (!controller.signal.aborted) {
+        setRestricted(failure.message.startsWith('Only a platform operator'))
+        setError(failure.message)
+      }
     })
     return () => controller.abort()
   }, [attempt])
@@ -78,14 +88,29 @@ function AgencyAdvertisingPanel() {
     }
   }
 
-  async function authorize() {
+  async function verifyManager() {
+    setBusy(true)
+    setVerification('')
+    try {
+      const response = await fetch('/api/integrations/google-ads/accounts', { cache: 'no-store' })
+      const data = await response.json()
+      if (!response.ok || !data.configured || !Array.isArray(data.accounts)) throw Error()
+      setVerification('Google Ads responded. Available advertisers · ' + data.accounts.length + '. Check the latest import for each community.')
+    } catch {
+      setVerification('Could not verify access. Reauthorize the agency manager, then check access again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function authorize(provider: 'ads' | 'analytics' = 'ads') {
     setBusy(true)
     setError('')
     try {
       const { authorizationUrl } = await requestSetup<{ authorizationUrl: string }>({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'authorize' }),
+        body: JSON.stringify({ action: provider === 'analytics' ? 'authorizeAnalytics' : 'authorize' }),
       })
       window.location.assign(authorizationUrl)
     } catch (failure) {
@@ -94,7 +119,12 @@ function AgencyAdvertisingPanel() {
     }
   }
 
-  const message = callback ? callbackMessages[callback] : undefined
+  const message = callback && Object.hasOwn(callbackMessages, callback) ? callbackMessages[callback] : undefined
+  if (restricted) return <section className="mx-auto max-w-4xl space-y-4 p-6">
+    <h1 className="text-2xl font-semibold">Agency advertising</h1>
+    <p>{error} Open Data imports to check this community’s accounts or copy a setup request for your operator.</p>
+    <Link href="/dashboard/pipelines#connections" className="underline">Open Data imports</Link>
+  </section>
   return (
     <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
       <h1 className="text-2xl font-semibold">Agency advertising</h1>
@@ -112,7 +142,7 @@ function AgencyAdvertisingPanel() {
         }}>Retry</button>}
         {setup && <>
           {setup.authorized ? (
-            <p className="text-sm font-medium">Authorized manager {setup.managerId}</p>
+            <p className="text-sm font-medium">Saved Google Ads manager {setup.managerId}. Check access to confirm Google still accepts this connection.</p>
           ) : setup.appConfigured ? (
             <p className="text-sm">Manager {setup.managerId} is ready to authorize.</p>
           ) : setup.legacyConfigured ? (
@@ -138,6 +168,11 @@ function AgencyAdvertisingPanel() {
               <button type="submit" className={buttonClass} disabled={busy}>Save Google app</button>
             </form>
           )}
+          {(setup.authorized || setup.legacyConfigured) && <div className="space-y-2">
+            <button type="button" disabled={busy} onClick={() => void verifyManager()} className="text-sm underline">Check Google Ads access</button>
+            {verification && <p role="status" className="text-sm">{verification}</p>}
+            <p className="text-sm text-muted-foreground">If authorization expired, reconnect once for all linked communities. Active accounts resume on the next scheduled check with up to 30 days of catch-up. Check the dates saved for each community to identify remaining gaps.</p>
+          </div>}
           {setup.appConfigured && !editing && <div className="flex flex-wrap items-center gap-4">
             <button type="button" className={buttonClass} disabled={busy} onClick={() => void authorize()}>
               {setup.authorized ? 'Reauthorize Google Ads' : 'Authorize Google Ads'}
@@ -147,6 +182,25 @@ function AgencyAdvertisingPanel() {
           </div>}
         </>}
       </section>
+      {setup && <section id="analytics" aria-labelledby="agency-ga4" className="space-y-4 rounded-xl border border-border bg-card p-5">
+        <h2 id="agency-ga4" className="text-xl font-semibold">Google Analytics 4</h2>
+        <p className="text-sm">Use a separate read-only connection for website traffic. Enable the Google Analytics Admin and Data APIs on the same Google Cloud app, then choose an account with access to the communities you manage.</p>
+        {analytics && <p role={analytics === 'connected' ? 'status' : 'alert'} className="text-sm">
+          {analytics === 'connected' ? 'Google Analytics is connected. Link a property in Data imports.'
+            : analytics === 'empty' ? 'No Analytics properties were found. Choose a Google account with access.'
+              : 'Analytics authorization did not finish. Check Google account permissions and the Analytics APIs, then try again.'}
+        </p>}
+        {!setup.appConfigured ? <p>Save the agency Google app above first.</p> : <>
+          {setup.analyticsUnavailable && <p role="alert">The saved Analytics status is unavailable. Refresh this page before reconnecting.</p>}
+          {setup.analyticsAuthorizedAt && <p className="text-sm">Saved authorization · {new Date(setup.analyticsAuthorizedAt).toLocaleString()}. Reconnecting updates all linked Analytics properties.</p>}
+          <div className="flex flex-wrap items-center gap-4">
+            <button type="button" className={buttonClass} disabled={busy || setup.analyticsUnavailable} onClick={() => void authorize('analytics')}>
+              {setup.analyticsAuthorizedAt ? 'Reauthorize Google Analytics' : 'Authorize Google Analytics'}
+            </button>
+            {setup.analyticsAuthorizedAt && <Link className="text-sm underline" href="/dashboard/pipelines#connections">Link an Analytics property</Link>}
+          </div>
+        </>}
+      </section>}
     </div>
   )
 }

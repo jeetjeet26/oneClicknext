@@ -1,5 +1,6 @@
 'use client'
 
+import { faqPairs } from '@/utils/knowledge/presentation'
 import type {MaterialDetail} from '@/utils/knowledge/material-contracts'
 import { useEffect, useState } from 'react'
 import { factSchema, fieldRegistry, type Document } from '@/utils/intelligence/contracts'
@@ -7,6 +8,15 @@ import { factSchema, fieldRegistry, type Document } from '@/utils/intelligence/c
 type SavedSource={
   material:MaterialDetail
   source:{audience:string;review_status:string;allowed_uses:string[];purposes:string[];review_after:string;expires_at:string|null}
+}
+
+// A legacy file path is evidence, never authorization to open a brand book.
+// Resolve the destination from the current record, not from untrusted text.
+const brandPdf = /(https?:\/\/[^\s/"'<>]+\/storage\/v1\/object\/public\/brand-assets\/[^\s"'<>?#]+?\.pdf\b(?:[?#][^\s"'<>]*)?)/i
+function displayedFact(text:string,propertyId:string) {
+  return text.split(brandPdf).map((part,index)=>index%2
+    ? <a key={index} className="underline" href={'/dashboard/brandforge/'+encodeURIComponent(propertyId)}>Open Brand Book</a>
+    : part)
 }
 
 function LinkedSource({evidence,propertyId,value,blocked}:{evidence:SavedSource;propertyId:string;value:string;blocked:boolean}){
@@ -18,7 +28,7 @@ function LinkedSource({evidence,propertyId,value,blocked}:{evidence:SavedSource;
   return <div className="space-y-2 rounded-lg border p-3 text-sm">
     <strong>{version.title}</strong> · {version.created_at.slice(0,10)}
     <p>{match<0?'Source preview · check the wording':'Matching source text'}</p>
-    <blockquote className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words border-l-2 pl-3">{start>0?'…':''}{excerpt}{start+excerpt.length<version.content.length?'…':''}</blockquote>
+    <blockquote className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words border-l-2 pl-3">{start>0?'…':''}{displayedFact(excerpt,propertyId)}{start+excerpt.length<version.content.length?'…':''}</blockquote>
     <p>{source.audience==='public'?'Public':'Internal'} · {source.allowed_uses.join(', ')} · {source.purposes.join(', ')} · Review by {source.review_after.slice(0,10)}</p>
     <div className="flex flex-wrap gap-3">
       {fileOrigin&&<a className="underline" href={base+'&knowledgeFile='+fileOrigin.fileId+'&knowledgeExtraction='+fileOrigin.extractionId}>{fileOrigin.fileName} · Open extraction</a>}
@@ -55,6 +65,7 @@ export function FactEvidence({record, canApprove, busy, onApprove}:{
   },[propertyId,evidenceId,hash,inspecting])
   if (!parsed.success) return <p role="alert">Review the saved value, source and dates before approving this fact.</p>
   const fact=parsed.data
+  const questions = fact.field === 'faqs' ? faqPairs(fact.value) : []
   const timestamp=new Date().toISOString()
   const today=timestamp.slice(0,10)
   const source=evidence?.source
@@ -67,10 +78,18 @@ export function FactEvidence({record, canApprove, busy, onApprove}:{
   const sensitive=fact.visibility==='public'||fact.effectiveTo!==null||['fees','offers','concessions','events'].includes(fact.field)||fact.origin==='ai_suggested'
   const name=fieldRegistry[fact.field][0]
   return <div className="mt-3 space-y-3">
-    <p className="whitespace-pre-wrap break-words text-base">{fact.value}</p>
+    {questions.length ? <dl className="space-y-3">
+      {questions.map(({question,answer},index)=><div key={index} className="whitespace-pre-wrap break-words">
+        <dt className="font-medium">{displayedFact(question,propertyId)}</dt><dd className="mt-1">{displayedFact(answer,propertyId)}</dd>
+      </div>)}
+    </dl> : <p className="whitespace-pre-wrap break-words text-base">{displayedFact(fact.value,propertyId)}</p>}
     <dl className="grid gap-3 rounded-lg bg-muted p-3 text-sm sm:grid-cols-2">
       <div><dt className="text-muted-foreground">Source · {fact.origin==='ai_suggested'?'AI suggestion':fact.origin==='client'?'Client':fact.origin==='import'?'Imported':'Team'}</dt>
-        <dd className="break-words">{fact.sourceUrl?<a href={fact.sourceUrl} className="underline" target="_blank" rel="noopener noreferrer">{fact.source} ↗</a>:fact.source} · {fact.observedAt}</dd>
+        <dd className="break-words">{brandPdf.test(fact.sourceUrl)
+          ? displayedFact(fact.sourceUrl,propertyId)
+          : fact.sourceUrl&&!brandPdf.test(fact.source)
+            ? <a href={fact.sourceUrl} className="underline" target="_blank" rel="noopener noreferrer">{fact.source} ↗</a>
+            : displayedFact(fact.source,propertyId)} · {fact.observedAt}</dd>
       </div>
       <div><dt className="text-muted-foreground">Audience after approval</dt><dd>{{public:'Public · eligible for website and client view',portal:'Client portal and team',internal:'Internal team only'}[fact.visibility]}</dd></div>
       <div><dt className="text-muted-foreground">Effective dates</dt><dd>{fact.effectiveFrom||'Start unspecified'} – {fact.effectiveTo||'No end date'}</dd></div>

@@ -76,7 +76,7 @@ describe('Luma public config route', () => {
   })
 
   it.each([{logo:'https://example.com/logo.png',failure:false},{logo:null,failure:false},{logo:null,failure:true}])('returns current logo eligibility or a failed read (%j)', async ({logo,failure}) => {
-    createServiceClientMock.mockReturnValue({rpc:vi.fn().mockResolvedValue({data:failure?null:{url:logo},error:failure?{message:'Fixture unavailable'}:null}),
+    createServiceClientMock.mockReturnValue({rpc:vi.fn().mockImplementation(async (name:string) => name==='community_public_name' ? {data:'The Beacon',error:null} : {data:failure?null:{url:logo},error:failure?{message:'Fixture unavailable'}:null}),
       from: vi.fn((table: string) => {
         if (table === 'lumaleasing_config') {
           return {
@@ -108,7 +108,7 @@ describe('Luma public config route', () => {
                     },
                     timezone: 'UTC',
                     property_id:'fixture-property',is_active: true,
-                    properties: { id: 'property-1', name: 'The Beacon' },
+                    properties: { id: 'property-1', name: 'TEST - The Beacon (QA)' },
                   },
                   error: null,
                 }),

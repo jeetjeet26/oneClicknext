@@ -8,6 +8,10 @@ const reference = z.string().trim().max(2000).refine(value => {
 }, 'Use a complete HTTP or HTTPS address without credentials.')
 const email = z.union([z.literal(''), z.email().max(500)])
 const date = z.union([z.literal(''), z.iso.date()])
+export const WEBSITE_TYPES = {
+  new: 'New website', redesign: 'Redesign an existing site', update: 'Update an existing site',
+  landing_page: 'Landing page', none: 'No website work',
+} as const
 export const SETUP_PRODUCTS = {
   website: 'Website', leads: 'Leads and tours', messaging: 'Property conversations',
   creative: 'Creative and brand', intelligence: 'Property intelligence', reviews: 'Reviews and reputation', reporting: 'Client reporting',
@@ -35,7 +39,8 @@ export const intakeSchema = z.object({
   country: short, timezone: short.refine(v => { if (!v) return true; try { new Intl.DateTimeFormat('en', { timeZone: v }); return true } catch { return false } }, 'Choose a valid IANA timezone, such as America/Los_Angeles.'),
   canonicalName: short, aliases: text, ownershipEntity: short, managementCompany: short, market: short, submarket: short,
   products: z.array(z.enum(Object.keys(SETUP_PRODUCTS) as [keyof typeof SETUP_PRODUCTS, ...(keyof typeof SETUP_PRODUCTS)[]])).max(7).refine(v => new Set(v).size === v.length, 'Choose each product once.'),
-  setupOwner: short, launchTarget: date, successMetric: short, successTarget: short,
+  setupOwner: short, launchTarget: date, jobReference: z.string().trim().max(120, 'Use up to 120 characters for the job reference.').optional(),
+  websiteType: z.enum(['', 'new', 'redesign', 'update', 'landing_page', 'none']).optional(), successMetric: short, successTarget: short,
   publicContact: z.object({ name: short, phone: short, email, confirmed: z.boolean() }).strict().refine(v => !v.confirmed || (!!v.phone && !!v.email), 'Provide public phone and email before confirming their use.'),
   tourUrl: reference, applicationUrl: reference, officeHours: text,
   brandMode: z.enum(['', 'existing', 'new', 'later']), brandVoice: text, audience: text,

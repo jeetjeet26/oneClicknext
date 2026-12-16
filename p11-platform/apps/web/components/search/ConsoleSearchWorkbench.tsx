@@ -1,4 +1,5 @@
 'use client'
+import { saveSearchDecision, SearchRequestError } from '@/utils/search/recovery'
 import { formatWhen, humanize } from '@/utils/format/display'
 import { useCallback, useEffect, useRef, useState } from 'react'
 type Item = { key: string; id: string; kind: string; title: string; sourceHash: string }
@@ -103,7 +104,7 @@ export function ConsoleSearchWorkbench({
         },
       )
       const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Search could not be confirmed. Check its saved request.')
+      if (!response.ok) throw new SearchRequestError(data.error || 'Search could not be confirmed. Check its saved request.', response.status)
       return data
     },
     [propertyId],
@@ -166,13 +167,15 @@ export function ConsoleSearchWorkbench({
     const data = await request({ kind: 'command', id })
     if (!active.current) return
     const saved: Command = data.command
+    if (!saved || saved.id !== id || saved.result.actorId !== actorRef.current || saved.result.propertyId !== propertyId)
+      throw new Error('This search belongs to another account or community. Reload to refresh access.')
+    if (recovery) settle()
     setCommand(saved)
     setSource(data.source)
     setMessagePage(0)
     if (saved.result.status === 'searched') await loadResults(id)
     else if (saved.input.operation === 'search' || saved.result.status === 'cancelled') setResults(null)
     if (recovery) {
-      settle()
       setNotice('Saved search request recovered.')
       await loadHistory()
     }
@@ -181,11 +184,15 @@ export function ConsoleSearchWorkbench({
     const id = existingId || crypto.randomUUID()
     sessionStorage.setItem(storage.current, id)
     setPending(id)
-    const result: Result = await request({ id, ...input }, 'POST')
-    if (!active.current) return
+    const result = await saveSearchDecision<Result>(
+      () => request({ id, ...input }, 'POST'),
+      () => inspect(id, true),
+      () => { if (active.current) settle() },
+      !!existingId,
+    )
+    if (!result || !active.current) return
     await inspect(id)
     if (!active.current) return
-    settle()
     await loadHistory()
     if (result.status === 'narrow_query')
       setNotice(result.reason || 'More than 2,000 records match. Narrow the query or choose a search type.')
@@ -248,7 +255,7 @@ export function ConsoleSearchWorkbench({
       )}
       {pending && (
         <div className="space-y-2 rounded border border-amber-300 p-3">
-          <p>A previous search decision needs confirmation.</p>
+          <p>We couldn’t confirm the last request. Check its status before starting another search.</p>
           <div className="flex flex-wrap gap-2">
             <button
               className={button}

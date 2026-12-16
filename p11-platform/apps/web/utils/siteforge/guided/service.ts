@@ -797,9 +797,10 @@ export function createSiteForgeGuidedService(
     );
     if (documentIds.length) {
       const { data: documents, error } = await deps.client
-        .from("documents")
+        .from("knowledge_files")
         .select("id")
         .eq("property_id", state.propertyId)
+        .eq("state", "stored")
         .in("id", documentIds);
       if (
         error ||

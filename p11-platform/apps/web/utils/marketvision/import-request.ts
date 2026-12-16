@@ -14,7 +14,7 @@ export function parseImportRequest(value: unknown): Omit<MarketingImportRequest,
     throw new Error('Choose at least one supported ad channel.')
   }
   const channels = normalizeMarketingChannels(inputChannels)
-  if (!channels.length || channels.some(channel => !['google_ads', 'meta_ads'].includes(channel))) throw new Error('Only Google Ads and Meta Ads imports are supported.')
+  if (!channels.length || channels.some(channel => !['google_ads', 'meta_ads', 'ga4'].includes(channel))) throw new Error('Choose Google Ads, Meta Ads or Google Analytics 4.')
   const range = body.date_range === undefined ? 'LAST_7_DAYS' : body.date_range
   if (typeof range !== 'string' || !RANGES.includes(range)) throw new Error('Choose a supported date range.')
   return { property_id: body.property_id, job_id: body.job_id as string | undefined, channels: channels.sort(), date_range: range }

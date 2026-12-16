@@ -15,7 +15,7 @@ export default function SiteForgePage() {
         <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900">
           <Globe className="h-7 w-7 text-indigo-500" aria-hidden="true" />Website
         </h1>
-        <p className="mt-1 text-gray-700">SiteForge · Property websites, generated with Astra</p>
+        <p className="mt-1 text-gray-700">SiteForge · Build, review and publish community websites</p>
       </header>
       {loading ? (
         <p role="status" className="flex items-center gap-2 py-8 text-gray-600"><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />Loading your property…</p>

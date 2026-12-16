@@ -89,7 +89,7 @@ If Gmail is not in scope, leave `email_enabled = false` and skip.
 
 ## 5. Communication & Branding QA
 
-- [ ] Visit `/lumaleasing/demo?apiKey=<config.api_key>` (loads the same `lumaleasing.js` clients embed).
+- [ ] Sign in as an authorized operator and visit `/lumaleasing/demo?propertyId=<community-uuid>` (loads the same `lumaleasing.js` clients embed).
 - [ ] Confirm widget header shows correct `widget_name`, logo, primary color.
 - [ ] Confirm welcome message appears.
 - [ ] Confirm Online/Away dot reflects the configured business hours.

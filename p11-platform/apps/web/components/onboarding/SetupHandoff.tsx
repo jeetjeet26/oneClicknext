@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { intakeSchema, SOURCE_KINDS, SETUP_PRODUCTS, type SetupIntake, type SourcePlan } from '@/utils/property-setup/intake'
+import { intakeSchema, WEBSITE_TYPES, SOURCE_KINDS, SETUP_PRODUCTS, type SetupIntake, type SourcePlan } from '@/utils/property-setup/intake'
 
 export function propertyWorkflow(path: string, propertyId: string) {
   const url = new URL(path, 'https://local.invalid')
@@ -34,6 +34,8 @@ export function SetupHandoff({ propertyId }: { propertyId: string }) {
   if (!intake) return null
   return <section aria-label="Saved setup handoff" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 text-slate-900">
     <h2 className="text-lg font-semibold">Your setup plan</h2>
+    {intake.jobReference && <p>Job reference · {intake.jobReference}</p>}
+    {intake.websiteType && <p>Website work · {WEBSITE_TYPES[intake.websiteType]}</p>}
     <p>{intake.products.map(key => SETUP_PRODUCTS[key]).join(' · ') || 'Products have not been selected yet.'}</p>
     <p className="text-sm">Owner: {intake.setupOwner || 'Not assigned'} · Launch target: {intake.launchTarget || 'Not set'} · Review coordinator: {intake.reviewer || 'Not assigned'}</p>
     {(intake.successMetric || intake.successTarget) && <p>Success measure: {[intake.successMetric, intake.successTarget].filter(Boolean).join(' · ')}</p>}
@@ -45,7 +47,7 @@ export function SetupHandoff({ propertyId }: { propertyId: string }) {
       <p>{[source.provider, source.externalId, source.owner && `Owner: ${source.owner}`].filter(Boolean).join(' · ')}</p>
       <p>Observed: {source.observedAt || 'Unknown'} · Review by: {source.reviewAfter || 'Not set'} · Intended visibility: {source.visibility}</p>
       {source.notes && <p className="whitespace-pre-wrap">{source.notes}</p>}
-      <Link className="inline-block py-2 text-indigo-700 underline" href={propertyWorkflow(source.kind==='website'?href+'&captureFrom='+source.id:href, propertyId)}>{source.kind==='website'?'Read website after review':label}</Link>
+      <Link className="inline-block py-2 text-indigo-700 underline" href={propertyWorkflow(source.kind==='website'?href+'&captureFrom='+source.id:['google_drive','dropbox'].includes(source.kind)?href.replace('#connected-folders','&folderFrom='+source.id+'#connected-folders'):href, propertyId)}>{source.kind==='website'?'Read website after review':label}</Link>
     </li> })}</ul>
     <nav aria-label="Setup review workflows" className="flex flex-wrap gap-4 text-sm text-indigo-700 underline">
       <Link href={`/dashboard/properties/${propertyId}/edit`}>Edit setup and source references</Link>

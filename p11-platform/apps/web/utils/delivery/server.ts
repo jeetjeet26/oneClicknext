@@ -41,7 +41,12 @@ export async function deliveryRpc(name: string, args: Record<string, unknown>) {
   ).rpc(name, args);
   if (error || !data)
     throw new PortalError(
-      "The saved result could not be confirmed. Check this request before retrying.",
+      name === "read_delivery_workspace" ? "We couldn’t load the reports and inquiry outcomes. Refresh to try again." :
+      name === "read_delivery_report" ? "This report’s saved data couldn’t be loaded. Refresh the report before reviewing it." :
+      name === "read_delivery_receipt" ? "We couldn’t check the earlier change. Please check again." :
+      (args.p_input as {operation?:string} | undefined)?.operation === "report_draft"
+        ? "We couldn’t confirm the monthly draft. Check its status below to retry without creating a duplicate."
+        : "We couldn’t confirm this change. Check its status below.",
       503,
     );
   if (

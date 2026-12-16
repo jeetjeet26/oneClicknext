@@ -26,12 +26,12 @@ begin
  perform pg_temp.check((select status='toured' and crm_sync_status='pending' from public.leads where id=l),'lead and CRM handoff saved');
  perform pg_temp.check((select count(*)=1 from public.lead_activities where lead_id=l and type='tour_completed'),'one activity');
  perform pg_temp.check((select count(*)=1 and max(score_weight)=35 from public.lead_engagement_events where lead_id=l),'one weighted event');
- perform pg_temp.check((select count(*)=1 from public.lead_scores where lead_id=l),'score recalculated');
+ perform pg_temp.check((select count(*)=2 from public.lead_scores where lead_id=l),'completion adds one score after initial scoring');
  perform pg_temp.check(r->'outcome'->>'followup_state'='configured' and jsonb_array_length(r->'outcome'->'workflow_ids')=1,'configured follow-up attached');
  r2:=public.record_tour_outcome(p,l,'tours',t,'completed','Changed retry');
  perform pg_temp.check(r2->>'state'='replayed' and r2->'outcome'=r->'outcome','retry returns original receipt and notes');
  perform pg_temp.check((select count(*)=1 from public.lead_workflows where lead_id=l),'retry does not duplicate workflow');
- perform pg_temp.check((select count(*)=1 from public.lead_scores where lead_id=l),'retry does not duplicate score');
+ perform pg_temp.check((select count(*)=2 from public.lead_scores where lead_id=l),'retry does not duplicate score');
  perform pg_temp.check(public.record_tour_outcome(other_p,l,'tours',t,'completed')->>'state'='not_found','property mismatch rejected');
  perform pg_temp.check(public.record_tour_outcome(p,l2,'tours',t,'completed')->>'state'='not_found','lead mismatch rejected');
  perform pg_temp.check(public.record_tour_outcome(p,l,'tours',t,'no_show')->>'state'='conflict','terminal outcome conflict rejected');

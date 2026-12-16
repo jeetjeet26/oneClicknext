@@ -14,40 +14,7 @@ import {
 import { createRequestContext } from '@/utils/services/request-context'
 import { validatePropertyAccess } from '@/utils/services/auth-guard'
 
-type ConversationMessage = {
-  conversation_id: string
-  role: string
-  created_at: string | null
-}
-
-/**
- * Percentage of user messages that received an assistant reply within the
- * same conversation. Messages must be sorted by created_at ascending.
- * Returns null when there are no user messages to measure.
- */
-function computeAiResponseRate(messages: ConversationMessage[]): number | null {
-  let userMessages = 0
-  let answered = 0
-  const pendingByConversation: Record<string, number> = {}
-
-  for (const msg of messages) {
-    if (msg.role === 'user') {
-      userMessages += 1
-      pendingByConversation[msg.conversation_id] =
-        (pendingByConversation[msg.conversation_id] || 0) + 1
-    } else if (msg.role === 'assistant') {
-      const pending = pendingByConversation[msg.conversation_id] || 0
-      if (pending > 0) {
-        // One assistant reply answers all user messages sent since the last reply.
-        answered += pending
-        pendingByConversation[msg.conversation_id] = 0
-      }
-    }
-  }
-
-  if (userMessages === 0) return null
-  return (answered / userMessages) * 100
-}
+import { replyKind, replyMetrics, type ConversationMessage } from '@/utils/lumaleasing/reply-metrics'
 
 export async function GET(request: NextRequest) {
   const ctx = createRequestContext(request, '/api/dashboard/overview')
@@ -122,7 +89,7 @@ export async function GET(request: NextRequest) {
     do {
       const {data, count, error} = await supabase
         .from('messages')
-        .select('conversation_id,role,created_at,conversation:conversations!inner(property_id)',
+        .select('conversation_id,role,content,created_at,conversation:conversations!inner(property_id)',
           offset === 0 ? { count:'exact' } : {})
         .eq('conversation.property_id', propertyId)
         .gte('created_at', priorFirstDay)
@@ -138,6 +105,7 @@ export async function GET(request: NextRequest) {
       for (const message of data) {
         if (message.conversation_id && message.role) messages.push({
           conversation_id:message.conversation_id, role:message.role, created_at:message.created_at,
+          kind:message.role==='assistant' ? replyKind(message.content) : undefined,
         })
       }
       offset += data.length
@@ -195,13 +163,12 @@ export async function GET(request: NextRequest) {
     const comparisonReason = coverage.comparisonReason ??
       (!comparable ? 'Some marketing records are incomplete. Review imports before comparing.' : null)
 
-    // AI response rate: % of this property's user messages (last 30d) that
-    // received an assistant reply in the same conversation.
     const cutoff = Date.parse(firstDay)
-    const aiResponseRate = messagesComplete
-      ? computeAiResponseRate(messages.filter(m => m.created_at && Date.parse(m.created_at) >= cutoff)) : null
+    const currentReplies = messagesComplete
+      ? replyMetrics(messages.filter(m => m.created_at && Date.parse(m.created_at) >= cutoff)) : null
+    const aiResponseRate = currentReplies?.value ?? null
     const previousAiResponseRate = messagesComplete
-      ? computeAiResponseRate(messages.filter(m => m.created_at && Date.parse(m.created_at) < cutoff)) : null
+      ? replyMetrics(messages.filter(m => m.created_at && Date.parse(m.created_at) < cutoff)).value : null
     const aiResponseRateChange =
       aiResponseRate !== null && previousAiResponseRate !== null
         ? aiResponseRate - previousAiResponseRate
@@ -219,7 +186,7 @@ export async function GET(request: NextRequest) {
       ...(recentMessages || []).map(msg => ({
         id: msg.id,
         type: msg.role === 'user' ? 'message_in' as const : 'message_out' as const,
-        title: msg.role === 'user' ? 'New message received' : 'AI responded',
+        title: msg.role === 'user' ? 'New message received' : replyKind(msg.content)==='fallback' ? 'Assistant lacked property details' : 'Assistant replied',
         subtitle:
           (msg.content || '').slice(0, 60) +
           ((msg.content || '').length > 60 ? '...' : ''),
@@ -251,6 +218,7 @@ export async function GET(request: NextRequest) {
             period: '30d',
           },
           aiResponseRate: {
+            ...currentReplies,
             value: aiResponseRate,
             messagesComplete,
             change: aiResponseRateChange,

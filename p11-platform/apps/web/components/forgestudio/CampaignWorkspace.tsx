@@ -76,7 +76,7 @@ export function CampaignWorkspace({ active=true,onConnections,propertyId,initial
       {initialBriefId&&<SavedDraft key={`${propertyId}:${initialBriefId}`} propertyId={propertyId} briefId={initialBriefId} onRequestChanged={()=>setGenerationRefresh(v=>v+1)} onGenerated={({packageId})=>{void load();setOpenPackageId(packageId)}}/>}
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-          <div><h2 className="text-lg font-semibold text-slate-900">Campaigns</h2>
+          <div><h2 className="text-lg font-semibold text-slate-900">Campaigns</h2><p className="mt-1 text-sm text-slate-600">Draft copy for any channel before connecting accounts. Only an approved revision can be scheduled.</p>
             {!loading && !error && <p className="text-sm text-slate-600">{packages.filter(pkg=>pkg.currentRevision?.approval_status==='pending').length} awaiting review · {packages.length} recent campaigns</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">

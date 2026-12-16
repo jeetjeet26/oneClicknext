@@ -180,7 +180,7 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
           Score distribution
         </h3>
         <div className="space-y-4">
-          {insights.distribution.map((dist) => {
+          {[...insights.distribution].sort((a,b)=>Object.keys(BUCKET_CONFIG).indexOf(a.bucket)-Object.keys(BUCKET_CONFIG).indexOf(b.bucket)).map((dist) => {
             const config = BUCKET_CONFIG[dist.bucket as keyof typeof BUCKET_CONFIG]
             const Icon = config.icon
             return (
@@ -194,7 +194,7 @@ export function LeadPulseInsights({ propertyId }: LeadPulseInsightsProps) {
                       {dist.bucket}
                     </span>
                     <span className="text-sm text-gray-500">
-                      {dist.count} leads ({dist.percentage}%)
+                      {dist.count} {dist.count===1?'lead':'leads'} ({dist.percentage}%)
                     </span>
                   </div>
                   <div className="h-3 bg-gray-100 rounded-full overflow-hidden">

@@ -47,7 +47,7 @@ export function formatGoogleAdsCustomerId(id: string) {
   return `${id.slice(0, 3)}-${id.slice(3, 6)}-${id.slice(6)}`
 }
 
-export async function googleAdsTokenRequest(app: GoogleAdsApp, parameters: Record<string, string>, signal: AbortSignal) {
+export async function googleAdsTokenRequest(app: Pick<GoogleAdsApp, 'clientId' | 'clientSecret'>, parameters: Record<string, string>, signal: AbortSignal) {
   const response = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST', redirect: 'error', cache: 'no-store', signal,
     body: new URLSearchParams({ ...parameters, client_id: app.clientId, client_secret: app.clientSecret }),

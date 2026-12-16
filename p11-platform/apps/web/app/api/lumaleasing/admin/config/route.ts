@@ -1,3 +1,5 @@
+import { lumaPublicName } from '@/utils/lumaleasing/identity'
+import { approvedWidgetBrand } from '@/utils/lumaleasing/brand'
 import {requireTeamOrigin} from '@/utils/team/http'
 import {InventoryError} from '@/utils/knowledge/inventory'
 import {NextRequest,NextResponse} from 'next/server'
@@ -36,7 +38,8 @@ async function handle(request:NextRequest,operation:'read'|'initialize'|'save'){
   const propertyId=input?.propertyId||new URL(request.url).searchParams.get('propertyId')
   if(!z.string().regex(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i).safeParse(propertyId).success)return NextResponse.json({error:'A valid property is required'},{status:400,headers})
   if(!(await validatePropertyAccess(user.id,propertyId!)).authorized)return NextResponse.json({error:'Forbidden'},{status:403,headers})
-  const db=actionHistoryDb(createServiceClient())
+  const service=createServiceClient()
+  const db=actionHistoryDb(service)
   const saved=operation==='read'?await db.rpc('read_luma_configuration',{p_property_id:propertyId!}):await db.rpc('save_recorded_luma_configuration',{
    p_property_id:propertyId!,p_actor_id:user.id,p_request_id:input!.requestId,p_operation:operation,p_config:input&&'config' in input?input.config as Json:{},p_expected_revision:input!.expectedRevision,
   })
@@ -50,7 +53,11 @@ async function handle(request:NextRequest,operation:'read'|'initialize'|'save'){
   }
   if(typeof result.revision!=='string'||(operation!=='read'&&(!result.config||!result.actionEventId)))throw new Error('Configuration acknowledgement is incomplete')
   ctx.logSuccess(200,{propertyId,operation,state:result.state})
-  return NextResponse.json({...result,canManage},{headers})
+  const [brand,publicName]=await Promise.all([
+    operation==='save' ? null : approvedWidgetBrand(service,propertyId!).catch(()=>null),
+    operation==='read' && result.config ? lumaPublicName(service,propertyId!).catch(()=>null) : null
+  ])
+  return NextResponse.json({...result,canManage,...(brand?{brand}:{}),...(publicName?{publicName}:{})},{headers})
  }catch(error){
   if(error instanceof InventoryError)return NextResponse.json({error:error.message},{status:error.status,headers})
   ctx.logError(500,error,{operation})

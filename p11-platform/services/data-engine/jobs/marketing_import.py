@@ -47,6 +47,11 @@ async def run_import_job(job_id: str):
             if lost_lease.is_set():
                 return
             account_args = {**ownership, 'p_connection_id': account['connection_id']}
+            if account['platform'] == 'ga4':
+                from pipelines.analytics_traffic import import_traffic
+                await import_traffic(rpc, client, account_args, job['property_id'], account['account_id'],
+                                     job['date_range'], syncer.reference_time)
+                continue
             if account['records'] is None:
                 if account['platform'] == 'google_ads':
                     outcome = await syncer._sync_google_ads(job['property_id'], account['account_id'], job['date_range'])

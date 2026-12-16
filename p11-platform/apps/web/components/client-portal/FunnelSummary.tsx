@@ -23,11 +23,27 @@ export function FunnelSummary({
 }) {
   const { booked, attended } = outcomeLabels(scope);
   const leasing = tracksLeases(scope);
+  const sales = scope === "for_sale" && current.contracts != null && current.closings != null;
+  const activity = current.visitActivity;
   const metrics = leasing
     ? (["inquiries", "booked", "attended", "applications", "leases"] as const)
+    : sales ? (["inquiries", "booked", "attended", "contracts", "closings"] as const)
     : (["inquiries", "booked", "attended"] as const);
   return (
     <section className={panel + " mb-6"} aria-label="Inquiry outcomes">
+      {activity && <div className="mb-6 border-b border-slate-200 pb-5">
+        <h2 className="text-lg font-medium">Activity from {formatDay(current.start)} to {formatDay(current.end)}</h2>
+        <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
+          {([
+            ["Bookings made", activity.bookings],
+            ["Visits scheduled", activity.scheduled],
+            ["Visits attended", activity.attended],
+            ...(sales && current.salesActivity ? [["Contracts signed", current.salesActivity.contracts], ["Sales closed", current.salesActivity.closings]] : []),
+          ] as [string, number][]).map(([label, count]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-2 text-2xl font-medium">{count.toLocaleString()}</dd></div>)}
+        </dl>
+        <p className="mt-3 text-sm text-slate-600">Bookings count reservations made during these dates (UTC), even for later visits. Scheduled and attended visits use the visit date. Cancelled reservations are excluded. Returning visitors count here.</p>
+        {sales && <p className="mt-2 text-sm text-slate-600">Contracts and closings use the dates reported by staff or imported from reviewed records.</p>}
+      </div>}
       <h2 className="text-lg font-medium">
         {leasing
           ? "From inquiry to lease"
@@ -37,7 +53,7 @@ export function FunnelSummary({
       </h2>
       <p className="mt-2 text-sm leading-6 text-slate-600">
         Inquiries from {formatDay(current.start)} to {formatDay(current.end)} and how far each one got. Each
-        inquiry counts once per stage.
+        inquiry counts once per stage through the end date. {activity ? "Includes staff-reported outcomes." : "This earlier report counts bookings by the visit date."}
       </p>
       <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-5">
         {metrics.map((k) => (
@@ -50,18 +66,19 @@ export function FunnelSummary({
                   attended,
                   applications: "Applications",
                   leases: "Leases",
+                  contracts: "Contracts",
+                  closings: "Closed sales",
                 }[k]
               }
             </p>
-            <p className="mt-2 text-2xl font-medium">{current[k].toLocaleString()}</p>
-            {previous && <p className="mt-1 text-xs text-slate-500">{previous[k]} in the previous period</p>}
+            <p className="mt-2 text-2xl font-medium">{current[k]?.toLocaleString() ?? "Unavailable"}</p>
+            {previous && previous[k] != null && <p className="mt-1 text-xs text-slate-500">{previous[k]} in the previous period</p>}
           </div>
         ))}
       </div>
-      {scope === "for_sale" && (
+      {scope === "for_sale" && !sales && (
         <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm">
-          Contracts and closings are not tracked. These outcomes require sales records from the community’s
-          CRM.
+          This earlier snapshot does not include contracts or closed sales.
         </p>
       )}
       {scope === "mixed" && (
@@ -89,6 +106,7 @@ export function FunnelSummary({
                   <th>Source</th>
                   <th>Inquiries</th>
                   <th>{booked}</th>
+                  {sales && <><th>Contracts</th><th>Closed sales</th></>}
                   {leasing && (
                     <>
                       <th>Applications</th>
@@ -103,6 +121,7 @@ export function FunnelSummary({
                     <td>{s.source}</td>
                     <td>{s.inquiries}</td>
                     <td>{s.booked}</td>
+                    {sales && <><td>{s.contracts ?? "—"}</td><td>{s.closings ?? "—"}</td></>}
                     {leasing && (
                       <>
                         <td>{s.applications}</td>

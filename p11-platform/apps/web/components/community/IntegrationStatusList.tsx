@@ -213,7 +213,8 @@ export function IntegrationStatusList({ integrations, propertyId, onUpdate }: Pr
           <div className="text-center py-8">
             <Link2 className="h-10 w-10 text-slate-300 mx-auto mb-3" />
             <p className="text-slate-500 text-sm">No integrations configured</p>
-            <p className="text-slate-400 text-xs mt-1">Integrations will be added during onboarding</p>
+            <p className="mt-2 text-sm">Connect an ad account above or <Link className="underline" href={`/dashboard/properties/${propertyId}/edit`}>plan other services</Link>.</p>
+            <Link className="mt-2 inline-block underline" href={`/dashboard/community?propertyId=${propertyId}&section=files&setupPanel=folders#connected-folders`}>Connect Google Drive or Dropbox</Link>
           </div>
         )}
       </div>
