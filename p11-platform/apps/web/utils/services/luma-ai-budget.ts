@@ -12,7 +12,7 @@ export async function budgetedLumaCompletion(openai:OpenAI,db:ReturnType<typeof 
  if(!context||context.propertyId!==propertyId)throw new Error('A recorded visitor request is required before model execution.')
  const fresh=async()=>{if(source.assistantContext!==undefined&&JSON.stringify(await(source.communityRequest?loadPublicChatContext(db,propertyId,source.communityRequest):loadPropertyChatbotContext(db,propertyId)))!==JSON.stringify(source.assistantContext))throw new Error('Property information changed while preparing the answer. The team can review this request.')}
  await fresh()
- const reserve=Buffer.byteLength(JSON.stringify(params.messages),'utf8')+1024+(params.max_tokens??500)
+ const reserve=Buffer.byteLength(JSON.stringify(params.messages),'utf8')+1024+(params.max_completion_tokens??params.max_tokens??500)
  const configured=Number(process.env.LUMALEASING_DAILY_TOKEN_ALLOWANCE)
  const limit=Number.isFinite(configured)&&configured>0?Math.floor(configured):1_000_000
  const args={p_property_id:propertyId,p_request_id:context.requestId,p_token:context.token}

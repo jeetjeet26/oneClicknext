@@ -1,8 +1,9 @@
 /**
  * LLM-Powered Tour Email Generator
- * Uses GPT-4o-mini to craft personalized, conversion-focused tour confirmation emails
+ * Uses a chat model to craft personalized, conversion-focused tour confirmation emails
  */
 
+import { DEFAULT_TEXT_MODEL, chatOptions } from '@/utils/openai-text'
 import OpenAI from 'openai'
 
 // Types
@@ -90,12 +91,12 @@ IMPORTANT:
 
   try {
     const completion = await openai.chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: DEFAULT_TEXT_MODEL,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: contextPrompt }
       ],
-      temperature: 0.7,
+      ...chatOptions(DEFAULT_TEXT_MODEL, undefined, 0.7),
       response_format: { type: 'json_object' }
     })
 

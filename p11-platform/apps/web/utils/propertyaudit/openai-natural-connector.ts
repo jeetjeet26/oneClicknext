@@ -6,6 +6,7 @@
  * Uses OpenAI's Responses API with web_search_preview to capture actual LLM sources
  */
 
+import { chatOptions } from '@/utils/openai-text'
 import OpenAI from 'openai'
 import {
   type NaturalConnector,
@@ -317,6 +318,7 @@ export class OpenAINaturalConnector implements NaturalConnector {
     // Fallback: Use Chat Completions API (no web search sources)
     const completion = await client.chat.completions.create({
       model,
+      ...chatOptions(model),
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: query },
@@ -347,6 +349,7 @@ export class OpenAINaturalConnector implements NaturalConnector {
 
     const completion = await client.chat.completions.create({
       model: this.modelName(),
+      ...chatOptions(this.modelName()),
       messages: [
         {
           role: 'system',

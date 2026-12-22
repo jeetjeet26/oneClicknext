@@ -1,4 +1,5 @@
 """Evidence-backed assessment of nearby housing candidates for MarketVision."""
+from utils.openai_text import text_model
 from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
@@ -221,7 +222,7 @@ def assess_discovery(rows, profile, knowledge):
             pages_by_row = list(pool.map(site_pages, scope))
         grounded = [(i, row, pages) for i, (row, pages) in enumerate(zip(scope, pages_by_row)) if pages]
         chunks = [grounded[i:i + 6] for i in range(0, len(grounded), 6)]
-        model = os.environ.get('MARKETVISION_DISCOVERY_MODEL', 'gpt-5-mini')
+        model = text_model(os.environ.get('MARKETVISION_DISCOVERY_MODEL'), 'gpt-5-mini')
         subject = {k: profile[k] for k in ('segments', 'transaction', 'services')}
         subject['bedrooms'] = knowledge.bedrooms if knowledge else []
 

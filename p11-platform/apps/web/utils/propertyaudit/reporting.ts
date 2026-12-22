@@ -1,3 +1,4 @@
+import { textModel, chatOptions } from '@/utils/openai-text'
 import Anthropic from '@anthropic-ai/sdk'
 import OpenAI from 'openai'
 import { isClientHeadlineSurface,isDiscoveryQuery } from './client-headline'
@@ -1346,13 +1347,14 @@ async function maybeGenerateNarrative(input: {
 
     if (!config.openaiApiKey) return null
     const client = new OpenAI({ apiKey: config.openaiApiKey })
+    const model = textModel(process.env.PROPERTYAUDIT_REPORT_OPENAI_MODEL, config.openaiModel)
     const response = await client.chat.completions.create({
-      model: process.env.PROPERTYAUDIT_REPORT_OPENAI_MODEL || config.openaiModel,
+      model,
       messages: [
         { role: 'system', content: 'You write crisp, data-driven executive summaries.' },
         { role: 'user', content: prompt }
       ],
-      temperature: 0.2
+      ...chatOptions(model, undefined, 0.2)
     })
     const content = response.choices?.[0]?.message?.content?.trim()
     return content || null

@@ -8,6 +8,7 @@ Every claim must be grounded in a finding ID or a tracked query signal.
 Persisted to geo_recommendations (previous generations kept, marked stale).
 """
 
+from utils.openai_text import text_model
 import json
 import logging
 import os
@@ -69,7 +70,7 @@ class SiteAuditAnalyst:
         self.supabase = supabase
         self.openai_api_key = os.environ.get("OPENAI_API_KEY")
         self.anthropic_api_key = os.environ.get("ANTHROPIC_API_KEY")
-        self.openai_model = os.environ.get("SITEAUDIT_ANALYST_OPENAI_MODEL") or os.environ.get("GEO_OPENAI_MODEL") or "gpt-4o"
+        self.openai_model = text_model(os.environ.get("SITEAUDIT_ANALYST_OPENAI_MODEL") or os.environ.get("GEO_OPENAI_MODEL"))
         self.claude_model = os.environ.get("SITEAUDIT_ANALYST_CLAUDE_MODEL") or os.environ.get("GEO_CLAUDE_MODEL") or "claude-sonnet-5"
 
     # ------------------------------------------------------------------

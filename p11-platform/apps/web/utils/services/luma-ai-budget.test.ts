@@ -3,7 +3,7 @@ const context=vi.hoisted(()=>({load:vi.fn()}))
 vi.mock('./chatbot-context-editor',()=>({loadPropertyChatbotContext:context.load}))
 import {budgetedLumaCompletion}from './luma-ai-budget'
 import {lumaRequestContext}from './luma-request-context'
-const params={model:'gpt-4o-mini',messages:[{role:'user' as const,content:'你好 private input'}],max_tokens:400}
+const params={model:'gpt-6-luna',messages:[{role:'user' as const,content:'你好 private input'}],max_completion_tokens:400,reasoning_effort:'none' as const}
 const source={conversationId:'conversation',modeRevision:0}
 const response={id:'provider-original',choices:[{message:{content:'Actual answer'}}],usage:{total_tokens:10}}
 function fixture(){const create=vi.fn().mockResolvedValue(response);const rpc=vi.fn().mockResolvedValueOnce({data:{state:'claimed',id:'intent'},error:null}).mockResolvedValue({data:{state:'saved',id:'intent',usable:true},error:null});return{create,rpc,run:()=>lumaRequestContext.run({propertyId:'property',requestId:'request',token:'lease'},()=>budgetedLumaCompletion({chat:{completions:{create}}}as never,{rpc}as never,'property',params,'answer',source))}}

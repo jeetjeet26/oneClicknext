@@ -3,6 +3,7 @@
  * Shared types for GEO audit functionality
  */
 
+import { textModel } from '@/utils/openai-text'
 import { z } from 'zod'
 
 // ============================================================================
@@ -120,11 +121,11 @@ export function getSurfaceMeasurementNote(surface: Surface | string): string {
 export function getSurfaceModelName(surface: Surface): string {
   switch (surface) {
     case 'openai':
-      return process.env.GEO_OPENAI_MODEL || 'gpt-5.6-sol'
+      return textModel(process.env.GEO_OPENAI_MODEL, 'gpt-5.6-sol')
     case 'claude':
       return process.env.GEO_CLAUDE_MODEL || 'claude-sonnet-5'
     case 'chatgpt':
-      return process.env.GEO_CHATGPT_MODEL || process.env.GEO_OPENAI_MODEL || 'gpt-5.6-sol'
+      return textModel(process.env.GEO_CHATGPT_MODEL || process.env.GEO_OPENAI_MODEL, 'gpt-5.6-sol')
     case 'gemini':
       return process.env.GEO_GEMINI_MODEL || 'gemini-3.1-pro-preview'
     case 'perplexity':
@@ -347,8 +348,8 @@ export function getGeoConfig(): GeoConfig {
     anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
     geminiApiKey: process.env.GOOGLE_GEMINI_API_KEY || '',
     perplexityApiKey: process.env.PERPLEXITY_API_KEY || '',
-    openaiModel: process.env.GEO_OPENAI_MODEL || 'gpt-5.6-sol',
-    chatgptModel: process.env.GEO_CHATGPT_MODEL || process.env.GEO_OPENAI_MODEL || 'gpt-5.6-sol',
+    openaiModel: textModel(process.env.GEO_OPENAI_MODEL, 'gpt-5.6-sol'),
+    chatgptModel: textModel(process.env.GEO_CHATGPT_MODEL || process.env.GEO_OPENAI_MODEL, 'gpt-5.6-sol'),
     claudeModel: process.env.GEO_CLAUDE_MODEL || 'claude-sonnet-5',
     geminiModel: process.env.GEO_GEMINI_MODEL || 'gemini-3.1-pro-preview',
     perplexityModel: process.env.GEO_PERPLEXITY_MODEL || 'sonar-pro',

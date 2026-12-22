@@ -344,7 +344,7 @@ class ScrapingCoordinator:
             # Use async scraper with Playwright priority and LLM extraction (best accuracy)
             scraper = CommunityWebsiteScraper(
                 prefer_playwright=True,
-                use_llm_extraction=True  # Use GPT-4o-mini for intelligent pricing extraction
+                use_llm_extraction=True  # Use the text model for intelligent pricing extraction
             )
             # Run in separate thread to avoid event loop conflicts with Playwright
             knowledge = run_async_in_thread(scraper.extract_community_knowledge(website_url))

@@ -1,4 +1,4 @@
-// schema_migration_version: 20261216205346
+// schema_migration_version: 20261222183927
 export type Json =
   | string
   | number

@@ -3,6 +3,7 @@
  * Uses OpenAI Responses API with structured outputs for GEO audits
  */
 
+import { chatOptions } from '@/utils/openai-text'
 import OpenAI from 'openai'
 import { 
   AnswerBlockSchema, 
@@ -243,8 +244,8 @@ export class OpenAIConnector implements Connector {
     let raw: unknown = null
     let parsed: AnswerBlock | null = null
 
-    // Check if model requires default sampling (GPT-5, GPT-4.1+)
-    const requiresDefaultSampling = /^gpt-5/i.test(config.openaiModel) || /^gpt-4\.[1-9]/i.test(config.openaiModel)
+    // Check if model requires default sampling
+    const requiresDefaultSampling = /^gpt-[5-9]/i.test(config.openaiModel) || /^gpt-4\.[1-9]/i.test(config.openaiModel)
     
     // Check if web search is enabled
     const enableWebSearch = process.env.GEO_ENABLE_WEB_SEARCH === 'true'
@@ -252,6 +253,7 @@ export class OpenAIConnector implements Connector {
     try {
       const requestOptions: Parameters<typeof client.chat.completions.create>[0] = {
         model: config.openaiModel,
+        ...chatOptions(config.openaiModel),
         messages: [
           { role: 'system', content: 'You are a precise GEO audit assistant. Use web search when needed to find current, accurate information. Output strict JSON only.' },
           { role: 'user', content: prompt }

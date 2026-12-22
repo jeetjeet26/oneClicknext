@@ -1,3 +1,4 @@
+import { textModel } from '@/utils/openai-text'
 import 'server-only'
 import OpenAI from 'openai'
 import { z } from 'zod'
@@ -44,7 +45,7 @@ export function reviewedRecommendations(value: unknown, candidates: AIRecommenda
 export async function generateRecommendationAnalysis(input: {
   property: unknown; start: string; end: string; sources: RecommendationEvidence[];
 }) {
-  const model = process.env.INTELLIGENCE_RECOMMENDATION_MODEL || 'gpt-5.4'
+  const model = textModel(process.env.INTELLIGENCE_RECOMMENDATION_MODEL, 'gpt-5.4')
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 0, timeout: 110000 })
   async function json(system: string, data: unknown, tokens: number) {
     const result = await client.chat.completions.create({

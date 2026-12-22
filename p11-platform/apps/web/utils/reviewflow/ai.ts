@@ -15,6 +15,7 @@
  *   responses pass a deterministic output check.
  */
 
+import { chatOptions } from '@/utils/openai-text'
 import OpenAI from 'openai'
 import { z } from 'zod'
 import {
@@ -147,7 +148,7 @@ export function prepareReviewAnalysis(source:SavedAnalysisInput['source']):Saved
 export async function executeSavedReviewAnalysis(input:SavedAnalysisInput):Promise<SavedAnalysisReceipt>{
  if(process.env.OUTBOUND_DELIVERY_PAUSED==='true')throw new ReviewAiError('provider_unavailable','External model execution is paused.')
  if(input.providerBaseUrl!==(getReviewflowAiClientConfig().baseURL||'https://api.openai.com/v1'))throw new ReviewAiError('provider_unavailable','Saved model provider configuration changed.')
- const completion=await getClient().chat.completions.create({model:input.model,messages:[{role:'system',content:input.systemPrompt},{role:'user',content:input.userPrompt}],temperature:input.temperature,max_tokens:input.maxTokens,response_format:{type:'json_object'}},{maxRetries:0,timeout:90_000})
+ const completion=await getClient().chat.completions.create({model:input.model,messages:[{role:'system',content:input.systemPrompt},{role:'user',content:input.userPrompt}],...chatOptions(input.model, input.maxTokens, input.temperature),response_format:{type:'json_object'}},{maxRetries:0,timeout:90_000})
  const content=completion.choices[0]?.message?.content??''
  if(content.length>200_000)throw new ReviewAiError('invalid_output','Analysis result exceeded the saved result limit.')
  return{status:'received',content,providerId:completion.id,usage:extractUsage(input.model,completion)}
@@ -269,7 +270,7 @@ ${input.reviewText}
 export async function executeSavedReviewResponse(input:SavedResponseInput):Promise<SavedAnalysisReceipt>{
  if(process.env.OUTBOUND_DELIVERY_PAUSED==='true')throw new ReviewAiError('provider_unavailable','External model execution is paused.')
  if(input.providerBaseUrl!==(getReviewflowAiClientConfig().baseURL||'https://api.openai.com/v1'))throw new ReviewAiError('provider_unavailable','Saved model provider configuration changed.')
- const completion=await getClient().chat.completions.create({model:input.model,messages:[{role:'system',content:input.systemPrompt},{role:'user',content:input.userPrompt}],temperature:input.temperature,max_tokens:input.maxTokens,response_format:{type:'json_object'}},{maxRetries:0,timeout:90_000})
+ const completion=await getClient().chat.completions.create({model:input.model,messages:[{role:'system',content:input.systemPrompt},{role:'user',content:input.userPrompt}],...chatOptions(input.model, input.maxTokens, input.temperature),response_format:{type:'json_object'}},{maxRetries:0,timeout:90_000})
  const content=completion.choices[0]?.message?.content??''
  if(content.length>200_000)throw new ReviewAiError('invalid_output','Response exceeded its saved result limit.')
  return{status:'received',content,providerId:completion.id,usage:extractUsage(input.model,completion)}

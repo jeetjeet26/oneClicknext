@@ -134,7 +134,8 @@ async function testOpenAIQuery(query: string) {
   
   try {
     const response = await openai.chat.completions.create({
-      model: 'gpt-4o',
+      model: 'gpt-6-luna',
+      reasoning_effort: 'none',
       temperature: 0,
       messages: [
         { role: 'system', content: systemPrompt },

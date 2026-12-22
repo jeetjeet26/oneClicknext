@@ -108,9 +108,8 @@ it('uses separately configured reasoning models without changing extraction conf
   await extractResearchProfile({entityKey:'subject',competitorId:null,name:profile.name,website:profile.website,propertyType:profile.propertyType,additionalSources:[]},model,documents)
   expect(provider.create.mock.calls[0][0]).toMatchObject({model:'synthesis-reasoning-model',reasoning_effort:'medium',max_completion_tokens:10000})
   expect(provider.create.mock.calls[1][0]).toMatchObject({model:'review-reasoning-model',reasoning_effort:'medium',max_completion_tokens:8000})
-  expect(provider.create.mock.calls[2][0]).toMatchObject({model:'gpt-4.1',max_tokens:12000})
-  expect(provider.create.mock.calls[2][0]).not.toHaveProperty('reasoning_effort')
-  expect(provider.create.mock.calls[2][0]).not.toHaveProperty('max_completion_tokens')
+  expect(provider.create.mock.calls[2][0]).toMatchObject({model:'gpt-6-luna',max_completion_tokens:12000,reasoning_effort:'none'})
+  expect(provider.create.mock.calls[2][0]).not.toHaveProperty('max_tokens')
 })
 it.each(['unavailable','malformed'])('withholds the complete batch when independent review is %s',async failure=>{
   provider.create.mockResolvedValueOnce(response({insights:[insight,invented]}))

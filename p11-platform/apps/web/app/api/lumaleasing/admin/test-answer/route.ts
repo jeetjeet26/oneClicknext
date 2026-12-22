@@ -1,3 +1,4 @@
+import { DEFAULT_TEXT_MODEL, chatOptions } from '@/utils/openai-text'
 import OpenAI from 'openai'
 import {NextResponse} from 'next/server'
 import {z} from 'zod'
@@ -74,7 +75,7 @@ export async function POST(req:Request){
       return failure('This community has reached its daily AI usage limit.',429)
     const openai=new OpenAI({apiKey:process.env.OPENAI_API_KEY,timeout:25000,maxRetries:0})
     const response=await openai.chat.completions.create({
-      model:'gpt-4o-mini',temperature:0.7,max_tokens:400,messages,store:false,
+      model:DEFAULT_TEXT_MODEL,...chatOptions(DEFAULT_TEXT_MODEL, 400, 0.7),messages,store:false,
     },{signal:req.signal})
     const answer=stripMarkdownFormatting(response.choices[0]?.message?.content || '')
     if (!answer.trim()) return failure('The assistant did not return an answer. Try a new test.',503)

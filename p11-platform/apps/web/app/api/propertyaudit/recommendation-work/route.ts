@@ -1,3 +1,4 @@
+import { textModel } from '@/utils/openai-text'
 import {createHash} from 'node:crypto'
 import {NextResponse} from 'next/server'
 import {recommendationDecision,recommendationRead} from '@/utils/propertyaudit/recommendation-contracts'
@@ -7,7 +8,7 @@ export const runtime='nodejs'
 function configuration(){
  const provider=process.env.SITEAUDIT_ANALYST_PROVIDER||'openai'
  if(!['openai','anthropic'].includes(provider))throw new InventoryError('Recommendation provider configuration needs administrator review.',503)
- const model=provider==='openai'?(process.env.SITEAUDIT_ANALYST_OPENAI_MODEL||process.env.GEO_OPENAI_MODEL||'gpt-4o'):(process.env.SITEAUDIT_ANALYST_CLAUDE_MODEL||process.env.GEO_CLAUDE_MODEL||'claude-sonnet-5')
+ const model=provider==='openai'?textModel(process.env.SITEAUDIT_ANALYST_OPENAI_MODEL||process.env.GEO_OPENAI_MODEL):(process.env.SITEAUDIT_ANALYST_CLAUDE_MODEL||process.env.GEO_CLAUDE_MODEL||'claude-sonnet-5')
  const modelPlan={provider,model},modelHash=createHash('sha256').update(JSON.stringify(modelPlan)).digest('hex')
  return{modelPlan,modelHash,workerEnabled:process.env.SITEAUDIT_ANALYST_ENABLED?.toLowerCase()!=='false'}
 }

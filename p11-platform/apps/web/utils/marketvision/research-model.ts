@@ -1,3 +1,4 @@
+import { chatOptions, textModel } from '@/utils/openai-text'
 import OpenAI from 'openai'
 import { z } from 'zod'
 import type { CommunityModel } from '@/utils/community-model'
@@ -6,7 +7,8 @@ import type { ResearchDocument } from './research-source'
 
 async function modelJson(system:string,input:unknown,maxTokens=12000,reasoningModel?:string) {
   const client = new OpenAI({apiKey:process.env.OPENAI_API_KEY,maxRetries:0,timeout:110000})
-  const result=await client.chat.completions.create({model:reasoningModel || process.env.MARKETVISION_RESEARCH_MODEL || 'gpt-4.1',messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(input)}],response_format:{type:'json_object'},...(reasoningModel?{reasoning_effort:'medium' as const,max_completion_tokens:maxTokens}:{max_tokens:maxTokens})})
+  const model = textModel(reasoningModel || process.env.MARKETVISION_RESEARCH_MODEL)
+  const result=await client.chat.completions.create({model,messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(input)}],response_format:{type:'json_object'},...(reasoningModel?{reasoning_effort:'medium' as const,max_completion_tokens:maxTokens}:chatOptions(model, maxTokens))})
   if(result.choices[0]?.finish_reason!=='stop')throw new Error('Research model returned incomplete output')
   return JSON.parse(result.choices[0].message.content || '{}') as unknown
 }

@@ -1,3 +1,5 @@
+import { textModel } from '@/utils/openai-text'
+
 // MarketVision model configuration
 // Single source of truth for LLM model roles used across MarketVision.
 // Override via env without code changes. Resolved model ids are recorded on
@@ -5,11 +7,11 @@
 
 /** Extraction: structured data out of scraped competitor content. */
 export const MARKETVISION_EXTRACTION_MODEL =
-  process.env.MARKETVISION_EXTRACTION_MODEL || 'gpt-4o-mini'
+  textModel(process.env.MARKETVISION_EXTRACTION_MODEL)
 
 /** Synthesis: brief narratives and recommendation text over deterministic changes. */
 export const MARKETVISION_SYNTHESIS_MODEL =
-  process.env.MARKETVISION_SYNTHESIS_MODEL || 'gpt-4o-mini'
+  textModel(process.env.MARKETVISION_SYNTHESIS_MODEL)
 
 /** Embedding: semantic search over competitor content chunks. */
 export const MARKETVISION_EMBEDDING_MODEL =

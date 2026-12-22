@@ -8,6 +8,7 @@ Key differences from my first attempt:
 - Sources extracted from response.output[].content[].annotations
 - Matches TypeScript implementation exactly
 """
+from utils.openai_text import chat_options, text_model
 import os
 import logging
 import re
@@ -138,9 +139,9 @@ class OpenAINaturalConnector:
             max_retries=0
         )
         if surface == 'chatgpt':
-            self.model = os.environ.get('GEO_CHATGPT_MODEL') or os.environ.get('GEO_OPENAI_MODEL', 'gpt-5.6-sol')
+            self.model = text_model(os.environ.get('GEO_CHATGPT_MODEL') or os.environ.get('GEO_OPENAI_MODEL'), 'gpt-5.6-sol')
         else:
-            self.model = os.environ.get('GEO_OPENAI_MODEL', 'gpt-5.6-sol')
+            self.model = text_model(os.environ.get('GEO_OPENAI_MODEL'), 'gpt-5.6-sol')
         self.enable_web_search = os.environ.get('GEO_ENABLE_WEB_SEARCH', 'false').lower() == 'true'
         
         logger.info(f"[OpenAINatural] Model: {self.model}, Web search: {self.enable_web_search}")
@@ -217,8 +218,7 @@ class OpenAINaturalConnector:
                     {'role': 'system', 'content': system_prompt},
                     {'role': 'user', 'content': query_text}
                 ],
-                **({"max_completion_tokens":4000} if re.search(r"^gpt-[5-9]",self.model,re.I) else {"max_tokens":4000}),
-                **({} if re.search(r'^gpt-5', self.model, re.I) else {"temperature": 0.7})
+                **chat_options(self.model, 4000, 0.7)
             })
         )
         
@@ -275,15 +275,8 @@ class OpenAINaturalConnector:
                     }
                 }
             }
-            if not re.search(r'^gpt-5', self.model, re.I):
-                params["temperature"] = 0.1
-            
-            # GPT-5+ uses max_completion_tokens, older models use max_tokens
-            if re.search(r'^gpt-5', self.model, re.I):
-                params["max_completion_tokens"] = 4000  # GPT-5+
-            else:
-                params["max_tokens"] = 4000  # GPT-4 and earlier
-            
+            params.update(chat_options(self.model, 4000, 0.1))
+
             response = await self.client.chat.completions.create(**params)
             
             content = response.choices[0].message.content

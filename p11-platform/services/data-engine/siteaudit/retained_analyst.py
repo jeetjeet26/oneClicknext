@@ -1,4 +1,5 @@
 """One saved provider invocation; parse only a durably retained receipt."""
+from utils.openai_text import DEFAULT_TEXT_MODEL, text_model
 import hashlib
 import json
 import os
@@ -14,7 +15,7 @@ def analyst_plan():
     provider = os.environ.get('SITEAUDIT_ANALYST_PROVIDER', 'openai')
     if provider not in ('openai', 'anthropic'):
         raise ValueError('Unsupported analyst provider')
-    model = (os.environ.get('SITEAUDIT_ANALYST_OPENAI_MODEL') or os.environ.get('GEO_OPENAI_MODEL') or 'gpt-4o') if provider == 'openai' else (os.environ.get('SITEAUDIT_ANALYST_CLAUDE_MODEL') or os.environ.get('GEO_CLAUDE_MODEL') or 'claude-sonnet-5')
+    model = text_model(os.environ.get('SITEAUDIT_ANALYST_OPENAI_MODEL') or os.environ.get('GEO_OPENAI_MODEL')) if provider == 'openai' else (os.environ.get('SITEAUDIT_ANALYST_CLAUDE_MODEL') or os.environ.get('GEO_CLAUDE_MODEL') or 'claude-sonnet-5')
     return {'provider': provider, 'model': model}
 
 
@@ -66,6 +67,8 @@ def provider_request(job):
     plan = job['model_plan']
     if plan['provider'] == 'openai':
         parameters = {'model': plan['model'], 'messages': [{'role': 'system', 'content': ANALYST_SYSTEM_PROMPT}, {'role': 'user', 'content': prompt}], 'response_format': {'type': 'json_object'}, **openai_completion_token_param(plan['model'])}
+        if plan['model'] == DEFAULT_TEXT_MODEL:
+            parameters['reasoning_effort'] = 'none'
         if re.search(r'^gpt-[34]', plan['model'], flags=re.I):
             parameters['temperature'] = 0.3
     elif plan['provider'] == 'anthropic':

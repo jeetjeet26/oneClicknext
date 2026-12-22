@@ -7,6 +7,7 @@ Full parity with TypeScript openai-connector.ts including:
 - Model-specific handling
 - Retry logic
 """
+from utils.openai_text import chat_options, text_model
 import os
 import logging
 import re
@@ -179,7 +180,7 @@ class OpenAIConnector:
             timeout=45.0,
             max_retries=0
         )
-        self.model = os.environ.get('GEO_OPENAI_MODEL', 'gpt-4o')
+        self.model = text_model(os.environ.get('GEO_OPENAI_MODEL'))
         self.enable_web_search = os.environ.get('GEO_ENABLE_WEB_SEARCH', 'false').lower() == 'true'
     
     async def invoke(self, context: Dict[str, Any]) -> Dict[str, Any]:
@@ -199,9 +200,9 @@ class OpenAIConnector:
         
         prompt = build_prompt(context)
         
-        # Check if model requires default sampling (GPT-5, GPT-4.1+)
+        # Check if model requires default sampling
         requires_default_sampling = (
-            re.search(r'^gpt-5', self.model, re.I) or
+            re.search(r'^gpt-[5-9]', self.model, re.I) or
             re.search(r'^gpt-4\.[1-9]', self.model, re.I)
         )
         
@@ -214,16 +215,8 @@ class OpenAIConnector:
             "response_format": {"type": "json_object"}
         }
         
-        # GPT-5+ uses max_completion_tokens, older models use max_tokens
-        if re.search(r'^gpt-5', self.model, re.I):
-            params["max_completion_tokens"] = 2000  # GPT-5+
-        else:
-            params["max_tokens"] = 2000  # GPT-4 and earlier
-        
-        # Add sampling params if needed
-        if not requires_default_sampling:
-            params["temperature"] = 0.3
-        
+        params.update(chat_options(self.model, 2000, None if requires_default_sampling else 0.3))
+
         # Add web search if enabled and supported
         if self.enable_web_search and not requires_default_sampling:
             logger.info("[OpenAI] Web search enabled")

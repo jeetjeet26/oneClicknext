@@ -130,3 +130,17 @@ def test_proposed_current_copy_comes_from_actual_crawl_not_model_claim():
     value=payload();value['recommendations'][0]['proposed_changes'][0]['current']='Invented current title'
     result=SiteAuditAnalyst.__new__(SiteAuditAnalyst)._validate(value,a.retained_context(source()))
     assert result[0]['proposed_changes'][0]['current']=='Actual title'
+
+
+def test_luna_configuration_matches_web_plan_and_preserves_saved_intents(monkeypatch):
+    monkeypatch.setenv('SITEAUDIT_ANALYST_PROVIDER', 'openai')
+    monkeypatch.setenv('SITEAUDIT_ANALYST_OPENAI_MODEL', 'gpt-4o-2024-08-06')
+    model_plan = a.analyst_plan()
+    assert model_plan == {'provider': 'openai', 'model': 'gpt-6-luna'}
+    task = job()
+    task['model_plan'] = model_plan
+    params = a.provider_request(task)['parameters']
+    assert params['reasoning_effort'] == 'none'
+    assert params['max_completion_tokens'] == 16000 and 'max_tokens' not in params
+    task['model_plan'] = {'provider': 'openai', 'model': 'gpt-4o'}
+    assert a.provider_request(task)['parameters']['model'] == 'gpt-4o'

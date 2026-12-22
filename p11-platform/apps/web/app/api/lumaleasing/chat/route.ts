@@ -1,3 +1,4 @@
+import { DEFAULT_TEXT_MODEL, chatOptions } from '@/utils/openai-text'
 import { lumaAnswerPrompt } from '@/utils/lumaleasing/answer-prompt'
 import { lumaPublicName } from '@/utils/lumaleasing/identity'
 import { isHousingSteeringQuestion, isHousingSteeringAnswer, neutralHousingReply } from '@/utils/compliance/fair-housing'
@@ -173,11 +174,10 @@ Respond with ONLY valid JSON in this exact format:
 
   try {
     const extraction = await budgetedLumaCompletion(openai, supabase, propertyId, {
-      model: 'gpt-4o-mini',
+      model: DEFAULT_TEXT_MODEL,
       messages: [{ role: 'user', content: extractionPrompt }],
-      temperature: 0,
       response_format: { type: 'json_object' },
-      max_tokens: 500,
+      ...chatOptions(DEFAULT_TEXT_MODEL, 500, 0),
     }, 'extraction', {conversationId,modeRevision});
 
     const rawJson = extraction.choices[0].message.content;
@@ -217,10 +217,9 @@ ${conversationText}
 Write a professional CRM note (no bullet points, just flowing text):`;
 
     const summaryResponse = await budgetedLumaCompletion(openai, supabase, propertyId, {
-      model: 'gpt-4o-mini',
+      model: DEFAULT_TEXT_MODEL,
       messages: [{ role: 'user', content: summaryPrompt }],
-      temperature: 0.3,
-      max_tokens: 150,
+      ...chatOptions(DEFAULT_TEXT_MODEL, 150, 0.3),
     }, 'summary', {conversationId,modeRevision});
 
     const conversationSummary = summaryResponse.choices[0].message.content?.trim() || null;
@@ -665,7 +664,7 @@ async function handlePost(req: NextRequest) {
 
     // 10. Generate AI response
     const completion = await budgetedLumaCompletion(openai, supabase, propertyId, {
-      model: 'gpt-4o-mini',
+      model: DEFAULT_TEXT_MODEL,
       messages: (() => {
         const recent = trustedMessages.slice(-10).map((m: { role: string; content: string }) => ({
           role: m.role as 'user' | 'assistant',
@@ -679,8 +678,7 @@ async function handlePost(req: NextRequest) {
           ...recent,
         ];
       })(),
-      temperature: 0.7,
-      max_tokens: 400,
+      ...chatOptions(DEFAULT_TEXT_MODEL, 400, 0.7),
     }, 'answer', {conversationId,modeRevision,assistantContext:generatedContext,communityRequest});
 
     // Deterministic backstop: the model sometimes ignores the prompt's

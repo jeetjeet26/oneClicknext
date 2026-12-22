@@ -1,3 +1,5 @@
+import { textModel } from '@/utils/openai-text'
+
 /**
  * ReviewFlow model routing.
  *
@@ -8,13 +10,13 @@
  */
 
 /** Fast model for extraction/classification workloads. */
-export const REVIEWFLOW_FAST_MODEL = process.env.REVIEWFLOW_FAST_MODEL || 'gpt-4o-mini'
+export const REVIEWFLOW_FAST_MODEL = textModel(process.env.REVIEWFLOW_FAST_MODEL)
 
 /**
- * Stronger model reserved for ambiguous policy review and high-value response
+ * Independently configurable model for ambiguous policy review and high-value response
  * generation (negative/sensitive reviews).
  */
-export const REVIEWFLOW_REASONING_MODEL = process.env.REVIEWFLOW_REASONING_MODEL || 'gpt-4o'
+export const REVIEWFLOW_REASONING_MODEL = textModel(process.env.REVIEWFLOW_REASONING_MODEL)
 
 /** Prompt versions recorded alongside every persisted analysis/response. */
 export const ANALYSIS_PROMPT_VERSION = 'analysis-v3'

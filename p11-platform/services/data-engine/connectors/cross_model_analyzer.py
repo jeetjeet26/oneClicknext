@@ -7,6 +7,7 @@ Analyzes results from both OpenAI and Claude runs to generate:
 
 This runs AFTER both model runs complete in a batch.
 """
+from utils.openai_text import DEFAULT_TEXT_MODEL, chat_options
 import os
 import logging
 import json
@@ -404,11 +405,10 @@ Generate actionable recommendations in this JSON format:
 Focus on actionable GEO improvements for apartment/property marketing visibility."""
 
         response = client.chat.completions.create(
-            model='gpt-4o',
+            model=DEFAULT_TEXT_MODEL,
             messages=[{'role': 'user', 'content': prompt}],
             response_format={'type': 'json_object'},
-            temperature=0.3,
-            max_tokens=2000
+            **chat_options(DEFAULT_TEXT_MODEL, 2000, 0.3)
         )
         
         content = response.choices[0].message.content

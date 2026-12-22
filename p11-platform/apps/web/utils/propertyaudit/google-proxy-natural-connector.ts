@@ -3,6 +3,7 @@
  * Uses Google search results as the grounding layer, then synthesizes a natural answer.
  */
 
+import { chatOptions } from '@/utils/openai-text'
 import OpenAI from 'openai'
 import Anthropic from '@anthropic-ai/sdk'
 import {
@@ -30,7 +31,7 @@ async function synthesizeWithOpenAI(prompt: string, apiKey: string, model: strin
   const client = new OpenAI({ apiKey })
   const response = await client.chat.completions.create({
     model,
-    temperature: 0.2,
+    ...chatOptions(model, undefined, 0.2),
     messages: [
       {
         role: 'system',

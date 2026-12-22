@@ -3,6 +3,7 @@ Competitor Brand Intelligence Extractor
 Scrapes competitor websites and extracts AI-powered brand insights
 """
 
+from utils.openai_text import DEFAULT_TEXT_MODEL, chat_options
 import os
 import json
 import asyncio
@@ -98,7 +99,7 @@ class BrandIntelligence:
             "pages_analyzed": self.pages_analyzed,
             "raw_extraction": self.raw_extraction,
             "last_analyzed_at": datetime.now(timezone.utc).isoformat(),
-            "analysis_version": "gpt-4o-mini-v1"
+            "analysis_version": f"{DEFAULT_TEXT_MODEL}-v1"
         }
 
 
@@ -145,7 +146,7 @@ Important guidelines:
 class BrandIntelligenceExtractor:
     """
     Extracts brand intelligence from competitor websites.
-    Uses CommunityWebsiteScraper for content extraction and GPT-4o-mini for analysis.
+    Uses CommunityWebsiteScraper for content extraction and the text model for analysis.
     """
     
     def __init__(self, openai_api_key: Optional[str] = None, prefer_playwright: bool = True):
@@ -292,7 +293,7 @@ class BrandIntelligenceExtractor:
         knowledge: CommunityKnowledge,
         competitor_name: Optional[str] = None
     ) -> Optional[BrandIntelligence]:
-        """Analyze scraped content with GPT-4o-mini"""
+        """Analyze scraped content with the text model"""
         
         if not self.openai_client:
             # Return basic extraction without AI
@@ -316,7 +317,7 @@ class BrandIntelligenceExtractor:
         
         try:
             response = self.openai_client.chat.completions.create(
-                model="gpt-4o-mini",
+                model=DEFAULT_TEXT_MODEL,
                 messages=[
                     {
                         "role": "system",
@@ -328,8 +329,7 @@ class BrandIntelligenceExtractor:
                     }
                 ],
                 response_format={"type": "json_object"},
-                max_tokens=2000,
-                temperature=0.3
+                **chat_options(DEFAULT_TEXT_MODEL, 2000, 0.3)
             )
             
             ai_data = json.loads(response.choices[0].message.content)

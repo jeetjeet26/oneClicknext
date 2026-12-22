@@ -1,3 +1,4 @@
+import { DEFAULT_TEXT_MODEL, chatOptions } from '@/utils/openai-text'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { GoogleGenerativeAI } from '@google/generative-ai'
@@ -140,9 +141,9 @@ Current Market Context:
       if (active.state !== 'active') throw new Error('Brand request is no longer active')
       const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
       const completion = await openai.chat.completions.create({
-        model: 'gpt-4o',
+        model: DEFAULT_TEXT_MODEL,
         messages,
-        max_tokens: 1000
+        ...chatOptions(DEFAULT_TEXT_MODEL, 1000)
       })
       return completion.choices[0]?.message?.content || ''
     }

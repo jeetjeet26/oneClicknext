@@ -4,10 +4,11 @@ Crawls community websites and extracts structured knowledge for AI training
 
 Uses a hybrid approach:
 - Playwright for JavaScript-heavy sites
-- LLM (GPT-4o-mini) for intelligent pricing extraction
+- LLM (GPT-6 Luna) for intelligent pricing extraction
 - Regex patterns as fallback
 """
 
+from utils.openai_text import DEFAULT_TEXT_MODEL, chat_options
 import os
 import re
 import json
@@ -209,7 +210,7 @@ class CommunityWebsiteScraper:
             use_playwright_fallback: Use Playwright browser for bot-protected sites
             prefer_playwright: If True, try Playwright FIRST before httpx (recommended
                               for apartment websites which often have bot protection)
-            use_llm_extraction: If True, use GPT-4o-mini for intelligent floor plan/pricing
+            use_llm_extraction: If True, use GPT-6 Luna for intelligent floor plan/pricing
                                extraction (more accurate but has API cost)
         """
         self.openai_api_key = openai_api_key or os.environ.get('OPENAI_API_KEY')
@@ -223,7 +224,7 @@ class CommunityWebsiteScraper:
         # Initialize OpenAI client if available
         if self.use_llm_extraction:
             self.openai_client = OpenAI(api_key=self.openai_api_key)
-            logger.info("LLM extraction enabled (GPT-4o-mini)")
+            logger.info("LLM extraction enabled (GPT-6 Luna)")
         else:
             self.openai_client = None
             if use_llm_extraction and not OPENAI_AVAILABLE:
@@ -495,7 +496,7 @@ class CommunityWebsiteScraper:
         
         # HYBRID APPROACH: Try LLM extraction first (more accurate)
         if self.use_llm_extraction and self.openai_client:
-            logger.info("[FloorPlans] Using LLM extraction (GPT-4o-mini)")
+            logger.info("[FloorPlans] Using LLM extraction (GPT-6 Luna)")
             llm_floor_plans = self._extract_floor_plans_with_llm(content)
             
             if llm_floor_plans:
@@ -533,7 +534,7 @@ class CommunityWebsiteScraper:
     
     def _extract_floor_plans_with_llm(self, content: str) -> List[FloorPlanUnit]:
         """
-        Use GPT-4o-mini to intelligently extract floor plan and pricing data.
+        Use GPT-6 Luna to intelligently extract floor plan and pricing data.
         
         This is more accurate than regex patterns because:
         - Understands context (distinguishes rent from deposit from fees)
@@ -545,7 +546,7 @@ class CommunityWebsiteScraper:
         
         # Normalize and truncate content to fit token limits
         normalized_content = ' '.join(content.split())
-        # GPT-4o-mini has 128k context, but we'll limit to ~15k chars for cost efficiency
+        # Limit the source text to ~15k chars for cost efficiency
         max_chars = 15000
         if len(normalized_content) > max_chars:
             normalized_content = normalized_content[:max_chars]
@@ -599,7 +600,7 @@ Return ONLY valid JSON in this exact format:
 
         try:
             response = self.openai_client.chat.completions.create(
-                model="gpt-4o-mini",
+                model=DEFAULT_TEXT_MODEL,
                 messages=[
                     {
                         "role": "system",
@@ -611,8 +612,7 @@ Return ONLY valid JSON in this exact format:
                     }
                 ],
                 response_format={"type": "json_object"},
-                max_tokens=4000,
-                temperature=0.1  # Low temperature for consistent extraction
+                **chat_options(DEFAULT_TEXT_MODEL, 4000, 0.1)
             )
             
             result = json.loads(response.choices[0].message.content)
@@ -1493,7 +1493,7 @@ Return ONLY valid JSON in this exact format:
         
         try:
             response = client.chat.completions.create(
-                model="gpt-4o-mini",
+                model=DEFAULT_TEXT_MODEL,
                 messages=[
                     {
                         "role": "system",
@@ -1513,7 +1513,7 @@ Return ONLY valid JSON in this exact format:
                     }
                 ],
                 response_format={"type": "json_object"},
-                max_tokens=1000
+                **chat_options(DEFAULT_TEXT_MODEL, 1000)
             )
             
             ai_data = json.loads(response.choices[0].message.content)
@@ -1549,7 +1549,7 @@ def scrape_community_website(
         openai_api_key: Optional OpenAI API key for AI-enhanced extraction
         prefer_playwright: If True (default), use Playwright first for better
                           compatibility with bot-protected apartment websites
-        use_llm_extraction: If True (default), use GPT-4o-mini for intelligent
+        use_llm_extraction: If True (default), use GPT-6 Luna for intelligent
                            floor plan/pricing extraction
         
     Returns:
