@@ -39,7 +39,6 @@
     "test:watch": "vitest",
     "typecheck:foundation": "node ./scripts/foundation-typecheck.mjs",
     "check:foundation": "npm run theme:validate && npm run check:schema-truth && node ./scripts/check-foundation-trust-boundaries.mjs && npm run check:runtime-config-hardening && npm test && npm run lint:foundation && npm run typecheck:foundation",
-    "heroku-postbuild": "npm run build",
     "worker:forgestudio": "node ./scripts/forgestudio-worker.mjs",
     "backfill:existing-brands": "node --env-file-if-exists=.env.local --env-file-if-exists=../../.env.local --import tsx ./scripts/backfill-existing-brand-contracts.ts",
     "backfill:siteforge-artifact-hashes": "node --env-file-if-exists=.env.local --env-file-if-exists=../../.env.local --import tsx ./scripts/backfill-siteforge-artifact-hashes.ts"

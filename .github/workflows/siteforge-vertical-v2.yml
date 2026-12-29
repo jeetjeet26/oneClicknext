@@ -1,12 +1,23 @@
 name: SiteForge Vertical V2
 
 on:
+  # Routine work lands directly on main, so qualify those pushes as well as PRs.
+  push:
+    branches: [main]
+    paths:
+      - "p11-platform/apps/web/**"
+      - "p11-platform/supabase/**"
+      - "p11-platform/scripts/platform/**"
+      - "wordpress-theme/oneclick-siteforge/**"
+      - "p11-platform/services/**"
+      - ".github/workflows/siteforge-vertical-v2.yml"
   pull_request:
     paths:
       - "p11-platform/apps/web/**"
       - "p11-platform/supabase/**"
       - "p11-platform/scripts/platform/**"
       - "wordpress-theme/oneclick-siteforge/**"
+      - "p11-platform/services/**"
       - ".github/workflows/siteforge-vertical-v2.yml"
   workflow_dispatch:
 
@@ -14,6 +25,22 @@ permissions:
   contents: read
 
 jobs:
+  python-security-tests:
+    # Credential-redaction regressions for the Meta Graph client. The test loads
+    # the client with a stub config, so only pytest and httpx are needed; pins
+    # match services/data-engine/requirements-dev.txt.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: 3.11.16
+      - name: Install test dependencies
+        run: python -m pip install --disable-pip-version-check "pytest==9.1.1" "httpx==0.28.1"
+      - name: Meta client credential redaction
+        run: python -m pytest -q p11-platform/services/data-engine/tests/test_meta_client_redaction.py
+
   qualify:
     runs-on: ubuntu-latest
     timeout-minutes: 45

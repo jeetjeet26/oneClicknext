@@ -1,31 +1,39 @@
 ---
-description: SiteForge solo-operator doctrine — carve-outs from the general P0 fail-closed posture that must never be re-added
+description: SiteForge delivery contract (GPT-6.3 Astra, Cloudways preview, approval, deploy) and solo-operator carve-outs from the general P0 fail-closed posture that must never be re-added
 alwaysApply: true
 ---
 
 # SiteForge Solo-Operator Doctrine
 
-## September 8 direction, recorded September 12
+Read `docs/P11_PLATFORM_CONSTITUTION.md` first. It is authoritative if this rule and the constitution disagree.
 
-New client delivery uses the personal SiteForge Codex skill in each client project. It is independent of oneClick and uses the current Codex agent. The fixed Sonnet/Fable routing, deterministic presentation recipes, proprietary blueprint and runtime requirements below describe retained application code only. They do not govern direct Codex-built client websites. Preserve scope, facts, client boundaries, simple owner publishing control and verified results. Follow the current client request for WordPress, editing controls, design fidelity and hosting. See `docs/P11_IMPLEMENTATION_PLAN.md` for the amended delivery contract and full historical plan.
+## Current delivery contract
 
-## Retained application doctrine
+New websites are built in the P11 Console with GPT-6.3 Astra (`gpt-6.3-astra`), installed on WordPress/Cloudways staging for preview, explicitly approved, then deployed to production. A portable brief export is optional. The September 12 direction to deliver through a personal Codex skill is superseded.
+
+- **Explicit approval.** One person approves the exact staging version before deployment. A changed package, changed source facts or changed preview content requires another review.
+- **Optional client sign-off.** The default is `I approve`. The agency may choose `Our team approves` or `Client approves` for a piece of work. Client silence is never approval. Never make client sign-off mandatory for every site.
+- **Non-destructive freshness.** Fresh, aging, stale and expired change how a figure is disclosed. They never delete or blank stored pricing. A price past its explicit `expires_at` is kept as history and never presented as current.
+
+## Solo-operator doctrine
 
 SiteForge is operated by a single owner replacing a $50k–$100k/site web team.
-There are no clients, reviewers, or approval chains. These carve-outs from the
+No client, reviewer, or approval chain is required by default. These carve-outs from the
 general fail-closed posture are deliberate product decisions. Do not re-add
 the removed gates "to be safe" — every re-added gate is a regression.
 
 ## Carve-outs (deliberate, do not reverse)
 
 - **No approval ceremony.** Edits auto-execute; there are no scope
-  authorization prompts, client review surfaces, or approval chains. Launch is
-  a single owner button. Machine policy records decisions silently.
+  authorization prompts or mandatory approval chains. Approving the staging
+  preview and launching are single owner actions. Machine policy records
+  decisions silently. Optional sign-off follows the Approval Rulebook.
 - **No rights/curation gating.** Photo rights, curation status, and asset
   provenance never block generation, edits, or launch. Image placeholders are
   allowed; missing photos degrade gracefully.
-- **No truth expiry.** Inventory/floor-plan truth never expires or nulls out.
-  Freshness is informational, never a gate.
+- **No destructive expiry.** Stored inventory/floor-plan truth is never deleted
+  or nulled because of age. Freshness controls disclosure and never blocks a
+  build, edit, or launch. Expired prices are left out of generated content.
 - **Quality is advisory only.** The premium-creative score
   (`utils/siteforge/quality/premium-creative.ts`) is surfaced in the UI and
   quality reports but never blocks generation, edits, or launch.
@@ -36,7 +44,9 @@ the removed gates "to be safe" — every re-added gate is a regression.
   self-verify against the rendered result with bounded correction passes.
 - **Owner self-serve promotion.** Staging → production promotion needs no
   second party. Rollback stays verified and one action away.
-- **Models:** Sonnet for targeted/structural work, Fable for creative and
+- **Models:** New website builds, repairs, and design reviews use GPT-6.3 Astra
+  with high reasoning and no silent substitution. The routing that follows
+  applies only to the retained blueprint editor: Sonnet for targeted/structural work, Fable for creative and
   generation. Never Haiku. Escalation only goes upward (targeted →
   structural → creative). Visual/presentation edits route straight to the
   creative tier and use deterministic presentation recipes
@@ -51,7 +61,7 @@ stay strict.
 
 ## Retired surfaces (do not resurrect)
 
-Intake sessions, client review, solo step-up launch authority, the standalone
+Intake sessions, the old mandatory client review flow, solo step-up launch authority, the standalone
 staging provision route (the deploy route is the single Cloudways clone
 initiator), `siteforge_jobs` writes (read-only history), v1 execution-budget
 RPCs, and Vertical V2 allowlist gating (V2 is default-on; env vars are kill

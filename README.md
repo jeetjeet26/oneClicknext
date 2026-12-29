@@ -1,6 +1,6 @@
 # P11 Platform — The Autonomous Agency
 
-> **Current direction (September 12, 2026):** SiteForge is the personal Codex skill used in each client project. The console prepares client briefs and retains earlier website records; the application generator and runtime documentation below describe the retained earlier implementation. See the [current full implementation plan](docs/P11_IMPLEMENTATION_PLAN.md) for the amended delivery contract, evidence and remaining product work.
+> **Current direction:** Read the [P11 Platform Constitution](docs/P11_PLATFORM_CONSTITUTION.md) first. It is the source of truth for product direction, SiteForge, approvals, data freshness and architecture. Where older text below or in other documents disagrees, the constitution applies.
 
 <div align="center">
 

@@ -114,6 +114,19 @@ Treat ordinary community product availability as a default. Keep it independent 
 
 For Meta and Google Ads, create authorized account links active and include them in routine scheduled imports without a second enable step. A paused or disconnected account link is an integration state. Check authorization, the property and account link, campaign scope, schedule, and recent import receipts before changing anything. Never bulk-reactivate links as a substitute for diagnosis.
 
+### DB-first release ordering
+
+When a release includes database changes, release in this order and stop at the first failed check:
+
+1. Apply the required Supabase migrations to the live project.
+2. Verify the affected RPCs, grants, RLS policies, and defaults against the live schema, then regenerate and commit synchronized types.
+3. Deploy the Render Data Engine from the full verified `main` SHA if the change affects it, and wait for **Live** plus functional checks.
+4. Stage the Vercel production build from the same SHA.
+5. Verify the staged deployment against the migrated schema.
+6. Promote that exact deployment to hellop11.com.
+
+Before staging or promoting, confirm with `git ls-remote origin refs/heads/main` that the release SHA is still the remote `main` head (or reconcile any advance), and confirm CI is green for that exact SHA. Application code must never reach production ahead of the schema it depends on.
+
 ## Close the release
 
 Compare the final GitHub `main` SHA, tested tree, Vercel alias/deployment ID, and each affected Render deployment ID and live SHA before declaring a release complete. Check for an intervening release from another chat. Record differing revisions explicitly, including documentation-only commits and services with unchanged runtime code. Report the verified GitHub SHA, live deployment links and statuses, relevant smoke checks, and any migration or rollback. If a step is blocked, say which one and what evidence establishes the blocker. Preserve the verified live deployment when qualification fails. A skill cannot guarantee provider availability or permanent authentication. Diagnose the actual error, make safe recoveries, and report unresolved access or verification gaps precisely.

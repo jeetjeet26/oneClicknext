@@ -1,5 +1,9 @@
-# Main FastAPI web process (using gunicorn with uvicorn worker for production)
-web: gunicorn main:app --workers 2 --worker-class uvicorn.workers.UvicornWorker --bind 0.0.0.0:$PORT
+# Production runs on Render; render.yaml (startCommand) is the source of truth:
+#   gunicorn main:app --workers 1 --timeout 1800 --graceful-timeout 60 \
+#     --worker-class uvicorn.workers.UvicornWorker --bind 0.0.0.0:$PORT
+# A single worker with a long timeout keeps durable pipeline runs in one process.
+# This Procfile mirrors that command for Procfile-based local runners only.
+web: gunicorn main:app --workers 1 --timeout 1800 --graceful-timeout 60 --worker-class uvicorn.workers.UvicornWorker --bind 0.0.0.0:$PORT
 
 # Worker process for scheduled pipeline runs (requires Heroku Scheduler add-on)
 # worker: python run_pipelines.py

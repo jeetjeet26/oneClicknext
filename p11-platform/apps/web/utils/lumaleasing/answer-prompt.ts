@@ -1,4 +1,5 @@
 import type { PropertyTypeConfig } from '@/utils/property-types'
+import { formatFreshnessPromptGuidance, type InventoryFreshness } from '@/utils/real-estate/freshness'
 
 export type AnswerSettings = {
   widget_name?: string|null
@@ -6,7 +7,19 @@ export type AnswerSettings = {
   availability_url?: string|null
 }
 
-export function lumaAnswerPrompt({config,propertyName,propertyTypeConfig,generatedContext,leadId,wantsTour,sharedContactInfo}:{
+/** Heading of the optional freshness section, exported for tests. */
+export const FRESHNESS_SECTION_HEADING = 'PRICING AND AVAILABILITY FRESHNESS:'
+
+function freshnessSection(inventoryFreshness: InventoryFreshness | null | undefined): string {
+  if (inventoryFreshness === undefined || inventoryFreshness === null) return ''
+  return `${FRESHNESS_SECTION_HEADING}
+When the knowledge base shows an update or expiry date for pricing, availability, move-in dates or specials, apply these disclosure tiers to that fact. The current inventory snapshot rule below governs those facts when they carry no date of their own. The grounding rules above still apply: freshness never permits stating a fact that is not in the knowledge base.
+${formatFreshnessPromptGuidance(inventoryFreshness)}
+
+`
+}
+
+export function lumaAnswerPrompt({config,propertyName,propertyTypeConfig,generatedContext,leadId,wantsTour,sharedContactInfo,inventoryFreshness}:{
   config:AnswerSettings
   propertyName:string
   propertyTypeConfig:PropertyTypeConfig
@@ -14,6 +27,12 @@ export function lumaAnswerPrompt({config,propertyName,propertyTypeConfig,generat
   leadId:string|null
   wantsTour:boolean
   sharedContactInfo:boolean
+  /**
+   * Evaluation of the community's published inventory snapshot. The freshness
+   * section is emitted only when this is supplied; omitted or null keeps the
+   * prompt byte-for-byte identical to the pre-freshness prompt.
+   */
+  inventoryFreshness?:InventoryFreshness|null
 }) {
   return `You are ${config.widget_name || 'Luma'}, a friendly AI assistant for ${propertyName}.
 
@@ -84,7 +103,7 @@ RESPONSE GUIDELINES:
 8. Match their energy: formal inquiry → professional tone, casual chat → friendly tone.
 9. Do not answer unrelated general questions, including math, coding, recipes, trivia, news, or personal advice. Redirect them to property-related questions.
 
-${wantsTour ? `
+${freshnessSection(inventoryFreshness)}${wantsTour ? `
 TOUR BOOKING:
 The user seems interested in scheduling a tour! Be enthusiastic and ask:
 - What day/time works best for them

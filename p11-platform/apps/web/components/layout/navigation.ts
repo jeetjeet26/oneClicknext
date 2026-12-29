@@ -96,7 +96,7 @@ export const navigationGroups: NavigationGroup[] = [
         href: "/dashboard/reviewflow",
         label: "Reviews",
         icon: Star,
-        description: "Reviews and reputation",
+        description: "Resident and visitor reviews, replies and reputation",
       },
       {
         href: "/dashboard/intelligence",
@@ -118,12 +118,12 @@ export const navigationGroups: NavigationGroup[] = [
       },
       {
         href: "/dashboard/marketvision",
-        label: "Market",
+        label: "Market, Search & AI",
         icon: TrendingUp,
-        description: "Competitors, pricing and search visibility",
+        description: "Competitors, pricing, search visibility and AI answers",
         tabs: [
           { href: "/dashboard/marketvision", label: "Competitors and pricing" },
-          { href: "/dashboard/propertyaudit", label: "Search and AI visibility" },
+          { href: "/dashboard/propertyaudit", label: "Search & AI" },
         ],
       },
       {

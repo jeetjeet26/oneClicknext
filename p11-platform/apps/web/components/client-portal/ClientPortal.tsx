@@ -1,10 +1,11 @@
 "use client";
-import { tracksLeases } from "@/utils/delivery/outcome-scope";
+import { outcomeLabels, tracksLeases } from "@/utils/delivery/outcome-scope";
 import { portalProducts, type PortalProduct } from "@/utils/client-portal/products";
 import { clientPortalHref, propertyDestination } from "@/utils/client-portal/navigation";
 import { ClientProgress } from "./ClientProgress";
 import { FunnelSummary } from "./FunnelSummary";
 import { ClientPortalHeader } from "./ClientPortalHeader";
+import { channelsIn, reportFigures } from "./marketing-channels";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -17,7 +18,9 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
+  CircleAlert,
   FileText,
+  Globe,
   MapPin,
   RefreshCw,
   Users,
@@ -61,54 +64,61 @@ const titles: Record<string, { title: string; description: string }> = {
     description: "Reviewed monthly reports from your P11 team.",
   },
 };
-function download(report: ClientReport) {
-  const rows = [
+type CsvValue = string | number | null | undefined;
+/**
+ * One metric per row under fixed names. A value we do not have is left blank and marked
+ * not_available, so numeric cells only ever hold numbers.
+ */
+export function reportCsv(report: ClientReport): string {
+  const figures = reportFigures(report);
+  const funnel = report.evidence?.funnel;
+  const rows: [string, CsvValue][] = [
     ["Report", report.name],
     ["Property", report.propertyName],
-    ["Period", report.start + " to " + report.end],
-    ["Ad spend (USD)", report.totals.spend ?? "Not available"],
-    ["Impressions", report.records ? report.totals.impressions : "Not available"],
-    ["Clicks", report.records ? report.totals.clicks : "Not available"],
-    ["Reported conversions", report.records ? report.totals.conversions : "Not available"],
+    ["Period start", report.start],
+    ["Period end", report.end],
+    ["Ad spend (USD)", figures.spend],
+    ["Ad impressions", figures.adImpressions],
+    ["Ad clicks", figures.adClicks],
+    ["Website sessions", figures.websiteSessions],
+    ["Ad impressions and website sessions combined", figures.combinedImpressions],
+    ["Ad clicks and website activity combined", figures.combinedClicks],
+    ["Reported conversions", figures.conversions],
     ["Source records", report.records],
     ["Client summary", report.summary],
     ["Next steps", report.nextSteps],
-    ["New inquiries with a booking", report.evidence?.funnel.booked ?? "Unavailable"],
-    ...(report.evidence?.funnel.visitActivity ? [
-      ["Bookings made", report.evidence.funnel.visitActivity.bookings],
-      ["Visits scheduled", report.evidence.funnel.visitActivity.scheduled],
-      ["Visits attended", report.evidence.funnel.visitActivity.attended],
-    ] : []),
-    ...(report.outcomeScope === "for_sale" && report.evidence?.funnel.salesActivity ? [
-      ["Contracts signed", report.evidence.funnel.salesActivity.contracts],
-      ["Sales closed", report.evidence.funnel.salesActivity.closings],
-    ] : []),
-    ...(report.outcomeScope === "rental" ? [[
-      "Reported cohort applications",
-      report.evidence?.funnel.applications ?? "Unavailable",
-    ],
-    ["Reported cohort leases", report.evidence?.funnel.leases ?? "Unavailable"]] : []),
+    ["New inquiries with a booking", funnel?.booked],
+    ["Bookings made", funnel?.visitActivity?.bookings],
+    ["Visits scheduled", funnel?.visitActivity?.scheduled],
+    ["Visits attended", funnel?.visitActivity?.attended],
+    ...(report.outcomeScope === "for_sale" ? [
+      ["Contracts signed", funnel?.salesActivity?.contracts],
+      ["Sales closed", funnel?.salesActivity?.closings],
+    ] as [string, CsvValue][] : []),
+    ...(report.outcomeScope === "rental" ? [
+      ["Reported cohort applications", funnel?.applications],
+      ["Reported cohort leases", funnel?.leases],
+    ] as [string, CsvValue][] : []),
     [
       "Note",
-      "Reported conversions are actions attributed by marketing platforms. Business outcomes are tracked separately.",
+      "Reported conversions are actions attributed by marketing platforms. Business outcomes are tracked separately. Combined rows add ad results and Google Analytics activity when a report covers both.",
     ],
   ];
-  const csv = rows
-    .map((row) =>
-      row
-        .map(
-          (v) =>
-            '"' +
-            String(v)
-              .replace(/^(?=[=+@-])/, "'")
-              .replaceAll('"', '""') +
-            '"',
-        )
-        .join(","),
-    )
+  const cell = (value: string | number) =>
+    '"' + String(value).replace(/^(?=[=+@\t\r-])/, "'").replaceAll('"', '""') + '"';
+  return [
+    ["Metric", "Value", "Availability"],
+    ...rows.map(([metric, value]) => {
+      const known = value !== null && value !== undefined && value !== "";
+      return [metric, known ? value : "", known ? "available" : "not_available"];
+    }),
+  ]
+    .map((row) => row.map(cell).join(","))
     .join("\r\n");
+}
+function download(report: ClientReport) {
   const url = URL.createObjectURL(
-    new Blob([csv], { type: "text/csv;charset=utf-8" }),
+    new Blob([reportCsv(report)], { type: "text/csv;charset=utf-8" }),
   );
   const a = document.createElement("a");
   a.href = url;
@@ -116,8 +126,21 @@ function download(report: ClientReport) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function Trend({ data }: { data: PortalData }) {
-  const points = data.trend,
+/** Daily figures arrive already added together, so days with both kinds of source are labeled as combined. */
+export function Trend({ data }: { data: PortalData }) {
+  const hasWebsite = channelsIn(data, "website").length > 0;
+  const websiteOnly = hasWebsite && !channelsIn(data, "ads").length;
+  const words = websiteOnly
+    ? { about: "Website sessions from Google Analytics", short: "Sessions", chart: "Website sessions" }
+    : hasWebsite
+      ? {
+          about: "Ad clicks and website activity, added together. See each source in the channel overview.",
+          short: "Combined activity",
+          chart: "Combined ad clicks and website activity",
+        }
+      : { about: "Clicks reported by ad platforms", short: "Ad clicks", chart: "Ad clicks" };
+  // Google Analytics stores its sessions in the impressions column.
+  const points = data.trend.map((p) => (websiteOnly ? { ...p, clicks: p.impressions } : p)),
     maximum = Math.max(...points.map((p) => p.clicks), 1),
     width = 720,
     height = 180;
@@ -136,11 +159,11 @@ function Trend({ data }: { data: PortalData }) {
       <div className="console-panel-heading">
         <div>
           <h2>Interest over time</h2>
-          <p>Clicks from your connected marketing channels</p>
+          <p>{words.about}</p>
         </div>
         <span className="console-tag">
           <span className="h-1.5 w-1.5 rounded-full bg-[#df461b]" />
-          Clicks
+          {words.short}
         </span>
       </div>
       {points.length ? (
@@ -155,7 +178,7 @@ function Trend({ data }: { data: PortalData }) {
               viewBox={`0 0 ${width} ${height + 5}`}
               className="w-full overflow-visible"
               role="img"
-              aria-label={`Marketing clicks across ${points.length} days with recorded data`}
+              aria-label={`${words.chart} across ${points.length} days with recorded data`}
             >
               <defs>
                 <linearGradient
@@ -213,13 +236,13 @@ function Trend({ data }: { data: PortalData }) {
             <div className="mt-3 max-h-56 overflow-auto">
               <table className="console-table">
                 <caption className="sr-only">
-                  Daily marketing clicks. Dates without records are omitted.
+                  {words.chart} by day. Dates without records are omitted.
                 </caption>
                 <thead>
                   <tr>
                     <th>Date</th>
-                    <th>Clicks</th>
-                    <th>Impressions</th>
+                    <th>{words.short}</th>
+                    {!websiteOnly && <th>{hasWebsite ? "Ad impressions and website sessions" : "Ad impressions"}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -227,7 +250,7 @@ function Trend({ data }: { data: PortalData }) {
                     <tr key={p.date}>
                       <td>{date(p.date)}</td>
                       <td>{count(p.clicks)}</td>
-                      <td>{count(p.impressions)}</td>
+                      {!websiteOnly && <td>{count(p.impressions)}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -248,12 +271,323 @@ function Trend({ data }: { data: PortalData }) {
     </section>
   );
 }
+const hasCoverageGap = (row: PortalData["coverage"][number]) =>
+  !row.sources?.length || row.sources.some((source) => source.days < row.requestedDays);
+
+/** What the ad platforms actually reported. A null means unknown, which is never the same as zero. */
+function marketingFigures(data: PortalData) {
+  const rows = data.coverage ?? [];
+  const ads = channelsIn(data, "ads");
+  const analytics = channelsIn(data, "website");
+  const partial = !rows.length || rows.some(hasCoverageGap) || !!data.incompleteMarketingRows;
+  const total = (values: number[]) => values.reduce((sum, value) => sum + value, 0);
+  // Partial records can support "at least this much", but they cannot support "none".
+  const known = (value: number | null) => (value === null || (value === 0 && partial) ? null : value);
+  const reported = data.hasMarketingData && ads.length > 0;
+  return {
+    partial,
+    hasAds: reported,
+    currencyKnown: data.marketing.spend !== null,
+    spend: reported ? known(data.marketing.spend) : null,
+    clicks: reported ? known(total(ads.map((c) => c.clicks))) : null,
+    conversions: reported ? known(total(ads.map((c) => c.conversions))) : null,
+    impressions: reported ? known(total(ads.map((c) => c.impressions))) : null,
+    hasWebsite: analytics.length > 0,
+    // Google Analytics stores its sessions in the impressions column.
+    websiteSessions: analytics.length ? known(total(analytics.map((c) => c.impressions))) : null,
+  };
+}
+
+export type BriefingItem = { label: string; value?: string; note?: string };
+export type Briefing = {
+  confidence: string;
+  inquiries: string;
+  marketing: string;
+  tracked: BriefingItem[];
+  reported: BriefingItem[];
+  unavailable: BriefingItem[];
+};
+const list = (names: string[], shown = 2) =>
+  names.length > shown
+    ? `${names.slice(0, shown).join(", ")} and ${names.length - shown} more`
+    : names.join(" and ");
+
+/** Turns the portal's figures into plain sentences, keeping unknown results separate from zero. */
+export function executiveBriefing(data: PortalData): Briefing {
+  const { funnel, previousFunnel, outcomeScope: scope } = data;
+  const ads = marketingFigures(data);
+  const labels = outcomeLabels(scope);
+  const visit = tracksLeases(scope) ? "a tour" : scope === "for_sale" ? "an appointment" : "a visit";
+  const tracked: BriefingItem[] = [];
+  const reported: BriefingItem[] = [];
+  const unavailable: BriefingItem[] = [];
+
+  let inquiries: string;
+  if (data.inquiries > 0) {
+    const one = data.inquiries === 1;
+    inquiries = `${count(data.inquiries)} new ${one ? "inquiry was" : "inquiries were"} recorded, ${
+      !data.tours
+        ? "with no bookings recorded yet"
+        : one
+          ? `with ${visit} booked`
+          : `including ${count(data.tours)} with ${visit} booked`
+    }.`;
+    const before = previousFunnel?.inquiries ?? 0;
+    if (before > 0)
+      inquiries +=
+        data.inquiries === before
+          ? ` That matches the previous ${data.period.days} days.`
+          : ` That is ${data.inquiries > before ? "up" : "down"} from ${count(before)} in the previous ${data.period.days} days.`;
+    tracked.push({ label: "New inquiries", value: count(data.inquiries) });
+    if (data.tours) tracked.push({ label: labels.booked, value: count(data.tours) });
+    if (funnel?.attended) tracked.push({ label: labels.attended, value: count(funnel.attended) });
+    else if (data.tours)
+      unavailable.push({ label: labels.attended, note: "None recorded yet. Attendance is added after each visit." });
+  } else {
+    inquiries = "No new inquiries are recorded for these dates.";
+    unavailable.push({
+      label: "New inquiries",
+      note: "None recorded. Your P11 team can confirm whether every inquiry source is connected.",
+    });
+  }
+
+  let marketing: string;
+  if (!data.hasMarketingData)
+    marketing = "Marketing results are not available for these dates, so spend and clicks are left blank.";
+  else if (!ads.hasAds) marketing = "No ad platform results are available for these dates.";
+  else {
+    const figures = [
+      ads.clicks ? `${count(ads.clicks)} ${ads.clicks === 1 ? "click" : "clicks"}` : "",
+      ads.spend ? `${money(ads.spend)} in ad spend` : "",
+    ].filter(Boolean);
+    marketing = figures.length
+      ? `Ad platforms reported ${figures.join(" and ")}${ads.partial ? " so far. Some records are missing, so actual totals may be higher." : ", with records on every date."}`
+      : ads.partial || !ads.currencyKnown
+        ? "Ad platform records are incomplete for these dates, so results cannot be confirmed yet."
+        : "Ad platforms reported no clicks or ad spend for these dates.";
+  }
+  if (ads.spend !== null) reported.push({ label: "Ad spend", value: money(ads.spend), note: "From ad platforms" });
+  if (ads.clicks !== null) reported.push({ label: "Ad clicks", value: count(ads.clicks), note: "From ad platforms" });
+  if (ads.conversions)
+    reported.push({ label: "Conversions", value: count(ads.conversions), note: "Credited by ad platforms to their own ads" });
+  if (ads.websiteSessions !== null)
+    reported.push({ label: "Website sessions", value: count(ads.websiteSessions), note: "From Google Analytics, separate from ad clicks" });
+  else if (ads.hasWebsite)
+    unavailable.push({ label: "Website sessions", note: "Not confirmed. The records received so far show none." });
+
+  if (!data.hasMarketingData)
+    unavailable.push({ label: "Ad spend and clicks", note: "No complete marketing records for these dates." });
+  else if (!ads.hasAds)
+    unavailable.push({ label: "Ad spend and clicks", note: "No ad platform records for these dates." });
+  else {
+    if (!ads.currencyKnown)
+      unavailable.push({ label: "Ad spend", note: "The currency is not confirmed for every account." });
+    const unknown = [ads.currencyKnown && ads.spend === null ? "Ad spend" : "", ads.clicks === null ? "Ad clicks" : ""].filter(Boolean);
+    if (unknown.length)
+      unavailable.push({ label: unknown.join(" and "), note: "Not confirmed. The records received so far show none." });
+  }
+
+  // Applications, leases, contracts and closings exist only when a person or import reports them.
+  const stages: [string, number | undefined][] = tracksLeases(scope)
+    ? [["Applications", funnel?.applications], ["Leases", funnel?.leases]]
+    : scope === "for_sale"
+      ? [["Contracts", funnel?.contracts], ["Closed sales", funnel?.closings]]
+      : [];
+  for (const [label, value] of stages)
+    if (value) reported.push({ label, value: count(value), note: "From these inquiries, as reported" });
+  const unreported = stages.filter(([, value]) => !value).map(([label]) => label);
+  if (unreported.length)
+    unavailable.push({ label: list(unreported).replace(/ and (\w)/, (_, c: string) => " and " + c.toLowerCase()), note: "None reported for these inquiries yet." });
+
+  const rows = data.coverage ?? [];
+  if (data.hasMarketingData) {
+    const empty = rows.filter((row) => !row.sources?.length);
+    if (empty.length)
+      unavailable.push({ label: "Properties without marketing data", note: list(empty.map((row) => row.propertyName)) });
+    const gaps = rows.flatMap((row) =>
+      (row.sources ?? []).filter((s) => s.days < row.requestedDays).map((s) => ({ ...s, requested: row.requestedDays })),
+    );
+    if (gaps.length === 1)
+      unavailable.push({
+        label: "Missing dates",
+        note: `${getMarketingChannelLabel(gaps[0].channel)} has records for ${gaps[0].days} of ${gaps[0].requested} dates.`,
+      });
+    else if (gaps.length)
+      unavailable.push({
+        label: "Missing dates",
+        note: `${gaps.length} sources, including ${list([...new Set(gaps.map((s) => getMarketingChannelLabel(s.channel)))])}.`,
+      });
+  }
+  if (data.incompleteMarketingRows)
+    unavailable.push({
+      label: "Incomplete marketing records",
+      note: `${count(data.incompleteMarketingRows)} left out of the totals. Missing values are not counted as zero.`,
+    });
+  return {
+    confidence: !data.hasMarketingData
+      ? "Marketing data unavailable"
+      : ads.partial || !ads.hasAds || !ads.currencyKnown
+        ? "Partial marketing data"
+        : "Marketing data on every date",
+    inquiries,
+    marketing,
+    tracked,
+    reported,
+    unavailable,
+  };
+}
+
+export function ExecutiveBriefing({ data }: { data: PortalData }) {
+  const briefing = executiveBriefing(data);
+  const complete = briefing.confidence === "Marketing data on every date";
+  const groups = [
+    {
+      title: "Tracked",
+      about: "Inquiries and visits recorded for your properties",
+      items: briefing.tracked,
+      empty: "Nothing recorded for these dates.",
+      icon: Check,
+      tone: "text-emerald-700",
+    },
+    {
+      title: "Reported",
+      about: "Figures supplied by ad platforms, Google Analytics or your team",
+      items: briefing.reported,
+      empty: "Nothing reported for these dates.",
+      icon: BarChart3,
+      tone: "text-slate-600",
+    },
+    {
+      title: "Missing or unconfirmed",
+      about: "Shown as unknown, never as zero",
+      items: briefing.unavailable,
+      empty: "No gaps found in the sources we received.",
+      icon: CircleAlert,
+      tone: "text-amber-800",
+    },
+  ];
+  return (
+    <section className="console-panel mb-5" aria-labelledby="executive-briefing-title">
+      <div className="console-panel-heading flex-wrap">
+        <div>
+          <h2 id="executive-briefing-title">Executive briefing</h2>
+          <p>
+            {date(data.period.start)} – {date(data.period.end)}
+          </p>
+        </div>
+        <span className="console-tag">
+          {complete ? (
+            <Check size={13} className="text-emerald-700" aria-hidden="true" />
+          ) : (
+            <CircleAlert size={13} className="text-amber-800" aria-hidden="true" />
+          )}
+          {briefing.confidence}
+        </span>
+      </div>
+      <div className="max-w-3xl space-y-2 p-5 sm:p-6">
+        <p className="text-lg font-medium leading-7 text-slate-900">{briefing.inquiries}</p>
+        <p className="text-base leading-7 text-slate-600">{briefing.marketing}</p>
+      </div>
+      <div className="grid divide-y divide-slate-100 border-t border-slate-100 md:grid-cols-3 md:divide-x md:divide-y-0">
+        {groups.map((group) => (
+          <div key={group.title} className="min-w-0 p-5 sm:p-6">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <group.icon size={15} className={group.tone} aria-hidden="true" />
+              {group.title}
+            </h3>
+            <p className="mt-1 text-xs leading-5 text-slate-600">{group.about}</p>
+            {group.items.length ? (
+              <dl className="mt-4 space-y-3 text-sm">
+                {group.items.map((item) => (
+                  <div key={item.label} className="flex flex-wrap items-baseline justify-between gap-x-4">
+                    <dt className="text-slate-700">{item.label}</dt>
+                    {item.value && <dd className="font-semibold tabular-nums text-slate-900">{item.value}</dd>}
+                    {item.note && <dd className="mt-0.5 w-full break-words text-xs leading-5 text-slate-600">{item.note}</dd>}
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="mt-4 text-sm text-slate-600">{group.empty}</p>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="border-t border-slate-100 px-5 py-4 text-xs leading-5 text-slate-600 sm:px-6">
+        Ad platforms count conversions their own way, so they are not added to your inquiries.{" "}
+        <a href="#data-coverage" className="underline">
+          See coverage by source
+        </a>
+      </p>
+    </section>
+  );
+}
+
+/** Ad platforms are compared with each other. Website sessions are listed apart, never as a share of clicks. */
+export function ChannelOverview({ data }: { data: PortalData }) {
+  const ads = channelsIn(data, "ads");
+  const website = channelsIn(data, "website");
+  const adClicks = ads.reduce((sum, channel) => sum + channel.clicks, 0);
+  return (
+    <section className="console-panel">
+      <div className="console-panel-heading">
+        <div>
+          <h2>Channel overview</h2>
+          <p>Where your audience is finding you</p>
+        </div>
+      </div>
+      {data.channels.length ? (
+        <div className="space-y-5 p-6">
+          {ads.map((channel, i) => (
+            <div key={channel.channel}>
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <span className="text-xs text-slate-600">{getMarketingChannelLabel(channel.channel)}</span>
+                <span className="text-right text-xs font-medium">
+                  {count(channel.clicks)} ad clicks
+                  <span className="block font-normal text-slate-600">{count(channel.impressions)} ad impressions</span>
+                </span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  style={{
+                    width: (channel.clicks / Math.max(adClicks, 1)) * 100 + "%",
+                    background: ["#df461b", "#929292", "#b7aaa2", "#2d62ff"][i % 4],
+                  }}
+                  className="h-full rounded-full"
+                />
+              </div>
+            </div>
+          ))}
+          {website.length > 0 && (
+            <div className={ads.length ? "border-t border-slate-100 pt-5" : ""}>
+              <h3 className="text-xs font-semibold">Website sessions</h3>
+              {website.map((channel) => (
+                <div key={channel.channel} className="mt-2 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-slate-600">{getMarketingChannelLabel(channel.channel)}</span>
+                  <span className="font-medium">{count(channel.impressions)} sessions</span>
+                </div>
+              ))}
+              <p className="mt-2 text-xs leading-5 text-slate-600">Visits from every source, not only ads.</p>
+            </div>
+          )}
+          <p className="pt-3 text-xs leading-relaxed text-slate-600">
+            Includes available records for {date(data.period.start)}–{date(data.period.end)}. Missing data is not filled in.
+          </p>
+        </div>
+      ) : (
+        <div className="console-empty">
+          <Building2 size={25} strokeWidth={1.2} />
+          <strong>No channel results yet</strong>
+          <p>Your team will connect the relevant marketing sources.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function CoveragePanel({ data }: { data: PortalData }) {
   const rows = data.coverage ?? [];
-  const missing = (row: PortalData["coverage"][number]) =>
-    !row.sources?.length || row.sources.some(source => source.days < row.requestedDays);
-  const gaps = rows.filter(missing);
-  const sorted = [...gaps, ...rows.filter(row => !missing(row))];
+  const gaps = rows.filter(hasCoverageGap);
+  const sorted = [...gaps, ...rows.filter(row => !hasCoverageGap(row))];
   function coverage(row: PortalData["coverage"][number]) {
     return <div key={row.propertyId} className="mt-2 break-words">
       <strong>{row.propertyName}</strong>
@@ -266,7 +600,7 @@ function CoveragePanel({ data }: { data: PortalData }) {
       }) : <p className="text-slate-600">No marketing records for this period</p>}
     </div>;
   }
-  return <section className="mb-5 rounded-xl border border-slate-200 bg-white p-4 text-sm">
+  return <section id="data-coverage" className="mt-6 scroll-mt-6 rounded-xl border border-slate-200 bg-white p-4 text-sm">
     <h2 className="font-semibold">Marketing data · {date(data.period.start)} – {date(data.period.end)}</h2>
     {!!gaps.length && <p className="mt-2 text-amber-900">
       {rows.length === 1 ? "This property has missing dates." : `Marketing dates are missing for ${gaps.length} of ${rows.length} properties.`} Totals may be incomplete. P11 can check the source connections.
@@ -343,6 +677,7 @@ export function ClientPortal({ view, products }: { view: string; products: Porta
   const shared = data?.products ?? products;
   const hasReports = shared.includes("reporting");
   const hasChat = (id:string) => id ? !!data?.chatbotProperties?.includes(id) : !!data?.hasLumaLeasing;
+  const ads = data && marketingFigures(data);
   const showPeriod = hasReports && (view === "overview" || view === "performance");
   const available = portalProducts.filter(p => shared.includes(p.id) && (p.id !== "lumaleasing" || hasChat(property)));
   return (
@@ -468,46 +803,59 @@ export function ClientPortal({ view, products }: { view: string; products: Porta
                 </section>
               ) : (
                 <>
-                  {showPeriod && <CoveragePanel data={data} />}
-                  {showPeriod && !!data.incompleteMarketingRows && <div role="status" className="console-panel mb-5 p-5 text-sm">Some marketing records have missing measures. Results exclude {data.incompleteMarketingRows} incomplete records and may understate activity. Missing values have not been counted as zero.</div>}
+                  {showPeriod && <ExecutiveBriefing data={data} />}
                   {view === "performance" && (
                     <ClientProgress data={data} />
                   )}
                   {showPeriod && (
-                    <div className="console-overview-metrics grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
+                    <div className={`console-overview-metrics grid grid-cols-2 gap-3 sm:gap-5 ${ads!.hasWebsite ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
                       {[
                         {
                           label: "New inquiries",
-                          value: count(data.inquiries),
+                          value: data.inquiries ? count(data.inquiries) : "—",
                           icon: Users,
-                          note: "New inquiries in this period",
+                          note: data.inquiries ? "New inquiries in this period" : "None recorded in this period",
                         },
                         {
                           label: tracksLeases(data.outcomeScope) ? "Tours" : data.outcomeScope === "for_sale" ? "Appointments" : "Bookings",
-                          value: count(data.tours),
+                          value: data.tours ? count(data.tours) : "—",
                           icon: CalendarDays,
-                          note: "Inquiries with a booking",
+                          note: data.tours ? "Inquiries with a booking" : "No bookings recorded for these inquiries",
                         },
                         {
                           label: "Marketing spend",
-                          value: data.hasMarketingData
-                            ? money(data.marketing.spend)
-                            : "—",
+                          value: money(ads!.spend),
                           icon: BarChart3,
-                          note: data.hasMarketingData
-                            ? "Ad spend in US dollars"
-                            : "Awaiting marketing data",
+                          note: !data.hasMarketingData
+                            ? "Awaiting marketing data"
+                            : !ads!.hasAds
+                              ? "No ad platform records"
+                              : !ads!.currencyKnown
+                                ? "Currency not confirmed"
+                                : ads!.partial
+                                  ? "Reported so far. Some records are missing"
+                                  : "Ad spend in US dollars",
                         },
                         {
-                          label: "Marketing clicks",
-                          value: data.hasMarketingData
-                            ? count(data.marketing.clicks)
-                            : "—",
+                          label: "Ad clicks",
+                          value: ads!.clicks === null ? "—" : count(ads!.clicks),
                           icon: ArrowUpRight,
-                          note: data.hasMarketingData
-                            ? "Clicks from connected channels"
-                            : "Awaiting marketing data",
+                          note: !data.hasMarketingData
+                            ? "Awaiting marketing data"
+                            : !ads!.hasAds
+                              ? "No ad platform records"
+                              : ads!.partial
+                                ? "Reported so far. Some records are missing"
+                                : "Clicks reported by ad platforms",
                         },
+                        ...(ads!.hasWebsite ? [{
+                          label: "Website sessions",
+                          value: ads!.websiteSessions === null ? "—" : count(ads!.websiteSessions),
+                          icon: Globe,
+                          note: ads!.partial
+                            ? "Reported so far. Some records are missing"
+                            : "Visits recorded by Google Analytics",
+                        }] : []),
                       ].map((m) => (
                         <section key={m.label} className="console-metric">
                           <div className="mb-4 flex items-center justify-between">
@@ -528,70 +876,11 @@ export function ClientPortal({ view, products }: { view: string; products: Porta
                       ))}
                     </div>
                   )}
+                  {showPeriod && <CoveragePanel data={data} />}
                   {view === "performance" && (
                     <div className="mt-6 grid gap-6 xl:grid-cols-[1.8fr_1fr]">
                       <Trend data={data} />
-                      <section className="console-panel">
-                        <div className="console-panel-heading">
-                          <div>
-                            <h2>Channel overview</h2>
-                            <p>Where your audience is finding you</p>
-                          </div>
-                        </div>
-                        {data.channels.length ? (
-                          <div className="space-y-5 p-6">
-                            {data.channels.map((channel, i) => (
-                              <div key={channel.channel}>
-                                <div className="mb-2 flex items-center justify-between gap-3">
-                                  <span className="text-xs text-slate-600">
-                                    {getMarketingChannelLabel(channel.channel)}
-                                  </span>
-                                  <span className="text-xs font-medium">
-                                    {count(channel.clicks)} clicks
-                                  </span>
-                                </div>
-                                <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                                  <div
-                                    style={{
-                                      width:
-                                        Math.max(
-                                          0,
-                                          (channel.clicks /
-                                            Math.max(
-                                              data.marketing.clicks,
-                                              1,
-                                            )) *
-                                            100,
-                                        ) + "%",
-                                      background: [
-                                        "#df461b",
-                                        "#929292",
-                                        "#b7aaa2",
-                                        "#2d62ff",
-                                      ][i % 4],
-                                    }}
-                                    className="h-full rounded-full"
-                                  />
-                                </div>
-                              </div>
-                            ))}
-                            <p className="pt-3 text-xs leading-relaxed text-slate-400">
-                              Includes available records for{" "}
-                              {date(data.period.start)}–{date(data.period.end)}.
-                              Missing data is not filled in.
-                            </p>
-                          </div>
-                        ) : (
-                          <div className="console-empty">
-                            <Building2 size={25} strokeWidth={1.2} />
-                            <strong>No channel results yet</strong>
-                            <p>
-                              Your team will connect the relevant marketing
-                              sources.
-                            </p>
-                          </div>
-                        )}
-                      </section>
+                      <ChannelOverview data={data} />
                     </div>
                   )}
                   {hasReports && view === "overview" && <section className="console-panel mt-6 flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6"><div><h2 className="text-lg font-semibold">Understand your results</h2><p className="mt-1 text-sm text-slate-600">See trends, data coverage and reviewed next steps.</p></div><div className="flex flex-wrap gap-3"><Link className="console-action-primary" href={target('/client/performance')}>View results</Link><Link className="console-action" href={target('/client/insights')}>What changed?</Link></div></section>}
@@ -826,13 +1115,15 @@ export function ClientPortal({ view, products }: { view: string; products: Porta
     </div>
   );
 }
-function ReportDialog({
+export function ReportDialog({
   report,
   close,
 }: {
   report: ClientReport;
   close: () => void;
 }) {
+  const figures = reportFigures(report);
+  const figure = (value: number | null) => (value === null ? "—" : count(value));
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const node = document.getElementById("client-report-close");
@@ -889,19 +1180,19 @@ function ReportDialog({
           </p>
           <div className="my-6 grid grid-cols-2 gap-5">
             {[
-              [
-                "Marketing spend",
-                report.records ? money(report.totals.spend) : "—",
-              ],
-              [
-                "Impressions",
-                report.records ? count(report.totals.impressions) : "—",
-              ],
-              ["Clicks", report.records ? count(report.totals.clicks) : "—"],
-              [
-                "Reported conversions",
-                report.records ? count(report.totals.conversions) : "—",
-              ],
+              ["Ad spend", money(figures.spend)],
+              ...(figures.websiteOnly
+                ? [["Website sessions", figure(figures.websiteSessions)]]
+                : figures.combined
+                  ? [
+                      ["Ad impressions and website sessions", figure(figures.combinedImpressions)],
+                      ["Ad clicks and website activity", figure(figures.combinedClicks)],
+                    ]
+                  : [
+                      ["Ad impressions", figure(figures.adImpressions)],
+                      ["Ad clicks", figure(figures.adClicks)],
+                    ]),
+              ["Reported conversions", figure(figures.conversions)],
             ].map(([label, value]) => (
               <div key={label}>
                 <p className="text-xs text-slate-500">{label}</p>
@@ -915,6 +1206,9 @@ function ReportDialog({
             These figures are from this saved report. Reported conversions are
             actions attributed by marketing platforms, and do not represent
             verified business outcomes.{" "}
+            {figures.combined
+              ? "This report saved ad results and Google Analytics activity as one total, so they cannot be shown separately. "
+              : ""}
             {report.records === 0
               ? "No marketing source records were available for this report."
               : ""}

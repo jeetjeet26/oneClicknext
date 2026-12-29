@@ -13,3 +13,13 @@ it('separates bookings made and visits on both reporting screens and preserves e
   expect(prior).toContain('earlier report')
   expect(prior).not.toContain('Bookings made')
 })
+it('words an absent record as unreported or unrecorded instead of printing zero',()=>{
+  const html=renderToStaticMarkup(createElement(FunnelSummary,{current:{...current,reportedRecords:0,attended:0,closings:0,salesActivity:{contracts:2,closings:0}},previous:{...current,booked:0},scope:'for_sale'}))
+  expect(html).toContain('None reported')
+  expect(html).toContain('None recorded')
+  expect(html).toContain('None recorded in the previous period')
+  expect(html).toContain('No outcomes have been reported yet.')
+  expect(html).not.toMatch(/>0</)
+  const updated=renderToStaticMarkup(createElement(FunnelSummary,{current:{...current,lastOutcomeUpdate:'2026-12-15T18:00:00Z'},scope:'for_sale'}))
+  expect(updated).toContain('last updated Dec 15, 2026')
+})
