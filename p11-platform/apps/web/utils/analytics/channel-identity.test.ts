@@ -30,4 +30,17 @@ describe('channel identity normalization', () => {
     expect(getMarketingChannelLabel('meta_ads')).toBe('Meta Ads')
     expect(getMarketingChannelLabel('google_ads')).toBe('Google Ads')
   })
+
+  it('labels and canonicalizes ILS sources without changing ad aliases', () => {
+    expect(normalizeMarketingChannelId('Apartments.com')).toBe('apartments_com')
+    expect(normalizeMarketingChannelId('realtor.com')).toBe('realtor_com')
+    expect(normalizeMarketingChannelId('zillow_rentals')).toBe('zillow')
+    expect(getMarketingChannelLabel('apartments.com')).toBe('Apartments.com')
+    expect(getMarketingChannelLabel('zillow')).toBe('Zillow')
+    expect(getMarketingChannelLabel('zumper')).toBe('Zumper')
+    expect(getMarketingChannelLabel('realtor_com')).toBe('Realtor.com')
+    expect(getMarketingChannelLabel('newhomesource')).toBe('NewHomeSource')
+    expect(normalizeMarketingChannelId('facebook_ads')).toBe('meta_ads')
+    expect(getMarketingChannelLabel('ga4')).toBe('Google Analytics')
+  })
 })

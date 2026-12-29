@@ -67,7 +67,7 @@ P11 Platform is an **all-in-one AI marketing operating system** for apartment co
 | Product | Description | Status |
 |---------|-------------|--------|
 | **BrandForge™** | AI-powered brand-book generation with operator review and provider-gated visual steps | Provider validation pending |
-| **SiteForge™** | Codex skill for bespoke website delivery; console brief handoff and earlier website records | Client delivery and integration qualification in progress |
+| **SiteForge™** | Console-native website generation with GPT-6.3 Astra, Astra WordPress theme, preview/approval workflow, and Cloudways/WordPress deployment | Console-native; client delivery and integration qualification in progress |
 | **ForgeStudio AI™** | Content generation with Google Veo 3 video + Imagen 3 images | Local-ready |
 | **ReviewFlow AI™** | Multi-source review sync with AI-generated drafts and manual-review fallback on provider failure | Local-ready |
 

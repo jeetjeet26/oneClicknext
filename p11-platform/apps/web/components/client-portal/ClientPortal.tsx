@@ -5,7 +5,7 @@ import { clientPortalHref, propertyDestination } from "@/utils/client-portal/nav
 import { ClientProgress } from "./ClientProgress";
 import { FunnelSummary } from "./FunnelSummary";
 import { ClientPortalHeader } from "./ClientPortalHeader";
-import { channelsIn, reportFigures } from "./marketing-channels";
+import { channelsIn, reportFigures, type ChannelGroup } from "./marketing-channels";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -45,7 +45,10 @@ const date = (s: string) =>
     year: "numeric",
     timeZone: "UTC",
   });
-const titles: Record<string, { title: string; description: string }> = {
+const defaultBrand = "P11";
+/** The agency name clients see. P11 stands in when no agency brand is supplied. */
+const displayBrand = (brandName?: string | null) => brandName?.trim() || defaultBrand;
+export const pageTitles = (brand = defaultBrand): Record<string, { title: string; description: string }> => ({
   overview: {
     title: "Your properties at a glance",
     description: "Your latest results, together in one place.",
@@ -57,13 +60,13 @@ const titles: Record<string, { title: string; description: string }> = {
   },
   properties: {
     title: "Your property portfolio.",
-    description: "The properties your P11 team is looking after.",
+    description: `The properties your ${brand} team is looking after.`,
   },
   reports: {
     title: "Your reporting library.",
-    description: "Reviewed monthly reports from your P11 team.",
+    description: `Reviewed monthly reports from your ${brand} team.`,
   },
-};
+});
 type CsvValue = string | number | null | undefined;
 /**
  * One metric per row under fixed names. A value we do not have is left blank and marked
@@ -104,8 +107,9 @@ export function reportCsv(report: ClientReport): string {
       "Reported conversions are actions attributed by marketing platforms. Business outcomes are tracked separately. Combined rows add ad results and Google Analytics activity when a report covers both.",
     ],
   ];
+  // Spreadsheets skip leading whitespace (\s includes non-breaking spaces) before they read a formula.
   const cell = (value: string | number) =>
-    '"' + String(value).replace(/^(?=[=+@\t\r-])/, "'").replaceAll('"', '""') + '"';
+    '"' + String(value).replace(/^(?=[\t\r\n]|\s*[=+@-])/, "'").replaceAll('"', '""') + '"';
   return [
     ["Metric", "Value", "Availability"],
     ...rows.map(([metric, value]) => {
@@ -116,32 +120,110 @@ export function reportCsv(report: ClientReport): string {
     .map((row) => row.map(cell).join(","))
     .join("\r\n");
 }
-function download(report: ClientReport) {
+/** File names keep only lowercase letters, numbers and hyphens from an agency name. */
+export function reportFilename(report: ClientReport, brandName?: string | null): string {
+  const brand = displayBrand(brandName);
+  const slug = brand
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 60)
+    .replace(/^-+|-+$/g, "");
+  return `${brand === defaultBrand || !slug ? defaultBrand : slug}-report-${report.start}.csv`;
+}
+function download(report: ClientReport, brandName?: string | null) {
   const url = URL.createObjectURL(
     new Blob([reportCsv(report)], { type: "text/csv;charset=utf-8" }),
   );
   const a = document.createElement("a");
   a.href = url;
-  a.download = "P11-report-" + report.start + ".csv";
+  a.download = reportFilename(report, brandName);
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-/** Daily figures arrive already added together, so days with both kinds of source are labeled as combined. */
+type TrendPoint = PortalData["trend"][number];
+const dayHas = (p: TrendPoint, group: ChannelGroup) =>
+  group === "ads" ? (p.hasAds ?? p.adClicks !== undefined) : (p.hasWebsite ?? p.websiteSessions !== undefined);
+const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+type PlottedPoint = { date: string; value: number };
+
+/** Splits points into runs of consecutive calendar days, so a missing date is never drawn over. */
+function contiguousRuns(points: PlottedPoint[]): PlottedPoint[][] {
+  const runs: PlottedPoint[][] = [];
+  for (const point of points) {
+    const run = runs.at(-1);
+    if (run && Date.parse(point.date) - Date.parse(run.at(-1)!.date) === 86_400_000) run.push(point);
+    else runs.push([point]);
+  }
+  return runs;
+}
+
+/**
+ * Daily figures for one kind of source. Days without that source or its figure are left out, because
+ * no record is not the same as zero. Older data arrives already added together, so it is labeled as combined.
+ */
+export function trendSeries(data: PortalData, choice: ChannelGroup = "ads") {
+  const separated = data.trend.some((p) => p.adClicks !== undefined || p.websiteSessions !== undefined);
+  const flagged = separated && data.trend.some((p) => p.hasAds !== undefined || p.hasWebsite !== undefined);
+  const has = (group: ChannelGroup) =>
+    flagged ? data.trend.some((p) => dayHas(p, group)) : channelsIn(data, group).length > 0;
+  const hasAds = has("ads");
+  const hasWebsite = has("website");
+  const websiteOnly = hasWebsite && !hasAds;
+  const canSwitch = separated && hasAds && hasWebsite;
+  const group: ChannelGroup = websiteOnly || (canSwitch && choice === "website") ? "website" : "ads";
+  const combined = !separated && hasAds && hasWebsite;
+  const metric = (p: TrendPoint) =>
+    separated
+      ? dayHas(p, group) ? (group === "ads" ? p.adClicks : p.websiteSessions) : undefined
+      : // Google Analytics stores its sessions in the impressions column.
+        websiteOnly ? p.impressions : p.clicks;
+  const points = data.trend.flatMap((p): PlottedPoint[] => {
+    const value = metric(p);
+    return finite(value) ? [{ date: p.date, value }] : [];
+  });
+  return { separated, canSwitch, combined, websiteOnly, group, points };
+}
+
 export function Trend({ data }: { data: PortalData }) {
-  const hasWebsite = channelsIn(data, "website").length > 0;
-  const websiteOnly = hasWebsite && !channelsIn(data, "ads").length;
-  const words = websiteOnly
-    ? { about: "Website sessions from Google Analytics", short: "Sessions", chart: "Website sessions" }
-    : hasWebsite
+  const [choice, setChoice] = useState<ChannelGroup>("ads");
+  const { separated, canSwitch, combined, websiteOnly, group, points } = trendSeries(data, choice);
+  const words = combined
+    ? {
+        about: "Ad clicks and website activity, added together. See each source in the channel overview.",
+        short: "Combined activity",
+        chart: "Combined ad clicks and website activity",
+      }
+    : group === "website"
       ? {
-          about: "Ad clicks and website activity, added together. See each source in the channel overview.",
-          short: "Combined activity",
-          chart: "Combined ad clicks and website activity",
+          about: "Website sessions from Google Analytics",
+          short: separated ? "Website sessions" : "Sessions",
+          chart: "Website sessions",
         }
       : { about: "Clicks reported by ad platforms", short: "Ad clicks", chart: "Ad clicks" };
-  // Google Analytics stores its sessions in the impressions column.
-  const points = data.trend.map((p) => (websiteOnly ? { ...p, clicks: p.impressions } : p)),
-    maximum = Math.max(...points.map((p) => p.clicks), 1),
+  type Column = { label: string; value: (p: TrendPoint) => number | null | undefined };
+  const adColumns: Column[] = [
+    { label: "Ad clicks", value: (p) => (dayHas(p, "ads") ? p.adClicks : null) },
+    { label: "Ad impressions", value: (p) => (dayHas(p, "ads") ? p.adImpressions : null) },
+  ];
+  const websiteColumn: Column = {
+    label: "Website sessions",
+    value: (p) => (dayHas(p, "website") ? p.websiteSessions : null),
+  };
+  const columns: Column[] = separated
+    ? canSwitch
+      ? [...adColumns, websiteColumn]
+      : websiteOnly
+        ? [websiteColumn]
+        : adColumns
+    : websiteOnly
+      ? [{ label: words.short, value: (p) => p.impressions }]
+      : [
+          { label: words.short, value: (p) => p.clicks },
+          { label: combined ? "Ad impressions and website sessions" : "Ad impressions", value: (p) => p.impressions },
+        ];
+  const maximum = Math.max(...points.map((p) => p.value), 1),
     width = 720,
     height = 180;
   const x = (day: string) =>
@@ -151,20 +233,28 @@ export function Trend({ data }: { data: PortalData }) {
         Date.parse(data.period.end) - Date.parse(data.period.start),
       )) *
     width;
-  const line = points
-    .map((p) => `${x(p.date)},${height - (p.clicks / maximum) * (height - 15)}`)
-    .join(" ");
+  const y = (value: number) => height - (value / maximum) * (height - 15);
   return (
     <section className="console-panel">
-      <div className="console-panel-heading">
+      <div className="console-panel-heading flex-wrap">
         <div>
           <h2>Interest over time</h2>
           <p>{words.about}</p>
         </div>
-        <span className="console-tag">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#df461b]" />
-          {words.short}
-        </span>
+        {canSwitch ? (
+          <div role="group" aria-label="Chart metric" className="workspace-tabs">
+            {([["ads", "Ad clicks"], ["website", "Website sessions"]] as const).map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={group === value} onClick={() => setChoice(value)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="console-tag">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#df461b]" />
+            {words.short}
+          </span>
+        )}
       </div>
       {points.length ? (
         <div className="p-6">
@@ -183,10 +273,12 @@ export function Trend({ data }: { data: PortalData }) {
               <defs>
                 <linearGradient
                   id="portal-trend-fill"
+                  // Chart coordinates give every run the same shading, whatever its height.
+                  gradientUnits="userSpaceOnUse"
                   x1="0"
                   y1="0"
                   x2="0"
-                  y2="1"
+                  y2={height}
                 >
                   <stop offset="0%" stopColor="#fa4616" stopOpacity=".28" />
                   <stop offset="100%" stopColor="#fa4616" stopOpacity=".01" />
@@ -203,28 +295,28 @@ export function Trend({ data }: { data: PortalData }) {
                   strokeDasharray="3 5"
                 />
               ))}
-              {points.length > 1 && (
-                <polygon
-                  points={`${x(points[0].date)},${height} ${line} ${x(points.at(-1)!.date)},${height}`}
-                  fill="url(#portal-trend-fill)"
-                />
-              )}
-              <polyline
-                points={line}
-                fill="none"
-                stroke="#df461b"
-                strokeWidth="2.5"
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-              {points.length === 1 && (
-                <circle
-                  cx={x(points[0].date)}
-                  cy={height - (points[0].clicks / maximum) * (height - 15)}
-                  r="4"
-                  fill="#df461b"
-                />
-              )}
+              {contiguousRuns(points).map((run) => {
+                const first = run[0];
+                if (run.length === 1)
+                  return <circle key={first.date} cx={x(first.date)} cy={y(first.value)} r="4" fill="#df461b" />;
+                const line = run.map((p) => `${x(p.date)},${y(p.value)}`).join(" ");
+                return (
+                  <g key={first.date}>
+                    <polygon
+                      points={`${x(first.date)},${height} ${line} ${x(run.at(-1)!.date)},${height}`}
+                      fill="url(#portal-trend-fill)"
+                    />
+                    <polyline
+                      points={line}
+                      fill="none"
+                      stroke="#df461b"
+                      strokeWidth="2.5"
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                    />
+                  </g>
+                );
+              })}
             </svg>
           </div>
           <div className="ml-12 mt-4 flex justify-between text-xs text-slate-400">
@@ -233,24 +325,27 @@ export function Trend({ data }: { data: PortalData }) {
           </div>
           <details className="mt-5 text-xs text-slate-500">
             <summary className="cursor-pointer">View daily figures</summary>
-            <div className="mt-3 max-h-56 overflow-auto">
+            <div className="relative mt-3 max-h-56 overflow-auto">
               <table className="console-table">
                 <caption className="sr-only">
-                  {words.chart} by day. Dates without records are omitted.
+                  {canSwitch ? "Ad results and website sessions" : words.chart} by day. Dates without records are omitted.
                 </caption>
                 <thead>
                   <tr>
                     <th>Date</th>
-                    <th>{words.short}</th>
-                    {!websiteOnly && <th>{hasWebsite ? "Ad impressions and website sessions" : "Ad impressions"}</th>}
+                    {columns.map((column) => (
+                      <th key={column.label}>{column.label}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {points.map((p) => (
+                  {data.trend.map((p) => (
                     <tr key={p.date}>
-                      <td>{date(p.date)}</td>
-                      <td>{count(p.clicks)}</td>
-                      {!websiteOnly && <td>{count(p.impressions)}</td>}
+                      <td className="whitespace-nowrap">{date(p.date)}</td>
+                      {columns.map((column) => {
+                        const value = column.value(p);
+                        return <td key={column.label}>{finite(value) ? count(value) : "—"}</td>;
+                      })}
                     </tr>
                   ))}
                 </tbody>
@@ -313,7 +408,7 @@ const list = (names: string[], shown = 2) =>
     : names.join(" and ");
 
 /** Turns the portal's figures into plain sentences, keeping unknown results separate from zero. */
-export function executiveBriefing(data: PortalData): Briefing {
+export function executiveBriefing(data: PortalData, brandName?: string | null): Briefing {
   const { funnel, previousFunnel, outcomeScope: scope } = data;
   const ads = marketingFigures(data);
   const labels = outcomeLabels(scope);
@@ -347,7 +442,7 @@ export function executiveBriefing(data: PortalData): Briefing {
     inquiries = "No new inquiries are recorded for these dates.";
     unavailable.push({
       label: "New inquiries",
-      note: "None recorded. Your P11 team can confirm whether every inquiry source is connected.",
+      note: `None recorded. Your ${displayBrand(brandName)} team can confirm whether every inquiry source is connected.`,
     });
   }
 
@@ -437,8 +532,8 @@ export function executiveBriefing(data: PortalData): Briefing {
   };
 }
 
-export function ExecutiveBriefing({ data }: { data: PortalData }) {
-  const briefing = executiveBriefing(data);
+export function ExecutiveBriefing({ data, brandName }: { data: PortalData; brandName?: string | null }) {
+  const briefing = executiveBriefing(data, brandName);
   const complete = briefing.confidence === "Marketing data on every date";
   const groups = [
     {
@@ -584,7 +679,7 @@ export function ChannelOverview({ data }: { data: PortalData }) {
   );
 }
 
-function CoveragePanel({ data }: { data: PortalData }) {
+export function CoveragePanel({ data, brandName }: { data: PortalData; brandName?: string | null }) {
   const rows = data.coverage ?? [];
   const gaps = rows.filter(hasCoverageGap);
   const sorted = [...gaps, ...rows.filter(row => !hasCoverageGap(row))];
@@ -603,7 +698,7 @@ function CoveragePanel({ data }: { data: PortalData }) {
   return <section id="data-coverage" className="mt-6 scroll-mt-6 rounded-xl border border-slate-200 bg-white p-4 text-sm">
     <h2 className="font-semibold">Marketing data · {date(data.period.start)} – {date(data.period.end)}</h2>
     {!!gaps.length && <p className="mt-2 text-amber-900">
-      {rows.length === 1 ? "This property has missing dates." : `Marketing dates are missing for ${gaps.length} of ${rows.length} properties.`} Totals may be incomplete. P11 can check the source connections.
+      {rows.length === 1 ? "This property has missing dates." : `Marketing dates are missing for ${gaps.length} of ${rows.length} properties.`} Totals may be incomplete. {displayBrand(brandName)} can check the source connections.
     </p>}
     {sorted.slice(0, 3).map(coverage)}
     {sorted.length > 3 && <details className="mt-3">
@@ -614,7 +709,37 @@ function CoveragePanel({ data }: { data: PortalData }) {
   </section>;
 }
 
-export function ClientPortal({ view, products }: { view: string; products: PortalProduct[] }) {
+/** P11's own tagline stays with P11. An agency's portal carries only a plain description. */
+export function PortalFooter({ updatedAt, brandName }: { updatedAt: string; brandName?: string | null }) {
+  const brand = displayBrand(brandName);
+  return (
+    <footer className="portal-footer">
+      <span>{brand === defaultBrand ? "P11 · Real estate marketing. Amplified." : `${brand} · Real estate marketing`}</span>
+      <span>
+        Page loaded{" "}
+        {new Date(updatedAt).toLocaleTimeString("en-US", {
+          hour: "numeric",
+          minute: "2-digit",
+        })}
+      </span>
+    </footer>
+  );
+}
+
+export function ClientPortal({
+  view,
+  products,
+  brandName,
+  brandLogoUrl,
+}: {
+  view: string;
+  products: PortalProduct[];
+  /** Agency name shown in place of P11 branding. */
+  brandName?: string | null;
+  /** Agency logo: an https address or a path on this site. */
+  brandLogoUrl?: string | null;
+}) {
+  const brand = displayBrand(brandName);
   const params = useSearchParams(),
     path = usePathname(),
     router = useRouter(),
@@ -672,7 +797,7 @@ export function ClientPortal({ view, products }: { view: string; products: Porta
     },
     [params],
   );
-  const title = titles[view],
+  const title = pageTitles(brand)[view],
     current = data?.properties.find((p) => p.id === property);
   const shared = data?.products ?? products;
   const hasReports = shared.includes("reporting");
@@ -689,6 +814,8 @@ export function ClientPortal({ view, products }: { view: string; products: Porta
         Skip to content
       </a>
       <ClientPortalHeader
+        brandName={brandName}
+        brandLogoUrl={brandLogoUrl}
         products={shared}
         view={view}
         name={data?.name}
@@ -761,7 +888,7 @@ export function ClientPortal({ view, products }: { view: string; products: Porta
           <div role="alert" className="console-error mb-6">
             <p>{error}</p>
             <p className="mt-1">
-              If your access has changed, your P11 team can help.
+              If your access has changed, your {brand} team can help.
             </p>
             <button
               className="mt-3 underline"
@@ -803,7 +930,7 @@ export function ClientPortal({ view, products }: { view: string; products: Porta
                 </section>
               ) : (
                 <>
-                  {showPeriod && <ExecutiveBriefing data={data} />}
+                  {showPeriod && <ExecutiveBriefing data={data} brandName={brandName} />}
                   {view === "performance" && (
                     <ClientProgress data={data} />
                   )}
@@ -876,7 +1003,7 @@ export function ClientPortal({ view, products }: { view: string; products: Porta
                       ))}
                     </div>
                   )}
-                  {showPeriod && <CoveragePanel data={data} />}
+                  {showPeriod && <CoveragePanel data={data} brandName={brandName} />}
                   {view === "performance" && (
                     <div className="mt-6 grid gap-6 xl:grid-cols-[1.8fr_1fr]">
                       <Trend data={data} />
@@ -1092,16 +1219,7 @@ export function ClientPortal({ view, products }: { view: string; products: Porta
                   )}
                 </>
               )}
-              <footer className="portal-footer">
-                <span>P11 · Real estate marketing. Amplified.</span>
-                <span>
-                  Page loaded{" "}
-                  {new Date(data.updatedAt).toLocaleTimeString("en-US", {
-                    hour: "numeric",
-                    minute: "2-digit",
-                  })}
-                </span>
-              </footer>
+              <PortalFooter updatedAt={data.updatedAt} brandName={brandName} />
             </>
           )
         )}
@@ -1109,6 +1227,7 @@ export function ClientPortal({ view, products }: { view: string; products: Porta
       {selectedReport && (
         <ReportDialog
           report={selectedReport}
+          brandName={brandName}
           close={() => setSelectedReport(null)}
         />
       )}
@@ -1117,9 +1236,11 @@ export function ClientPortal({ view, products }: { view: string; products: Porta
 }
 export function ReportDialog({
   report,
+  brandName,
   close,
 }: {
   report: ClientReport;
+  brandName?: string | null;
   close: () => void;
 }) {
   const figures = reportFigures(report);
@@ -1191,6 +1312,9 @@ export function ReportDialog({
                   : [
                       ["Ad impressions", figure(figures.adImpressions)],
                       ["Ad clicks", figure(figures.adClicks)],
+                      ...(figures.websiteSessions !== null
+                        ? [["Website sessions", figure(figures.websiteSessions)]]
+                        : []),
                     ]),
               ["Reported conversions", figure(figures.conversions)],
             ].map(([label, value]) => (
@@ -1244,7 +1368,7 @@ export function ReportDialog({
           </div>
           <button
             className="console-action mt-6"
-            onClick={() => download(report)}
+            onClick={() => download(report, brandName)}
           >
             <ArrowDownToLine size={15} />
             Download summary (CSV)

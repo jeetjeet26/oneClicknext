@@ -12,7 +12,7 @@ const render = (props: Partial<ComponentProps<typeof ClientPortalHeader>> = {}) 
   })))
 
 it('keeps P11 branding when no agency brand is supplied', () => {
-  for (const props of [{}, { brandName: ' ', brandLogoUrl: null }]) {
+  for (const props of [{}, { brandName: ' ', brandLogoUrl: null }, { brandName: null }]) {
     const $ = render(props)
     expect($('.console-brand').attr('aria-label')).toBe('P11 client home')
     expect($('.console-brand .p11-logo')).toHaveLength(1)

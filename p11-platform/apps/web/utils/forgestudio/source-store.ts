@@ -1,8 +1,8 @@
 import {createHash} from 'node:crypto'
 import {createServiceClient} from '@/utils/supabase/admin'
-import {ContentStoreError,editorialRpc} from './content-store'
+import {canonicalJson,commandValidation,ContentStoreError,editorialRpc} from './content-store'
 import {assembleForgeStudioContext,type TrustedContextBundle} from './context-assembler'
-import {revisionContentSchema,validateVariant,type RevisionContent} from './content-contract'
+import {revisionContentSchema,type RevisionContent} from './content-contract'
 
 type ObjectValue=Record<string,unknown>
 const rpc=async(name:string,args:ObjectValue)=>{
@@ -11,11 +11,7 @@ const rpc=async(name:string,args:ObjectValue)=>{
  if(error||!data)throw new ContentStoreError('Source evidence could not be confirmed. Reload the saved revision before continuing.',503)
  return data
 }
-function ordered(value:unknown):unknown{
- if(Array.isArray(value))return value.map(ordered)
- if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,ordered(v)]))
- return value
-}
+const ordered=canonicalJson
 export const sourceReviewHash=(bundle:TrustedContextBundle)=>createHash('sha256').update(JSON.stringify(ordered({records:bundle.sourceRecords,assets:[...bundle.assets].sort((a,b)=>a.id.localeCompare(b.id)),sources:bundle.sources.filter(s=>s.kind!=='performance_signal').map(source=>({...source,recordedAt:undefined})).sort((a,b)=>a.id.localeCompare(b.id))}))).digest('hex')
 
 async function loadRevision(packageId:string,propertyId:string){
@@ -57,7 +53,10 @@ export async function getSourceReview(packageId:string,propertyId:string,extraAs
  return {revisionId:revision.id,...check,previewHash:sourceReviewHash(current),currentSources:current.sources,currentAssets:current.assets,currentWarnings:current.warnings}
 }
 export async function refreshSourceReview(input:{requestId:string;packageId:string;propertyId:string;actorId:string;expectedRevisionId:string;previewHash:string;reason:string;content:RevisionContent;extraAssetIds?:string[]}){
- const payload={extraAssetIds:input.extraAssetIds??[],packageId:input.packageId,expectedRevisionId:input.expectedRevisionId,previewHash:input.previewHash,reason:input.reason,content:input.content,validation:input.content.variants.map(validateVariant)}
+ // refresh_forgestudio_sources stores `payload - 'bundle'`, so this body is the saved decision minus validation.
+ const body={extraAssetIds:input.extraAssetIds??[],packageId:input.packageId,expectedRevisionId:input.expectedRevisionId,previewHash:input.previewHash,reason:input.reason,content:input.content}
+ const validation=await commandValidation({requestId:input.requestId,propertyId:input.propertyId,actorId:input.actorId,kind:'sources.refreshed',requestBodyWithoutValidation:body,content:input.content})
+ const payload={...body,validation}
  // Check saved identity first: a lost response must return the original result,
  // even if evidence or the current revision changed after that successful save.
  const saved=await rpc('forgestudio_command_start',{p_id:input.requestId,p_property_id:input.propertyId,p_actor_id:input.actorId,p_kind:'sources.refreshed',p_payload:payload})

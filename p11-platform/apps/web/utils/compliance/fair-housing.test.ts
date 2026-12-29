@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FAIR_HOUSING_PATTERNS, findFairHousingFindings, findFairHousingViolations, isHousingSteeringAnswer } from './fair-housing'
+import { FAIR_HOUSING_PATTERNS, findFairHousingFindings, findFairHousingViolations, isHousingSteeringAnswer, resolveAnswerFairHousingContext, resolveFairHousingContext } from './fair-housing'
 
 const legacy = (text: string) => FAIR_HOUSING_PATTERNS.filter(({ pattern }) => pattern.test(text)).map(({ code }) => code)
 const verified = { isVerifiedSenior55Plus: true }
@@ -268,5 +268,65 @@ describe('Wave 1 re-check: age context, 62+, exclusion wording and quantity exce
       expect(findFairHousingViolations(text)).toEqual(legacy(text))
       expect(findFairHousingViolations(text)).toEqual([])
     }
+  })
+})
+
+describe('resolveFairHousingContext', () => {
+  const closed = { isVerifiedSenior55Plus: false, isVerifiedSenior62Plus: false }
+
+  it('fails closed without verified metadata', () => {
+    expect(resolveFairHousingContext({})).toEqual(closed)
+    expect(resolveFairHousingContext({ settings: null, canonical: null, propertyType: null })).toEqual(closed)
+    expect(isHousingSteeringAnswer('This is a 55+ community.', resolveFairHousingContext({}))).toBe(true)
+  })
+
+  it('accepts explicit verified 55+ and 62+ settings for that age only', () => {
+    const v55 = resolveFairHousingContext({ settings: { verified_senior_55_plus: true } })
+    expect(v55).toEqual({ isVerifiedSenior55Plus: true, isVerifiedSenior62Plus: false })
+    expect(resolveFairHousingContext({ settings: { age_qualification: 'verified_55_plus' } })).toEqual(v55)
+    const v62 = resolveFairHousingContext({ settings: { age_qualification: 'verified_62_plus' } })
+    expect(v62).toEqual({ isVerifiedSenior55Plus: false, isVerifiedSenior62Plus: true })
+    expect(resolveFairHousingContext({ settings: { verified_senior_62_plus: true } })).toEqual(v62)
+    expect(isHousingSteeringAnswer('This is a 55+ community.', v55)).toBe(false)
+    expect(isHousingSteeringAnswer('This is a 55+ community.', v62)).toBe(true)
+  })
+
+  it('accepts only structured verified canonical facts', () => {
+    const fact = (key: string, payload: Record<string, unknown>) => ({ canonical: { facts: [{ key, payload }] } })
+    expect(resolveFairHousingContext(fact('age_qualification', { verified: true, value: '55+' })).isVerifiedSenior55Plus).toBe(true)
+    expect(resolveFairHousingContext(fact('senior_housing_qualification', { verified: true, value: 'verified_62_plus' })).isVerifiedSenior62Plus).toBe(true)
+    expect(resolveFairHousingContext(fact('age_qualification', { verified: false, value: '55+' }))).toEqual(closed)
+    expect(resolveFairHousingContext(fact('age_qualification', { verified: 'true', value: '55+' }))).toEqual(closed)
+    expect(resolveFairHousingContext(fact('marketing', { verified: true, value: '55+' }))).toEqual(closed)
+  })
+
+  it('never infers verification from free-text copy or generic senior labels', () => {
+    expect(resolveFairHousingContext({
+      propertyType: 'senior',
+      settings: { verified_senior_55_plus: 'true', age_qualification: '55+', description: 'A verified 55+ active adult community' },
+      canonical: { facts: [{ key: 'age_qualification', payload: { value: 'Verified 55+ senior living' } }, { key: 'description', payload: { verified: true, value: '55+' } }] },
+    })).toMatchObject(closed)
+  })
+
+  it('fails closed when metadata claims both ages', () => {
+    expect(resolveFairHousingContext({ settings: { verified_senior_55_plus: true, verified_senior_62_plus: true } })).toEqual(closed)
+  })
+
+  it('maps known property types to a vertical', () => {
+    expect(resolveFairHousingContext({ propertyType: 'multifamily' }).vertical).toBe('rental')
+    expect(resolveFairHousingContext({ propertyType: 'single_family' }).vertical).toBe('for_sale')
+    expect(resolveFairHousingContext({ propertyType: 'castle' }).vertical).toBeUndefined()
+    expect(resolveFairHousingContext({ propertyType: '' }).vertical).toBeUndefined()
+  })
+})
+
+describe('resolveAnswerFairHousingContext', () => {
+  const fact = (value: string) => ({ key: 'age_qualification', payload: { value, verified: true } })
+  it('verifies from settings alone, from canonical facts in contextJson, and fails closed on conflict', () => {
+    expect(resolveAnswerFairHousingContext({ settings: { verified_senior_55_plus: true } })).toMatchObject({ isVerifiedSenior55Plus: true, isVerifiedSenior62Plus: false })
+    expect(resolveAnswerFairHousingContext({ contextJson: { canonical: { facts: [fact('62+')] } } })).toMatchObject({ isVerifiedSenior55Plus: false, isVerifiedSenior62Plus: true })
+    expect(resolveAnswerFairHousingContext({ settings: { verified_senior_55_plus: true }, contextJson: { canonical: { facts: [fact('62+')] } } }))
+      .toMatchObject({ isVerifiedSenior55Plus: false, isVerifiedSenior62Plus: false })
+    expect(resolveAnswerFairHousingContext({ settings: 'bad', contextJson: null })).toMatchObject({ isVerifiedSenior55Plus: false, isVerifiedSenior62Plus: false })
   })
 })

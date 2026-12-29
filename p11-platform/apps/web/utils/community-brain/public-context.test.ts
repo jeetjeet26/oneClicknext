@@ -1,7 +1,7 @@
 import {beforeEach,expect,it,vi} from 'vitest'
 const rpc=vi.hoisted(()=>vi.fn())
 vi.mock('./server',()=>({brainRpc:rpc}))
-import {currentPublicCommunityContext} from './public-context'
+import {currentPublicCommunityContext,renderPublicCommunityContext} from './public-context'
 const request={configId:'config',sessionId:'session',query:'What homes are available?'}
 beforeEach(()=>vi.resetAllMocks())
 it('keeps current commercial limitations intact and includes only complete evidence items',async()=>{
@@ -72,4 +72,99 @@ it('omits internal names from the property and the facts sent to the model, whil
  expect(result.contextMarkdown).not.toContain(name)
  expect(result.contextMarkdown).toContain('Available')
  expect(result.contextJson).toMatchObject({canonical})
+})
+
+const asOf='2026-12-28T12:00:00Z'
+const render=(canonical:Record<string,unknown>)=>renderPublicCommunityContext({propertyId:'a',canonical,evidence:[],asOf},'a','What is available?')
+const plan=(dates:Record<string,unknown>)=>({id:'p',unit_type:'One bedroom',rent_min:1800,...dates})
+
+it('keeps undated communities on the earlier prompt with no freshness rule',()=>{
+ expect(render({facts:[{key:'pricing',payload:{value:'From $1,800'}}],floorplans:[plan({})]}).inventoryFreshness).toBeNull()
+ expect(render({facts:[{key:'pets',updated_at:'2026-12-28T11:00:00Z',payload:{value:'Cats welcome'}}]}).inventoryFreshness).toBeNull()
+})
+it('dates inventory by the oldest timestamped floor plan',()=>{
+ const fresh=render({floorplans:[plan({last_updated_at:'2026-12-28T06:00:00Z'}),plan({imported_at:'2026-12-28T02:00:00Z'}),plan({})]}).inventoryFreshness
+ expect(fresh).toMatchObject({tier:'fresh',asOfIso:'2026-12-28T02:00:00.000Z'})
+ const aging=render({floorplans:[plan({last_updated_at:'2026-12-28T06:00:00Z'}),plan({last_updated_at:'2026-12-24T06:00:00Z'})]}).inventoryFreshness
+ expect(aging).toMatchObject({tier:'aging',asOfLabel:'December 24, 2026'})
+ expect(render({floorplans:[plan({last_updated_at:'2026-12-01T00:00:00Z',imported_at:'2026-12-28T00:00:00Z'})]}).inventoryFreshness?.tier).toBe('stale')
+})
+it('falls back to the oldest pricing or availability fact date without plan timestamps',()=>{
+ const freshness=render({floorplans:[plan({})],facts:[
+  {key:'pricing',updated_at:'2026-12-25T00:00:00Z',payload:{value:'From $1,800'}},
+  {key:'availability',payload:{value:'Two homes',as_of:'2026-12-27'}},
+  {key:'pets',updated_at:'2026-12-28T11:00:00Z',payload:{value:'Cats welcome'}},
+ ]}).inventoryFreshness
+ expect(freshness).toMatchObject({tier:'aging',asOfIso:'2026-12-25T00:00:00.000Z'})
+ // A newer availability fact cannot mask stale pricing.
+ expect(render({facts:[{key:'pricing',updated_at:'2026-12-10T00:00:00Z',payload:{}},{key:'availability',updated_at:'2026-12-28T11:00:00Z',payload:{}}]}).inventoryFreshness?.tier).toBe('stale')
+ expect(render({facts:[{key:'pricing',updated_at:'2026-11-01T00:00:00Z',payload:{}}]}).inventoryFreshness?.tier).toBe('stale')
+})
+it('keeps current pricing tier when an ended concession sits beside an upcoming one',()=>{
+ const freshness=render({floorplans:[plan({last_updated_at:'2026-12-28T06:00:00Z'})],facts:[
+  {key:'specials',payload:{value:'Two weeks free',expires_at:'2027-01-31'}},
+  {key:'concessions',payload:{value:'One month free',valid_through:'2026-12-20'}},
+ ]}).inventoryFreshness
+ expect(freshness).toMatchObject({tier:'fresh',isExpiredSpecial:true,expiresAtIso:'2026-12-20T23:59:59.999Z'})
+ expect(freshness?.offerRule).toContain('One or more published specials ended on December 20, 2026')
+ expect(freshness?.offerRule).toContain('only mention published specials whose end date has not passed')
+ // An upcoming offer with only a bookkeeping date never certifies undated pricing.
+ expect(render({facts:[{key:'offers',payload:{value:'Waived fee',end_date:'2027-01-31'},updated_at:'2026-12-28T10:00:00Z'}]}).inventoryFreshness).toBeNull()
+})
+it('ignores malformed and impossible dates instead of selecting them',()=>{
+ const freshness=render({floorplans:[plan({last_updated_at:'2026-02-30T00:00:00Z'}),plan({last_updated_at:'not a date',imported_at:'2026-12-28T08:00:00Z'}),plan({last_updated_at:'12/01/2026'})],facts:[
+  {key:'specials',payload:{value:'Two weeks free',expires_at:'2026-13-01'}},
+ ]}).inventoryFreshness
+ expect(freshness).toMatchObject({tier:'fresh',asOfIso:'2026-12-28T08:00:00.000Z',expiresAtIso:null})
+ expect(render({floorplans:[plan({last_updated_at:'2026-02-30'})],facts:[{key:'offers',payload:{expires_at:'2026-02-29'}}]}).inventoryFreshness).toBeNull()
+})
+it('leaves the rendered context and audit read untouched',()=>{
+ const canonical={facts:[{key:'pricing',updated_at:'2026-12-27T00:00:00Z',payload:{value:'From $1,800'}},{key:'concessions',payload:{value:'One month free',expires_at:'2026-12-20'}}],floorplans:[plan({last_updated_at:'2026-12-01T00:00:00Z'})]}
+ const snapshot=JSON.stringify(canonical)
+ const dated=render(canonical)
+ const withoutDates=renderPublicCommunityContext({propertyId:'a',canonical:{facts:[{key:'pricing',payload:{value:'From $1,800'}},{key:'concessions',payload:{value:'One month free',expires_at:'2026-12-20'}}],floorplans:[plan({})]},evidence:[],asOf},'a','What is available?')
+ expect(JSON.stringify(canonical)).toBe(snapshot)
+ expect(dated.contextJson).toEqual({propertyId:'a',canonical,evidence:[],currentDate:'2026-12-28'})
+ expect(dated.contextMarkdown).toBe(withoutDates.contextMarkdown)
+ expect(dated.inventoryFreshness).toMatchObject({tier:'stale',isExpiredSpecial:true})
+ expect(withoutDates.inventoryFreshness).toMatchObject({tier:'expired',asOfIso:null,isExpiredSpecial:true})
+})
+
+it('never dates pricing from an offer updated_at',()=>{
+ expect(render({floorplans:[plan({})],facts:[{key:'pricing',payload:{value:'From $1,800'}},{key:'specials',updated_at:'2026-12-28T11:00:00Z',payload:{value:'Two weeks free'}}]}).inventoryFreshness).toBeNull()
+})
+it('keeps 10-day-old pricing stale when an offer was updated today',()=>{
+ const freshness=render({floorplans:[plan({last_updated_at:'2026-12-18T12:00:00Z'})],facts:[{key:'concessions',updated_at:'2026-12-28T11:00:00Z',payload:{value:'One month free'}}]}).inventoryFreshness
+ expect(freshness).toMatchObject({tier:'stale',asOfIso:'2026-12-18T12:00:00.000Z',isExpiredSpecial:false,offerRule:null})
+})
+it('keeps fresh pricing fresh and warns only about the ended offer',()=>{
+ const freshness=render({floorplans:[plan({last_updated_at:'2026-12-28T06:00:00Z'})],facts:[{key:'offers',payload:{value:'Waived fee',end_date:'2026-12-20'}}]}).inventoryFreshness
+ expect(freshness).toMatchObject({tier:'fresh',isExpiredSpecial:true,expiresAtIso:'2026-12-20T23:59:59.999Z'})
+ expect(freshness?.chatRule).toContain('Published pricing and availability are current')
+ expect(freshness?.offerRule).toBe('This published special ended on December 20, 2026. Never present it as current; if asked, say the published offer has ended and the team can confirm current specials.')
+})
+it('does not suppress an active offer because another offer ended',()=>{
+ const facts=[{key:'specials',payload:{value:'Two weeks free',expires_at:'2027-01-31'}},{key:'concessions',payload:{value:'One month free',valid_through:'2026-12-20'}}]
+ const undated=render({facts}).inventoryFreshness
+ expect(undated).toMatchObject({tier:'expired',asOfIso:null,asOfLabel:null,isExpiredSpecial:true,expiresAtIso:'2026-12-20T23:59:59.999Z'})
+ expect(undated?.chatRule).toContain('only mention published specials whose end date has not passed')
+ expect(undated?.chatRule).not.toContain('Published pricing and availability are current')
+ const result=render({facts})
+ expect(result.contextMarkdown).toContain('Two weeks free')
+ expect(result.contextMarkdown).toContain('One month free')
+})
+it.each(['not-a-date','2026-02-30'])('returns a deterministic conservative result for an invalid asOf (%s)',badAsOf=>{
+ const canonical={floorplans:[plan({last_updated_at:'2026-12-28T06:00:00Z'})]}
+ const read=()=>renderPublicCommunityContext({propertyId:'a',canonical,evidence:[],asOf:badAsOf},'a','What is available?').inventoryFreshness
+ vi.useFakeTimers()
+ try{
+  vi.setSystemTime(new Date('2026-12-28T07:00:00Z'))
+  const first=read()
+  vi.setSystemTime(new Date('2030-01-01T00:00:00Z'))
+  const second=read()
+  expect(first).toEqual(second)
+  expect(first).toMatchObject({tier:'stale',asOfIso:null,asOfLabel:null,expiresAtIso:null,isExpiredSpecial:false})
+  expect(first?.chatRule).toContain('no reliable date')
+ }finally{vi.useRealTimers()}
+ expect(renderPublicCommunityContext({propertyId:'a',canonical:{facts:[{key:'pricing',payload:{value:'From $1,800'}}]},evidence:[],asOf:badAsOf},'a','x').inventoryFreshness).toBeNull()
 })

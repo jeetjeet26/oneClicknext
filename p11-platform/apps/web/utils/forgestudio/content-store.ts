@@ -22,6 +22,8 @@ import {
   validateVariant,
   type RevisionContent,
 } from '@/utils/forgestudio/content-contract'
+import { loadPropertyFairHousingContext } from '@/utils/compliance/fair-housing-server'
+import type { FairHousingContext } from '@/utils/compliance/fair-housing'
 
 export class ContentStoreError extends Error {
   statusCode: number
@@ -112,19 +114,65 @@ export type CreatePackageInput = CreateRevisionInput & {
   createdBy?: string | null
 }
 
-function revisionPayload(input:CreateRevisionInput) {
+/** Deep copy with object keys sorted, matching how jsonb stores and compares a payload. */
+export function canonicalJson(value:unknown):unknown{
+ if(Array.isArray(value))return value.map(canonicalJson)
+ if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,canonicalJson(v)]))
+ return value
+}
+const sameJson=(a:unknown,b:unknown)=>JSON.stringify(canonicalJson(JSON.parse(JSON.stringify(a??null))))===JSON.stringify(canonicalJson(JSON.parse(JSON.stringify(b??null))))
+
+/**
+ * A retried command must send the exact payload it saved, because the command
+ * hash covers `validation`. When a completed command with this id, property,
+ * actor, kind and identical body already exists, return its saved validation so
+ * a later Fair Housing verification change or a failed property read cannot turn
+ * a lost reply into `request_conflict`. Any other body gets no reuse and is
+ * screened against the current trusted context by the caller.
+ */
+export async function reuseSavedCommandValidation(input:{requestId:string;propertyId:string;actorId:string;kind:string;requestBodyWithoutValidation:Record<string,unknown>}):Promise<unknown[]|null>{
+ try{
+  const {data,error}=await createServiceClient().from('forgestudio_commands').select('property_id, actor_id, kind, payload').eq('id',input.requestId).maybeSingle()
+  if(error||!data)return null
+  const row=data as {property_id?:unknown;actor_id?:unknown;kind?:unknown;payload?:unknown}
+  if(row.property_id!==input.propertyId||row.actor_id!==input.actorId||row.kind!==input.kind)return null
+  if(!row.payload||typeof row.payload!=='object'||Array.isArray(row.payload))return null
+  const {validation,...savedBody}=row.payload as Record<string,unknown>
+  if(!Array.isArray(validation)||!sameJson(savedBody,input.requestBodyWithoutValidation))return null
+  return validation
+ }catch{
+  return null
+ }
+}
+
+/** Saved validation for an identical retried command, else validation against the current trusted context. */
+export async function commandValidation(input:{requestId?:string;propertyId:string;actorId:string|null;kind:string;requestBodyWithoutValidation:Record<string,unknown>;content:RevisionContent}):Promise<unknown[]>{
+ if(input.requestId&&input.actorId){
+  const saved=await reuseSavedCommandValidation({requestId:input.requestId,propertyId:input.propertyId,actorId:input.actorId,kind:input.kind,requestBodyWithoutValidation:input.requestBodyWithoutValidation})
+  if(saved)return saved
+ }
+ const fairHousingContext:FairHousingContext=await loadPropertyFairHousingContext(input.propertyId)
+ return input.content.variants.map((v)=>validateVariant(v,fairHousingContext))
+}
+
+function revisionBody(input:CreateRevisionInput) {
  const content=revisionContentSchema.parse(input.content)
- return {content,authorKind:input.author.kind,contextSnapshotId:input.contextSnapshotId??null,generationMetadata:input.generationMetadata??{},validation:content.variants.map(validateVariant)}
+ return {content,authorKind:input.author.kind,contextSnapshotId:input.contextSnapshotId??null,generationMetadata:input.generationMetadata??{}}
 }
 export async function createPackageWithRevision(input:CreatePackageInput):Promise<{pkg:Tables<'social_content_packages'>;revision:Tables<'social_content_revisions'>}>{
- const result=await editorialRpc('save_forgestudio_revision',input.requestId||randomUUID(),input.propertyId,input.createdBy??null,{...revisionPayload(input),briefId:input.briefId??null})
+ const actorId=input.createdBy??null
+ const body={...revisionBody(input),briefId:input.briefId??null}
+ const validation=await commandValidation({requestId:input.requestId,propertyId:input.propertyId,actorId,kind:'package.created',requestBodyWithoutValidation:body,content:body.content})
+ const result=await editorialRpc('save_forgestudio_revision',input.requestId||randomUUID(),input.propertyId,actorId,{...body,validation})
  return {pkg:result.package as Tables<'social_content_packages'>,revision:result.revision as Tables<'social_content_revisions'>}
 }
 export async function addRevision(packageId:string,input:CreateRevisionInput):Promise<Tables<'social_content_revisions'>>{
  if(input.author.kind!=='user'||!input.expectedRevisionId||!input.modificationReason?.trim())throw new ContentStoreError('Review the saved revision and provide a reason before saving changes.',400)
  const {data:pkg,error}=await createServiceClient().from('social_content_packages').select('property_id').eq('id',packageId).single()
  if(error||!pkg)throw new ContentStoreError('Package not found',404)
- const result=await editorialRpc('save_forgestudio_revision',input.requestId||randomUUID(),pkg.property_id,input.author.userId,{...revisionPayload(input),packageId,expectedRevisionId:input.expectedRevisionId,reason:input.modificationReason.trim()})
+ const body={...revisionBody(input),packageId,expectedRevisionId:input.expectedRevisionId,reason:input.modificationReason.trim()}
+ const validation=await commandValidation({requestId:input.requestId,propertyId:pkg.property_id,actorId:input.author.userId,kind:'revision.saved',requestBodyWithoutValidation:body,content:body.content})
+ const result=await editorialRpc('save_forgestudio_revision',input.requestId||randomUUID(),pkg.property_id,input.author.userId,{...body,validation})
  return result.revision as Tables<'social_content_revisions'>
 }
 export async function setRevisionApproval(input:{requestId?:string;revisionId:string;contentHash:string;decision:'approved'|'denied';reviewerId:string;note?:string|null}):Promise<Tables<'social_content_revisions'>>{
@@ -133,7 +181,8 @@ export async function setRevisionApproval(input:{requestId?:string;revisionId:st
  // Validate the immutable content before the transaction. The hash binds its exact result.
  if(input.decision==='approved'){
   const content=revisionContentSchema.parse(revision.content)
-  const issues=content.variants.flatMap(validateVariant),unsupported=findUnsupportedClaims(content.claims)
+  const fairHousingContext=await loadPropertyFairHousingContext(revision.property_id)
+  const issues=content.variants.flatMap((v)=>validateVariant(v,fairHousingContext)),unsupported=findUnsupportedClaims(content.claims)
   if(issues.length||unsupported.length)throw new ContentStoreError('Review unsupported claims and variant validation issues before approving.',409)
  }
  const result=await editorialRpc('review_forgestudio_revision',input.requestId||randomUUID(),revision.property_id,input.reviewerId,{revisionId:input.revisionId,contentHash:input.contentHash,decision:input.decision,note:input.note?.trim()??''})

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { findFairHousingViolations } from "@/utils/compliance/fair-housing";
+import { findFairHousingViolations, type FairHousingContext } from "@/utils/compliance/fair-housing";
 import {
   GUIDED_DISCOVERY_FIELDS,
   guidedAnswersSchema,
@@ -150,9 +150,9 @@ function requireText(value: unknown, label: string): string {
   return value.trim();
 }
 
-function assertFairHousingSafe(value: unknown): void {
+function assertFairHousingSafe(value: unknown, fairHousingContext: FairHousingContext = {}): void {
   const text = typeof value === "string" ? value : JSON.stringify(value);
-  const violations = findFairHousingViolations(text);
+  const violations = findFairHousingViolations(text, fairHousingContext);
   if (violations.length) {
     throw new GuidedJourneyError(
       "Please describe practical housing needs without targeting or excluding protected groups.",
@@ -246,8 +246,9 @@ function references(value: unknown): NonNullable<GuidedAnswers["references"]> {
 export function parseGuidedAnswer(
   field: GuidedDiscoveryField,
   value: unknown,
+  fairHousingContext: FairHousingContext = {},
 ): GuidedAnswers[GuidedDiscoveryField] {
-  assertFairHousingSafe(value);
+  assertFairHousingSafe(value, fairHousingContext);
   switch (field) {
     case "objective":
       return requireText(value, "The objective");
@@ -291,22 +292,26 @@ export function updateGuidedAnswers(
   answers: GuidedAnswers,
   field: GuidedDiscoveryField,
   value: unknown,
+  fairHousingContext: FairHousingContext = {},
 ): GuidedAnswers {
   return guidedAnswersSchema.parse({
     ...answers,
-    [field]: parseGuidedAnswer(field, value),
+    [field]: parseGuidedAnswer(field, value, fairHousingContext),
   });
 }
 
-export function inferGuidedAnswersFromTruth(input: {
-  brandDifferentiators?: string[];
-  renterPriorities?: string[];
-}): GuidedAnswers {
+export function inferGuidedAnswersFromTruth(
+  input: {
+    brandDifferentiators?: string[];
+    renterPriorities?: string[];
+  },
+  fairHousingContext: FairHousingContext = {},
+): GuidedAnswers {
   const safePriorities = (input.renterPriorities || []).filter(
-    (value) => findFairHousingViolations(value).length === 0,
+    (value) => findFairHousingViolations(value, fairHousingContext).length === 0,
   );
   const safeDifferentiators = (input.brandDifferentiators || []).filter(
-    (value) => findFairHousingViolations(value).length === 0,
+    (value) => findFairHousingViolations(value, fairHousingContext).length === 0,
   );
   return guidedAnswersSchema.parse({
     renterNeeds: safePriorities.length ? safePriorities.slice(0, 8) : null,
@@ -320,6 +325,8 @@ export function buildGuidedBrief(input: {
   propertyName: string;
   answers: GuidedAnswers;
   audienceLabel?: string;
+  /** Trusted community metadata. Missing context fails closed (unverified). */
+  fairHousingContext?: FairHousingContext;
   attachmentReferences?: Array<{
     label: string;
     url?: string;
@@ -407,7 +414,7 @@ export function buildGuidedBrief(input: {
       },
     ],
   });
-  const violations = findFairHousingViolations(JSON.stringify(brief));
+  const violations = findFairHousingViolations(JSON.stringify(brief), input.fairHousingContext ?? {});
   if (violations.length) {
     throw new GuidedJourneyError(
       "The prepared brief contains audience language that must be rewritten as practical housing needs.",
@@ -424,6 +431,8 @@ export function buildAdaptiveGuidedBrief(input: {
   answers: GuidedAnswers;
   context: AdaptiveVerticalContext;
   story: SiteStoryContract;
+  /** Trusted community metadata. Missing context fails closed (unverified). */
+  fairHousingContext?: FairHousingContext;
   attachmentReferences?: Array<{
     label: string;
     url?: string;
@@ -441,7 +450,7 @@ export function buildAdaptiveGuidedBrief(input: {
   const audienceLabels = profile.value.audiences.length
     ? profile.value.audiences
     : [input.story.audience.label];
-  return siteForgeBriefSchema.parse({
+  const brief = siteForgeBriefSchema.parse({
     title: `${input.propertyName} website brief`,
     summary:
       input.story.promise,
@@ -502,6 +511,16 @@ export function buildAdaptiveGuidedBrief(input: {
       measurement: outcome.eventName,
     })),
   });
+  const violations = findFairHousingViolations(JSON.stringify(brief), input.fairHousingContext ?? {});
+  if (violations.length) {
+    throw new GuidedJourneyError(
+      "The prepared brief contains audience language that must be rewritten as practical housing needs.",
+      "needs_attention",
+      false,
+      violations,
+    );
+  }
+  return brief;
 }
 
 export type ScoredDirection = {

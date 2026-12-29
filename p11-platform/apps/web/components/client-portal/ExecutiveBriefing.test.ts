@@ -1,9 +1,13 @@
+import { load } from 'cheerio'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ClientReport, PortalData } from '@/utils/client-portal/contracts'
 import type { Funnel } from '@/utils/delivery/contracts'
-import { ChannelOverview, ExecutiveBriefing, ReportDialog, Trend, executiveBriefing, reportCsv } from './ClientPortal'
+import {
+  ChannelOverview, ClientPortal, CoveragePanel, ExecutiveBriefing, PortalFooter, ReportDialog, Trend,
+  executiveBriefing, pageTitles, reportCsv, reportFilename, trendSeries,
+} from './ClientPortal'
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/client',
@@ -133,6 +137,94 @@ describe('website sessions and ad results', () => {
     const both = html(Trend, portal({ trend, channels: [google, ga4] }))
     expect(both).toContain('Combined ad clicks and website activity across 1 days')
     expect(both).not.toMatch(/<th>(Ad clicks|Clicks|Impressions|Ad impressions)<\/th>/)
+    expect(both).not.toContain('aria-pressed')
+  })
+
+  describe('with separate daily figures', () => {
+    const days: PortalData['trend'] = [
+      { date: '2026-12-01', clicks: 337, impressions: 988, spend: 5, adSpend: 5, adClicks: 37, adImpressions: 88, websiteSessions: 900, hasAds: true, hasWebsite: true },
+      { date: '2026-12-02', clicks: 41, impressions: 92, spend: 6, adSpend: 6, adClicks: 41, adImpressions: 92, websiteSessions: 0, hasAds: true, hasWebsite: false },
+      { date: '2026-12-03', clicks: 200, impressions: 650, spend: 0, adSpend: null, adClicks: 0, adImpressions: 0, websiteSessions: 650, hasAds: false, hasWebsite: true },
+    ]
+    const page = (data: PortalData) => load(html(Trend, data))
+    const table = ($: ReturnType<typeof page>) =>
+      $('tr').toArray().map(tr => $(tr).find('th,td').toArray().map(cell => $(cell).text()))
+
+    it('offers ad clicks and website sessions as separate views', () => {
+      const $ = page(portal({ trend: days, channels: [google, ga4] }))
+      expect($('button').toArray().map(b => [$(b).text(), $(b).attr('aria-pressed')]))
+        .toEqual([['Ad clicks', 'true'], ['Website sessions', 'false']])
+      expect($('svg[role="img"]').attr('aria-label')).toBe('Ad clicks across 2 days with recorded data')
+      expect($('section').text()).not.toMatch(/combined|added together/i)
+      expect(table($)).toEqual([
+        ['Date', 'Ad clicks', 'Ad impressions', 'Website sessions'],
+        ['Dec 1, 2026', '37', '88', '900'],
+        ['Dec 2, 2026', '41', '92', '—'],
+        ['Dec 3, 2026', '—', '—', '650'],
+      ])
+    })
+
+    it('plots one source at a time and leaves out days without it', () => {
+      const data = portal({ trend: days, channels: [google, ga4] })
+      expect(trendSeries(data).points).toEqual([{ date: '2026-12-01', value: 37 }, { date: '2026-12-02', value: 41 }])
+      expect(trendSeries(data, 'website').points)
+        .toEqual([{ date: '2026-12-01', value: 900 }, { date: '2026-12-03', value: 650 }])
+    })
+
+    const adDay = (day: number, adClicks: number | undefined = day * 10): PortalData['trend'][number] => ({
+      date: `2026-12-0${day}`, clicks: 999, impressions: 999, spend: 5, adClicks, adImpressions: 90, hasAds: true, hasWebsite: false,
+    })
+    const december = { start: '2026-12-01', end: '2026-12-07', days: 7 }
+
+    it('marks isolated days without a line across the missing date', () => {
+      const $ = page(portal({ trend: [adDay(1), adDay(3)], period: december }))
+      expect($('circle')).toHaveLength(2)
+      expect($('circle').toArray().map(c => [$(c).attr('cx'), $(c).attr('r')])).toEqual([['0', '4'], ['240', '4']])
+      expect($('svg[role="img"] polyline, svg[role="img"] polygon')).toHaveLength(0)
+    })
+
+    it('draws each run of consecutive days as its own line and fill', () => {
+      const $ = page(portal({ trend: [adDay(1), adDay(2), adDay(4), adDay(5)], period: december }))
+      const xs = (shape: string) => $(shape).toArray()
+        .map(el => $(el).attr('points')!.split(' ').map(pair => Number(pair.split(',')[0])))
+      expect(xs('polyline')).toEqual([[0, 120], [360, 480]])
+      expect(xs('polygon')).toEqual([[0, 0, 120, 120], [360, 360, 480, 480]])
+      expect($('circle')).toHaveLength(0)
+    })
+
+    it('never plots an absent figure as zero', () => {
+      const missing = { ...adDay(2), adClicks: undefined }
+      const data = portal({ trend: [adDay(1), missing, adDay(3, 0)], period: december })
+      // A recorded zero stays. Only the day without a figure is left out.
+      expect(trendSeries(data).points).toEqual([{ date: '2026-12-01', value: 10 }, { date: '2026-12-03', value: 0 }])
+      const $ = page(data)
+      expect($('polyline')).toHaveLength(0)
+      expect(table($)[2]).toEqual(['Dec 2, 2026', '—', '90'])
+    })
+
+    it('also leaves gaps in older combined figures', () => {
+      const old = [1, 2, 4].map(day => ({ date: `2026-12-0${day}`, clicks: day, impressions: 9, spend: 1 }))
+      const $ = page(portal({ trend: old, period: december }))
+      expect($('polyline')).toHaveLength(1)
+      expect($('circle')).toHaveLength(1)
+    })
+
+    it('shows a single source without a switch', () => {
+      const ads = page(portal({ trend: [days[1]] }))
+      expect(ads('button')).toHaveLength(0)
+      expect(table(ads)).toEqual([['Date', 'Ad clicks', 'Ad impressions'], ['Dec 2, 2026', '41', '92']])
+      const website = page(portal({ trend: [days[2]], channels: [ga4] }))
+      expect(website('button')).toHaveLength(0)
+      expect(website('svg[role="img"]').attr('aria-label')).toContain('Website sessions across 1 days')
+      expect(table(website)).toEqual([['Date', 'Website sessions'], ['Dec 3, 2026', '650']])
+    })
+
+    it('uses the channel list when the daily source flags are absent', () => {
+      const bare = [{ date: '2026-12-01', clicks: 337, impressions: 988, spend: 5, adClicks: 37, adImpressions: 88, websiteSessions: 900 }]
+      expect(trendSeries(portal({ trend: bare, channels: [google, ga4] })).canSwitch).toBe(true)
+      expect(trendSeries(portal({ trend: bare })).canSwitch).toBe(false)
+      expect(trendSeries(portal({ trend: bare, channels: [ga4] })).points).toEqual([{ date: '2026-12-01', value: 900 }])
+    })
   })
 })
 
@@ -189,11 +281,50 @@ describe('saved reports', () => {
     expect(row(both, 'Ad clicks and website activity combined')).toEqual(['710', 'available'])
   })
 
+  it('exports exact figures for each source when the report kept its channels', () => {
+    const ga4 = { channel: 'ga4', spend: 0, impressions: 900, clicks: 300, conversions: 4, ctr: null }
+    const both = report(['google_ads', 'ga4'], { channels: [google, ga4] })
+    expect(row(both, 'Ad spend (USD)')).toEqual(['5200', 'available'])
+    expect(row(both, 'Ad impressions')).toEqual(['9000', 'available'])
+    expect(row(both, 'Ad clicks')).toEqual(['410', 'available'])
+    expect(row(both, 'Website sessions')).toEqual(['900', 'available'])
+    expect(row(both, 'Reported conversions')).toEqual(['12', 'available'])
+    expect(row(both, 'Ad impressions and website sessions combined')).toEqual(['9900', 'available'])
+    expect(row(both, 'Ad clicks and website activity combined')).toEqual(['710', 'available'])
+    const page = renderToStaticMarkup(createElement(ReportDialog, { report: both, close: () => {} }))
+    for (const label of ['Ad impressions', 'Ad clicks', 'Website sessions']) expect(page).toContain(`>${label}<`)
+    expect(page).not.toContain('cannot be shown separately')
+
+    const unknown = report(['google_ads', 'meta_ads'], { channels: [google, { ...google, channel: 'meta_ads', spend: null }] })
+    expect(row(unknown, 'Ad spend (USD)')).toEqual(['', 'not_available'])
+    expect(row(unknown, 'Ad clicks')).toEqual(['820', 'available'])
+    const website = report(['ga4'], { channels: [ga4] })
+    expect(row(website, 'Website sessions')).toEqual(['900', 'available'])
+    expect(row(website, 'Ad spend (USD)')).toEqual(['', 'not_available'])
+    // An empty channel list says nothing, so the older fallback still applies.
+    expect(reportCsv(report(['google_ads', 'ga4'], { channels: [] }))).toBe(reportCsv(report(['google_ads', 'ga4'])))
+  })
+
+  it('names the download after the agency using safe characters', () => {
+    const name = (brand?: string | null) => reportFilename(report([]), brand)
+    for (const brand of [undefined, null, ' ', 'P11', '///', '日本']) expect(name(brand)).toBe('P11-report-2026-11-01.csv')
+    expect(name(' Northline & Co. ')).toBe('northline-co-report-2026-11-01.csv')
+    expect(name('../../Café\\"x"\r\n')).toBe('cafe-x-report-2026-11-01.csv')
+    expect(name('a'.repeat(500))).toBe('a'.repeat(60) + '-report-2026-11-01.csv')
+  })
+
   it('escapes quotes and spreadsheet formulas', () => {
     const csv = reportCsv(report(['google_ads'], { name: '=HYPERLINK("x")', summary: '+1', nextSteps: '\t=1' }))
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`)
     expect(csv).toContain(`"'+1"`)
     expect(csv).toContain(`"'\t=1"`)
+  })
+
+  it('escapes formulas behind leading whitespace or control characters', () => {
+    for (const value of ['\n=cmd', '\r+1', '  =SUM(A1:A2)', '\t@foo', '-1+1', '\u00A0=1', '\r\n text'])
+      expect(reportCsv(report(['google_ads'], { summary: value }))).toContain(`"Client summary","'${value}"`)
+    for (const value of ['  Good month', 'Up 5% = good', "'=1"])
+      expect(reportCsv(report(['google_ads'], { summary: value }))).toContain(`"Client summary","${value}"`)
   })
 
   it('labels saved totals by the sources they contain', () => {
@@ -206,5 +337,40 @@ describe('saved reports', () => {
     expect(both).toContain('>Ad clicks and website activity<')
     expect(both).toContain('cannot be shown separately')
     expect(both).not.toContain('>Ad clicks<')
+  })
+})
+
+describe('agency branding', () => {
+  const quiet = portal({ inquiries: 0, coverage: [coverage(24)] })
+  const copy = (brandName?: string) => [
+    renderToStaticMarkup(createElement(ClientPortal, { view: 'properties', products: ['reporting'], brandName })),
+    renderToStaticMarkup(createElement(ExecutiveBriefing, { data: quiet, brandName })),
+    renderToStaticMarkup(createElement(CoveragePanel, { data: quiet, brandName })),
+    renderToStaticMarkup(createElement(PortalFooter, { updatedAt: quiet.updatedAt, brandName })),
+    JSON.stringify(pageTitles(brandName)),
+  ]
+
+  it('replaces P11 across the header, helper text and footer', () => {
+    for (const html of copy('Northline')) {
+      expect(html).toContain('Northline')
+      expect(html).not.toContain('P11')
+    }
+  })
+
+  it('passes the agency logo to the header', () => {
+    const page = (brandLogoUrl: string) => load(renderToStaticMarkup(createElement(ClientPortal, {
+      view: 'overview', products: ['reporting'], brandName: 'Northline', brandLogoUrl,
+    })))
+    expect(page('/brand/logo.svg')('.console-brand img').attr('src')).toBe('/brand/logo.svg')
+    expect(page('javascript:alert(1)')('.console-brand img')).toHaveLength(0)
+  })
+
+  it('keeps the P11 wording when no agency is supplied', () => {
+    const [page, briefing, coverageText, footer] = copy()
+    expect(page).toContain('P11 client home')
+    expect(page).toContain('The properties your P11 team is looking after.')
+    expect(briefing).toContain('Your P11 team can confirm whether every inquiry source is connected.')
+    expect(coverageText).toContain('P11 can check the source connections.')
+    expect(footer).toContain('P11 · Real estate marketing. Amplified.')
   })
 })

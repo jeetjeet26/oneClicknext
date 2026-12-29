@@ -7,6 +7,7 @@ import {GENERATION_PROMPT_VERSION,generateRevisionContent,generationOutputSchema
 import {CONTENT_CONTRACT_VERSION,formatPlanItemSchema,SOCIAL_PLATFORMS,validateVariant,revisionContentSchema,type SocialPlatform} from './content-contract'
 import {FORGESTUDIO_MODEL_POLICY_VERSION,resolveForgeStudioTextModel} from './model-policy'
 import {ContentStoreError} from './content-store'
+import {loadPropertyFairHousingContext} from '@/utils/compliance/fair-housing-server'
 import type {Tables} from '@/types/supabase'
 type ObjectValue=Record<string,unknown>
 export async function generationRpc(name:string,args:ObjectValue):Promise<ObjectValue>{
@@ -37,7 +38,8 @@ export async function recoverGeneration(id:string,propertyId:string,actorId:stri
  if(!['forgestudio.generation.v1',GENERATION_PROMPT_VERSION].includes(savedVersion)||raw.metadata.promptVersion!==savedVersion||raw.metadata.contractVersion!==CONTENT_CONTRACT_VERSION||(savedVersion==='forgestudio.generation.v1'&&input.bundle.channelSettings))throw new ContentStoreError('This saved result uses an unrecognized or inconsistent generation contract and needs review.',409)
  const generated=materializeGeneration(input,generationOutputSchema.parse(raw.output),raw.metadata)
  const content=revisionContentSchema.parse(generated.content)
- return ensure(await generationRpc(recoveryRequestId?'recover_forgestudio_generation':'finish_forgestudio_generation',{p_id:recoveryRequestId||id,p_property_id:propertyId,p_actor_id:actorId,p_payload:{generationId:id,resultHash:run.raw_result_hash,content,validation:content.variants.map(validateVariant)}}))
+ const fairHousingContext=await loadPropertyFairHousingContext(propertyId)
+ return ensure(await generationRpc(recoveryRequestId?'recover_forgestudio_generation':'finish_forgestudio_generation',{p_id:recoveryRequestId||id,p_property_id:propertyId,p_actor_id:actorId,p_payload:{generationId:id,resultHash:run.raw_result_hash,content,validation:content.variants.map((v)=>validateVariant(v,fairHousingContext))}}))
 }
 export async function runBriefGeneration(input:{requestId:string;briefId:string;propertyId:string;actorId:string;deliverableId?:string}){
  const started=await generationRpc('begin_forgestudio_generation',{p_id:input.requestId,p_property_id:input.propertyId,p_actor_id:input.actorId,p_brief_id:input.briefId})

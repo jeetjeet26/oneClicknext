@@ -5,6 +5,7 @@ import {
   PLATFORM_CAPTION_LIMITS,
   revisionContentSchema,
   validateVariant,
+  validateVariantWithContext,
   variantSchema,
   type ContentVariant,
 } from './content-contract'
@@ -139,5 +140,61 @@ describe('revisionContentSchema', () => {
       variants: [],
     })
     expect(result.success).toBe(false)
+  })
+})
+
+describe('validateVariantWithContext', () => {
+  it('fails closed without a context and appends the compliant suggestion', () => {
+    const variant = makeVariant({ caption: 'Perfect for families. A 55+ community.' })
+    const issues = validateVariant(variant).filter((issue) => issue.code.startsWith('fair_housing_'))
+    expect(issues.map((issue) => issue.code)).toEqual(['fair_housing_audience_suitability', 'fair_housing_age_qualification_claim'])
+    expect(issues[0].message).toContain('Consider: "spacious three-bedroom floor plans near the playground"')
+  })
+
+  it('checks age qualification against the supplied context', () => {
+    const variant = makeVariant({ caption: 'A 55+ community with a pool.' })
+    const codes = (context: Parameters<typeof validateVariantWithContext>[1]) =>
+      validateVariantWithContext(variant, context).map((issue) => issue.code)
+    expect(codes({})).toContain('fair_housing_age_qualification_claim')
+    expect(codes({ isVerifiedSenior55Plus: true })).not.toContain('fair_housing_age_qualification_claim')
+    expect(validateVariant(variant).map((issue) => issue.code)).toContain('fair_housing_age_qualification_claim')
+    expect(validateVariant(variant, { isVerifiedSenior55Plus: true }).map((issue) => issue.code)).not.toContain('fair_housing_age_qualification_claim')
+    expect(validateVariant(variant, { isVerifiedSenior62Plus: true }).map((issue) => issue.code)).toContain('fair_housing_age_qualification_claim')
+  })
+})
+
+describe('Fair Housing screening covers every publishable field', () => {
+  const claim = 'Welcome to our 55+ community'
+  const fields: Array<[string, Partial<ContentVariant>]> = [
+    ['caption', { caption: claim }],
+    ['overlayText', { overlayText: [claim] }],
+    ['subtitleText', { subtitleText: claim }],
+    ['storyboard[].overlayText', { storyboard: [{ index: 0, description: 'Pool at sunset', overlayText: claim }] }],
+    ['hashtags', { hashtags: [claim] }],
+  ]
+  const codes = (overrides: Partial<ContentVariant>, context?: Parameters<typeof validateVariant>[1]) =>
+    validateVariant(makeVariant(overrides), context).map((issue) => issue.code)
+
+  it.each(fields)('blocks an unverified 55+ claim in %s', (_field, overrides) => {
+    expect(codes(overrides)).toContain('fair_housing_age_qualification_claim')
+    expect(codes(overrides, { isVerifiedSenior62Plus: true })).toContain('fair_housing_age_qualification_claim')
+  })
+
+  it.each(fields)('allows the same 55+ claim in %s for a verified 55+ community', (_field, overrides) => {
+    expect(codes(overrides, { isVerifiedSenior55Plus: true })).not.toContain('fair_housing_age_qualification_claim')
+  })
+
+  it('does not treat ordinary hashtags as age claims or merge phrases across fields', () => {
+    expect(codes({ hashtags: ['55pluscommunity', 'poolday'] }).filter((code) => code.startsWith('fair_housing_'))).toEqual([])
+    expect(codes({ caption: 'Join us for 55', hashtags: ['plus'] }).filter((code) => code.startsWith('fair_housing_'))).toEqual([])
+  })
+
+  it('screens each field independently so adjacent fields cannot hide or create a finding', () => {
+    const fairHousing = (overrides: Partial<ContentVariant>, context?: Parameters<typeof validateVariant>[1]) =>
+      codes(overrides, context).filter((code) => code.startsWith('fair_housing_'))
+    // Unverified: the 55+ claim must be caught even though the next field starts with a word.
+    expect(fairHousing({ caption: 'For residents 55+', callToAction: 'Amenities include a pool' }).length).toBeGreaterThan(0)
+    // Verified 55+: the adjacent CTA must not pair with the caption into an exclusionary phrase.
+    expect(fairHousing({ caption: 'Our community is 55+', callToAction: 'Only a few homes remain' }, { isVerifiedSenior55Plus: true })).toEqual([])
   })
 })

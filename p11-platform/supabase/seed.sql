@@ -673,6 +673,13 @@ values ('de000000-0000-4000-8000-000000000013','33333333-3333-3333-3333-33333333
   date_trunc('week',current_date)::date + 7, '11:00','11:30',4,0,true)
 on conflict (id) do nothing;
 
+-- Direct fixture inserts bypass the community creation workflow. Mirror its
+-- staff grant for this demo pair only. Never reopen a revoked or expired grant.
+insert into public.community_access_grants(actor_id, property_id, capabilities, granted_by)
+values ('11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333',
+        array['read','manage','generate','portfolio','download'], '11111111-1111-1111-1111-111111111111')
+on conflict (actor_id, property_id) do nothing;
+
 -- Build a draft through the same report operation as the console. No publication.
 do $demo$
 declare
@@ -682,8 +689,11 @@ declare
   result jsonb;
 begin
   if not exists (select 1 from public.delivery_reports where property_id = community and month = report_month) then
+    -- Match the console RPC role for the nested marketing facts read.
+    set local role service_role;
     result := public.decide_delivery(gen_random_uuid(), actor, community,
       jsonb_build_object('operation','report_draft','month',to_char(report_month,'YYYY-MM')));
+    reset role;
     if result->>'state' is distinct from 'saved' then
       raise exception 'Local sample report was not prepared: %', result->>'state';
     end if;

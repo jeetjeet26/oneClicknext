@@ -171,8 +171,8 @@ function onboardingTransaction(settings: unknown): unknown {
 /**
  * Always returns a usable transaction; `reviewRecommended` flags a guess worth
  * confirming. Precedence: explicit transaction (including an explicit
- * `unknown`), onboarding or vertical profile (including an onboarding
- * `unknown` or `informational`), vertical hint, legacy property type, then the
+ * `unknown`), an onboarding `unknown` or `informational`, onboarding or
+ * vertical profile, vertical hint, legacy property type, then the
  * neutral `unknown` default.
  */
 export function resolveUsableTransaction(input: UsableTransactionInput | CommunityTransaction | string | null | undefined): UsableTransaction {
@@ -185,16 +185,18 @@ export function resolveUsableTransaction(input: UsableTransactionInput | Communi
     `The ${transaction.replace(/_/g, ' ')} purpose uses the rental stage labels. Review them if this community needs different stage names.`)
   if (LEASE_LIKE.has(explicit as CommunityTransaction)) return leaseLike(explicit, 'explicit')
 
+  // An onboarding answer of unknown or informational is also a saved choice. It outranks
+  // the operating model, vertical profile and property type.
+  const onboarding = normalize(onboardingTransaction(value.settings))
+  if (onboarding === 'informational') return usable('informational', 'community_model', null)
+  if (onboarding === 'unknown') return usable('unknown', 'community_model', EXPLICIT_UNKNOWN_REASON)
+
   const model = communityModel(value)
   const configured = model.source === 'onboarding' || model.source === 'vertical_profile'
   if (configured && (model.transaction === 'rental' || model.transaction === 'for_sale' || model.transaction === 'informational')) {
     return usable(model.transaction, 'community_model', null)
   }
   if (configured && LEASE_LIKE.has(model.transaction)) return leaseLike(model.transaction, 'community_model')
-  // Same for an onboarding answer of unknown or informational, whatever the property type suggests.
-  const onboarding = normalize(onboardingTransaction(value.settings))
-  if (onboarding === 'informational') return usable('informational', 'community_model', null)
-  if (onboarding === 'unknown') return usable('unknown', 'community_model', EXPLICIT_UNKNOWN_REASON)
 
   // A build-to-rent single-family community rents, so a vertical hint outranks the legacy property type.
   for (const vertical of [normalize(value.vertical), explicit]) {

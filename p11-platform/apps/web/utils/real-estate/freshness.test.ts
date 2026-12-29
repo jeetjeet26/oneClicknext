@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateInventoryFreshness, formatFreshnessPromptGuidance, FRESH_MAX_AGE_MS, AGING_MAX_AGE_MS } from './freshness'
+import { evaluateInventoryFreshness, formatFreshnessPromptGuidance, undatedStaleFreshness, FRESH_MAX_AGE_MS, AGING_MAX_AGE_MS } from './freshness'
 
 const now = '2026-12-28T18:00:00.000Z'
 const ago = (ms: number) => new Date(Date.parse(now) - ms).toISOString()
@@ -140,5 +140,21 @@ describe('formatFreshnessPromptGuidance', () => {
     const evaluation = evaluateInventoryFreshness({ sourceUpdatedAt: ago(2 * FRESH_MAX_AGE_MS), now })
     expect(formatFreshnessPromptGuidance(evaluation)).toContain(`Current inventory snapshot is aging (as of December 26, 2026): ${evaluation.chatRule}`)
     expect(formatFreshnessPromptGuidance(evaluation, { channel: 'voice' })).toContain(evaluation.voiceRule)
+    expect(formatFreshnessPromptGuidance(evaluation)).not.toContain('Published specials:')
+  })
+
+  it('appends a separate offer rule when present', () => {
+    const evaluation = { ...evaluateInventoryFreshness({ sourceUpdatedAt: ago(1000), now }), isExpiredSpecial: true, offerRule: 'This published special ended on December 20, 2026.' }
+    const guidance = formatFreshnessPromptGuidance(evaluation)
+    expect(guidance).toContain('Current inventory snapshot is fresh')
+    expect(guidance).toContain('- Published specials: This published special ended on December 20, 2026.')
+  })
+})
+
+describe('undatedStaleFreshness', () => {
+  it('is a pure conservative stale result', () => {
+    expect(undatedStaleFreshness()).toEqual(undatedStaleFreshness())
+    expect(undatedStaleFreshness()).toMatchObject({ tier: 'stale', asOfIso: null, asOfLabel: null, expiresAtIso: null, isExpiredSpecial: false })
+    expect(undatedStaleFreshness().chatRule).toContain('no reliable date')
   })
 })

@@ -277,3 +277,46 @@ describe("SiteForge guided journey", () => {
     });
   });
 });
+
+describe("guided journey Fair Housing age qualification", () => {
+  const seniorAnswers = () => ({
+    ...completeAnswers(),
+    differentiators: ["Resort-style pool in a 55+ community"],
+  });
+
+  it("blocks an unverified 55+ claim in answers, inferred truth and the brief", () => {
+    expect(() =>
+      updateGuidedAnswers(completeAnswers(), "differentiators", "A 55+ community"),
+    ).toThrow(/protected groups/);
+    expect(
+      inferGuidedAnswersFromTruth({ brandDifferentiators: ["A 55+ community", "Rooftop deck"] }).differentiators,
+    ).toEqual(["Rooftop deck"]);
+    expect(() =>
+      buildGuidedBrief({ propertyName: "Harbor", answers: guidedAnswersSchema.parse(seniorAnswers()) }),
+    ).toThrow(/audience language/);
+    expect(() =>
+      buildGuidedBrief({
+        propertyName: "Harbor",
+        answers: guidedAnswersSchema.parse(seniorAnswers()),
+        fairHousingContext: { isVerifiedSenior62Plus: true },
+      }),
+    ).toThrow(/audience language/);
+  });
+
+  it("allows the same claim for a verified 55+ community", () => {
+    const verified = { isVerifiedSenior55Plus: true };
+    expect(
+      updateGuidedAnswers(completeAnswers(), "differentiators", "A 55+ community", verified).differentiators,
+    ).toEqual(["A 55+ community"]);
+    expect(
+      inferGuidedAnswersFromTruth({ brandDifferentiators: ["A 55+ community"] }, verified).differentiators,
+    ).toEqual(["A 55+ community"]);
+    expect(
+      buildGuidedBrief({
+        propertyName: "Harbor",
+        answers: guidedAnswersSchema.parse(seniorAnswers()),
+        fairHousingContext: verified,
+      }).title,
+    ).toContain("Harbor");
+  });
+});

@@ -3,7 +3,7 @@ import OpenAI from 'openai'
 import {NextResponse} from 'next/server'
 import {z} from 'zod'
 import {buildPropertyOnlyResponse, containsContactInfo, detectTourIntent, isPropertyChatInScope, stripMarkdownFormatting} from '@/utils/chat-scope'
-import {isHousingSteeringAnswer, isHousingSteeringQuestion, neutralHousingReply} from '@/utils/compliance/fair-housing'
+import {isHousingSteeringAnswer, isHousingSteeringQuestion, neutralHousingReply, resolveAnswerFairHousingContext} from '@/utils/compliance/fair-housing'
 import {BrainError} from '@/utils/community-brain/contracts'
 import {brainActor, brainRpc} from '@/utils/community-brain/server'
 import {renderPublicCommunityContext, type PublicRead} from '@/utils/community-brain/public-context'
@@ -27,6 +27,18 @@ const input=z.object({
 type TestRead = PublicRead & {config:AnswerSettings;publicName:string|null}
 const failure=(error:string,status:number)=>NextResponse.json({error},{status,headers})
 
+type PropertyRow={property_type?:string|null;settings?:unknown}
+/** The same `properties` row live chat reads. A failed read fails closed (unverified). */
+async function readProperty(propertyId:string):Promise<PropertyRow|null>{
+  try {
+    const {data,error}=await createServiceClient().from('properties').select('property_type, settings').eq('id',propertyId).maybeSingle()
+    return error || !data ? null : data as PropertyRow
+  } catch { return null }
+}
+/** Identical inputs to live chat: property type and settings from `properties`, canonical from the rendered context. */
+const fairHousingFor=(prop:PropertyRow|null,context:{contextJson:unknown},canonicalPropertyType?:string|null)=>
+  resolveAnswerFairHousingContext({propertyType:prop?.property_type ?? canonicalPropertyType,settings:prop?.settings,contextJson:context.contextJson})
+
 // Never call the visitor endpoint. The only writes here are rate and budget
 // reservations. A request cannot be submitted to the model twice on retry.
 export async function POST(req:Request){
@@ -48,10 +60,12 @@ export async function POST(req:Request){
     if (!isPropertyChatInScope(question,propertyName)) return reply(buildPropertyOnlyResponse(propertyName),'off_topic')
     if (containsContactInfo(question)) return failure('Remove contact details before testing an answer.',400)
     const context=renderPublicCommunityContext(source,propertyId,question)
-    const property=source.canonical.property as {property_type?:string}|undefined
+    const canonicalPropertyType=(source.canonical.property as {property_type?:string}|undefined)?.property_type
+    const prop=await readProperty(propertyId)
+    const fairHousingContext=fairHousingFor(prop,context,canonicalPropertyType)
     const prompt=lumaAnswerPrompt({config:source.config,propertyName,
-      propertyTypeConfig:getPropertyTypeConfig(property?.property_type),generatedContext:context,
-      leadId:null,wantsTour:detectTourIntent(question),sharedContactInfo:false})
+      propertyTypeConfig:getPropertyTypeConfig(prop?.property_type ?? canonicalPropertyType),generatedContext:context,
+      leadId:null,wantsTour:detectTourIntent(question),sharedContactInfo:false,inventoryFreshness:context.inventoryFreshness})
     const messages=[
       {role:'system' as const,content:prompt.slice(0,24000)},
       {role:'user' as const,content:question},
@@ -80,11 +94,16 @@ export async function POST(req:Request){
     const answer=stripMarkdownFormatting(response.choices[0]?.message?.content || '')
     if (!answer.trim()) return failure('The assistant did not return an answer. Try a new test.',503)
     // Enforce current actor permissions again and withhold stale model output.
-    const fresh=await read()
+    const [fresh,freshProp]=await Promise.all([read(),readProperty(propertyId)])
+    if (fresh.propertyId!==propertyId) return failure('Community access changed. Refresh to try again.',403)
+    const freshContext=renderPublicCommunityContext(fresh,propertyId,question)
+    const freshFairHousingContext=fairHousingFor(freshProp,freshContext,(fresh.canonical.property as {property_type?:string}|undefined)?.property_type)
     if (fresh.publicName!==source.publicName || JSON.stringify(fresh.config)!==JSON.stringify(source.config) ||
-        JSON.stringify(renderPublicCommunityContext(fresh,propertyId,question).contextJson)!==JSON.stringify(context.contextJson))
+        JSON.stringify(freshContext.contextJson)!==JSON.stringify(context.contextJson) ||
+        JSON.stringify(freshContext.inventoryFreshness)!==JSON.stringify(context.inventoryFreshness) ||
+        JSON.stringify(freshFairHousingContext)!==JSON.stringify(fairHousingContext))
       return failure('Community information changed while answering. Test again using the current facts.',409)
-    return isHousingSteeringAnswer(answer) ? reply(neutralHousingReply,'housing') : reply(answer,'model')
+    return isHousingSteeringAnswer(answer,fairHousingContext) ? reply(neutralHousingReply,'housing') : reply(answer,'model')
   } catch(error){
     if (error instanceof InventoryError) return failure(error.message,error.status)
     if (error instanceof BrainError && (error.status===403 || error.status===401))

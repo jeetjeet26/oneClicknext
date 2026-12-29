@@ -188,4 +188,15 @@ describe('resolveUsableTransaction', () => {
     expect(resolveUsableTransaction({ property_type: 'single_family' })).toMatchObject({ transaction: 'for_sale', source: 'property_type', reviewRecommended: false })
     expect(resolveUsableTransaction({ property_type: 'multifamily' })).toMatchObject({ transaction: 'rental', source: 'property_type', reviewRecommended: false })
   })
+
+  it.each(['unknown', 'informational', ' Unknown ', 'INFORMATIONAL'])('keeps an onboarding %j transaction over a conflicting operating model or vertical profile', answer => {
+    const expected = answer.trim().toLowerCase()
+    for (const input of [
+      { settings: { onboarding: { transaction: answer } }, operating_model: 'rental', property_type: 'multifamily' },
+      { settings: { onboarding: { transaction: answer } }, operatingModel: 'for_sale', property_type: 'single_family' },
+      { settings: { onboarding: { transaction: answer } }, operating_model: 'commercial_lease', vertical: 'homebuilder' },
+    ]) {
+      expect(resolveUsableTransaction(input)).toMatchObject({ transaction: expected, source: 'community_model', pipeline: getLifecyclePipeline('unknown') })
+    }
+  })
 })

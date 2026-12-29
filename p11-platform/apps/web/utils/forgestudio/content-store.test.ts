@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
@@ -95,6 +96,31 @@ describe('atomic editorial service',()=>{
  })
 })
 
+describe('Fair Housing age qualification in editorial workflows',()=>{
+ const senior={...validContent,variants:[{platform:'facebook',caption:'Welcome to our 55+ community with a resort pool.'}]}
+ const approve=async()=>(await import('./content-store')).setRevisionApproval({revisionId:REVISION_ID,contentHash:'a'.repeat(64),decision:'approved',reviewerId:'operator',note:'Exact review'})
+ it('blocks approval of an unverified 55+ claim, including when the property record is unavailable',async()=>{
+  setResponses('social_content_revisions',[{data:{property_id:'property-1',content:senior},error:null}])
+  await expect(approve()).rejects.toThrow(/variant validation issues/);expect(rpcMock).not.toHaveBeenCalled()
+  setResponses('properties',[{data:{property_type:'senior_living',settings:{}},error:null}])
+  await expect(approve()).rejects.toThrow(/variant validation issues/)
+  setResponses('properties',[{data:null,error:{message:'read failed'}}])
+  await expect(approve()).rejects.toThrow(/variant validation issues/)
+  expect(callLog).toEqual(expect.arrayContaining([{table:'properties',method:'eq',args:['id','property-1']}]))
+ })
+ it('approves the same claim for a verified 55+ community and records validation on save',async()=>{
+  setResponses('social_content_revisions',[{data:{property_id:'property-1',content:senior},error:null}])
+  setResponses('properties',[{data:{property_type:'multifamily',settings:{verified_senior_55_plus:true}},error:null}])
+  rpcMock.mockResolvedValue({data:{state:'saved',revision:{id:REVISION_ID,approval_status:'approved'}},error:null})
+  expect((await approve()).approval_status).toBe('approved')
+  setResponses('social_content_packages',[{data:{property_id:'property-1'},error:null}])
+  setResponses('properties',[{data:{property_type:'multifamily',settings:{}},error:null}])
+  await (await import('./content-store')).addRevision(PACKAGE_ID,{expectedRevisionId:REVISION_ID,modificationReason:'Copy',content:senior as never,author:{kind:'user',userId:'operator'}})
+  const payload=rpcMock.mock.lastCall?.[1] as {p_payload:{validation:{code:string}[][]}}
+  expect(payload.p_payload.validation[0].map(i=>i.code)).toContain('fair_housing_age_qualification_claim')
+ })
+})
+
 describe('atomic publication controls',()=>{
  const input={requestId:PACKAGE_ID,revisionId:REVISION_ID,contentHash:'a'.repeat(64),createdBy:'operator',destinations:[{connectionId:CONNECTION_ID,variantId:REVISION_ID,scheduledFor:'2027-01-01T12:00:00Z',timezone:'America/Los_Angeles'}]}
  it.each(['saved','replayed'])('returns the complete %s schedule without direct row writes',async state=>{
@@ -109,5 +135,72 @@ describe('atomic publication controls',()=>{
  })
  it('never turns a blanket retry into another provider attempt',async()=>{
   const {retryPublication}=await import('./content-store');await expect(retryPublication('pub')).rejects.toThrow(/uncertain post cannot be resent/);expect(rpcMock).not.toHaveBeenCalled();expect(fromMock).not.toHaveBeenCalled()
+ })
+})
+
+describe('stable request identity on editorial retries',()=>{
+ // Mirrors forgestudio_command_start: a retry replays only when its SHA-256 payload hash matches the saved one.
+ const canonical=(v:unknown):unknown=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b)).map(([k,x])=>[k,canonical(x)])):v
+ const sha=(v:unknown)=>createHash('sha256').update(JSON.stringify(canonical(JSON.parse(JSON.stringify(v))))).digest('hex')
+ const senior={...validContent,variants:[{platform:'facebook',caption:'Welcome to our 55+ community with a resort pool.'}]}
+ type Saved={property_id:string;actor_id:string;kind:string;payload:Record<string,unknown>;hash:string}
+ let saved:Saved|null
+ beforeEach(()=>{
+  saved=null
+  rpcMock.mockImplementation(async(_name:string,args:{p_id:string;p_property_id:string;p_actor_id:string;p_payload:Record<string,unknown>})=>{
+   const kind=args.p_payload.packageId?'revision.saved':'package.created'
+   if(saved){
+    if(saved.property_id!==args.p_property_id||saved.actor_id!==args.p_actor_id||saved.kind!==kind||saved.hash!==sha(args.p_payload))return {data:{state:'request_conflict'},error:null}
+    return {data:{state:'replayed',package:{id:PACKAGE_ID},revision:{id:'saved-revision'}},error:null}
+   }
+   saved={property_id:args.p_property_id,actor_id:args.p_actor_id,kind,payload:JSON.parse(JSON.stringify(args.p_payload)),hash:sha(args.p_payload)}
+   return {data:{state:'saved',package:{id:PACKAGE_ID},revision:{id:'saved-revision'}},error:null}
+  })
+ })
+ const savedRow=()=>({data:{property_id:saved!.property_id,actor_id:saved!.actor_id,kind:saved!.kind,payload:saved!.payload},error:null})
+ const propertiesReads=()=>callLog.filter(x=>x.table==='properties'&&x.method==='eq').length
+ const create=async(content:unknown=senior)=>(await import('./content-store')).createPackageWithRevision({requestId:CONNECTION_ID,orgId:'org',propertyId:'property-1',createdBy:'operator',briefId:null,content:content as never,author:{kind:'llm'}})
+ const revise=async(content:unknown=senior)=>(await import('./content-store')).addRevision(PACKAGE_ID,{requestId:CONNECTION_ID,expectedRevisionId:REVISION_ID,modificationReason:'Improve copy',content:content as never,author:{kind:'user',userId:'operator'}})
+
+ it.each([
+  ['verification is revoked',{data:{property_type:'multifamily',settings:{}},error:null}],
+  ['the properties lookup fails',{data:null,error:{message:'read failed'}}],
+ ])('replays an identical package creation after %s without reloading the context',async(_label,properties)=>{
+  setResponses('properties',[{data:{property_type:'multifamily',settings:{verified_senior_55_plus:true}},error:null}])
+  expect((await create()).revision).toEqual({id:'saved-revision'})
+  expect(saved?.payload.validation).toEqual([[]])
+  const reads=propertiesReads()
+  setResponses('forgestudio_commands',[savedRow()]);setResponses('properties',[properties as never])
+  expect((await create()).revision).toEqual({id:'saved-revision'})
+  await expect(rpcMock.mock.results.at(-1)?.value).resolves.toMatchObject({data:{state:'replayed'}})
+  expect(propertiesReads()).toBe(reads)
+ })
+ it('replays an identical revision save when the properties client throws',async()=>{
+  setResponses('social_content_packages',[{data:{property_id:'property-1'},error:null}])
+  setResponses('properties',[{data:{property_type:'multifamily',settings:{verified_senior_55_plus:true}},error:null}])
+  expect(await revise()).toEqual({id:'saved-revision'})
+  const reads=propertiesReads()
+  setResponses('forgestudio_commands',[savedRow()])
+  fromMock.mockImplementation((table:string)=>{if(table==='properties')throw new Error('no connection');return createBuilder(table)})
+  try{expect(await revise()).toEqual({id:'saved-revision'})}finally{fromMock.mockImplementation((table:string)=>createBuilder(table))}
+  expect(propertiesReads()).toBe(reads)
+ })
+ it('screens mutated content afresh and reports request_conflict',async()=>{
+  setResponses('social_content_packages',[{data:{property_id:'property-1'},error:null}])
+  setResponses('properties',[{data:{property_type:'multifamily',settings:{verified_senior_55_plus:true}},error:null}])
+  await revise()
+  const reads=propertiesReads()
+  setResponses('forgestudio_commands',[savedRow()])
+  await expect(revise({...senior,conceptSummary:'Changed concept'})).rejects.toThrow(/differs from its saved version/)
+  expect(propertiesReads()).toBe(reads+1)
+ })
+ it('does not reuse validation saved for another kind of command',async()=>{
+  setResponses('properties',[{data:{property_type:'multifamily',settings:{verified_senior_55_plus:true}},error:null}])
+  await create()
+  const {reuseSavedCommandValidation}=await import('./content-store')
+  setResponses('forgestudio_commands',[savedRow()])
+  const {validation:_v,...body}=saved!.payload;void _v
+  expect(await reuseSavedCommandValidation({requestId:CONNECTION_ID,propertyId:'property-1',actorId:'operator',kind:'revision.saved',requestBodyWithoutValidation:body})).toBeNull()
+  expect(await reuseSavedCommandValidation({requestId:CONNECTION_ID,propertyId:'property-1',actorId:'operator',kind:'package.created',requestBodyWithoutValidation:body})).toEqual([[]])
  })
 })

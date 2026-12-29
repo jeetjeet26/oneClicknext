@@ -1,3 +1,4 @@
+import { loadPropertyFairHousingContext } from "@/utils/compliance/fair-housing-server";
 import type { Json } from "@/types/supabase";
 import { createServiceClient } from "@/utils/supabase/admin";
 import {
@@ -883,6 +884,9 @@ export function createSiteForgeGuidedService(
       state.decisions,
       decisionAnswers,
     );
+    const fairHousingContext = decision.id.startsWith("legacy.v1.")
+      ? await loadPropertyFairHousingContext(state.propertyId, null, deps.client)
+      : {};
     const answers = decision.id.startsWith("legacy.v1.")
       ? updateGuidedAnswers(
           adaptiveAnswers,
@@ -891,6 +895,7 @@ export function createSiteForgeGuidedService(
             "",
           ) as Parameters<typeof updateGuidedAnswers>[1],
           input.answer,
+          fairHousingContext,
         )
       : adaptiveAnswers;
     const progress = adaptiveDiscoveryProgress({
@@ -1095,6 +1100,11 @@ export function createSiteForgeGuidedService(
         answers: state.answers,
         context: currentAdaptiveContext,
         story: siteStory.story,
+        fairHousingContext: await loadPropertyFairHousingContext(
+          state.propertyId,
+          null,
+          deps.client,
+        ),
         attachmentReferences: state.attachments.map(attachmentReference),
       });
       const expectedBriefHash = hashSiteForgeBrief({

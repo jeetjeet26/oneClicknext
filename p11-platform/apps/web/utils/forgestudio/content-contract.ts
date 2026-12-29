@@ -7,7 +7,7 @@
  */
 
 import { z } from 'zod'
-import { findFairHousingViolations } from '@/utils/compliance/fair-housing'
+import { findFairHousingFindings, type FairHousingContext } from '@/utils/compliance/fair-housing'
 
 export const CONTENT_CONTRACT_VERSION = 'forgestudio.social.v1'
 
@@ -145,8 +145,22 @@ export type VariantValidationIssue = {
   message: string
 }
 
-/** Deterministic per-channel validation, independent of the LLM. */
-export function validateVariant(variant: ContentVariant): VariantValidationIssue[] {
+/**
+ * Deterministic per-channel validation, independent of the LLM. Age-qualification
+ * language is always checked: without the community's resolved context it fails
+ * closed (unverified). Not safe to pass directly to `Array.map`, which would pass
+ * the index as the context; use `variants.map((v) => validateVariant(v, ctx))`.
+ */
+export function validateVariant(variant: ContentVariant, fairHousingContext: FairHousingContext = {}): VariantValidationIssue[] {
+  return validateVariantWithContext(variant, fairHousingContext)
+}
+
+/**
+ * `validateVariant` with the community's resolved `fairHousingContext`. The
+ * context is never inferred here; a missing or malformed one fails closed.
+ */
+export function validateVariantWithContext(variant: ContentVariant, fairHousingContext: FairHousingContext = {}): VariantValidationIssue[] {
+  const fhContext: FairHousingContext = fairHousingContext && typeof fairHousingContext === 'object' && !Array.isArray(fairHousingContext) ? fairHousingContext : {}
   const issues: VariantValidationIssue[] = []
   const limit = PLATFORM_CAPTION_LIMITS[variant.platform]
   const hashtagSuffix = variant.hashtags.length
@@ -234,15 +248,28 @@ export function validateVariant(variant: ContentVariant): VariantValidationIssue
     })
   }
 
-  for (const code of findFairHousingViolations([
+  // Every customer-facing field that can be published is screened independently. Fields are never
+  // joined: whitespace-spanning patterns would otherwise match across field boundaries, producing
+  // both false positives and false negatives (e.g. a 55+ claim pairing with an adjacent field).
+  const fields = [
     variant.caption,
     variant.callToAction,
     variant.altText,
-  ].filter(Boolean).join(' '))) {
-    issues.push({
-      code: `fair_housing_${code}`,
-      message: 'Content contains deterministic Fair Housing risk language and cannot be approved.',
-    })
+    variant.subtitleText,
+    ...(variant.overlayText ?? []),
+    ...(variant.storyboard ?? []).map((frame) => frame.overlayText),
+    ...(variant.hashtags ?? []),
+  ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+  const reported = new Set<string>()
+  for (const field of fields) {
+    for (const { code, suggestion } of findFairHousingFindings(field, fhContext)) {
+      if (reported.has(code)) continue
+      reported.add(code)
+      issues.push({
+        code: `fair_housing_${code}`,
+        message: `Content contains deterministic Fair Housing risk language and cannot be approved.${suggestion ? ` Consider: "${suggestion}".` : ''}`,
+      })
+    }
   }
 
   return issues

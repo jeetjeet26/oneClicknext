@@ -14,6 +14,9 @@ export const MARKETING_CHANNEL_ALIASES: Record<string, string> = {
   bing: 'bing_ads',
   bing_ads: 'bing_ads',
   ga4: 'ga4',
+  'apartments.com': 'apartments_com',
+  'realtor.com': 'realtor_com',
+  zillow_rentals: 'zillow',
 }
 
 export function normalizeMarketingChannelId(channel: string | null | undefined): string {
@@ -71,6 +74,11 @@ export function getMarketingChannelLabel(channel: string | null | undefined): st
     tiktok_ads: 'TikTok Ads',
     linkedin_ads: 'LinkedIn Ads',
     bing_ads: 'Bing Ads',
+    apartments_com: 'Apartments.com',
+    zillow: 'Zillow',
+    zumper: 'Zumper',
+    realtor_com: 'Realtor.com',
+    newhomesource: 'NewHomeSource',
     unknown: 'Unknown',
   }
   return labels[normalized] || normalized.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase())

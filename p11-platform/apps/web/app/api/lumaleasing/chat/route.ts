@@ -1,7 +1,7 @@
 import { DEFAULT_TEXT_MODEL, chatOptions } from '@/utils/openai-text'
 import { lumaAnswerPrompt } from '@/utils/lumaleasing/answer-prompt'
 import { lumaPublicName } from '@/utils/lumaleasing/identity'
-import { isHousingSteeringQuestion, isHousingSteeringAnswer, neutralHousingReply } from '@/utils/compliance/fair-housing'
+import { isHousingSteeringQuestion, isHousingSteeringAnswer, neutralHousingReply, resolveAnswerFairHousingContext } from '@/utils/compliance/fair-housing'
 import {loadPublicChatContext} from '@/utils/community-brain/chat-release'
 import { buildPropertyOnlyResponse,containsContactInfo,detectTourIntent,detectTourOffer,isPropertyChatInScope,stripMarkdownFormatting } from '@/utils/chat-scope';
 import { getPropertyTypeConfig } from '@/utils/property-types';
@@ -657,7 +657,8 @@ async function handlePost(req: NextRequest) {
     const sharedContactInfo = containsContactInfo(lastMessage);
 
     // 7. Build system prompt
-    const systemPrompt = lumaAnswerPrompt({config,propertyName,propertyTypeConfig,generatedContext,leadId,wantsTour,sharedContactInfo});
+    const inventoryFreshness = 'inventoryFreshness' in generatedContext ? generatedContext.inventoryFreshness ?? null : null;
+    const systemPrompt = lumaAnswerPrompt({config,propertyName,propertyTypeConfig,generatedContext,leadId,wantsTour,sharedContactInfo,inventoryFreshness});
 
     if (!conversationId || modeRevision === undefined) throw new Error('Conversation authority could not be confirmed.');
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 25000, maxRetries: 0 });
@@ -687,7 +688,14 @@ async function handlePost(req: NextRequest) {
       completion.choices[0].message.content || "I'm sorry, I couldn't generate a response. Please try again!"
     );
 
-    const reply = isHousingSteeringAnswer(candidateReply) ? neutralHousingReply : candidateReply;
+    // Fail closed: age-qualification language is allowed only for verified 55+ or 62+ metadata.
+    // Same derivation as the staff answer tester (admin/test-answer).
+    const fairHousingContext = resolveAnswerFairHousingContext({
+      propertyType: config.properties?.property_type,
+      settings: config.properties?.settings,
+      contextJson: generatedContext.contextJson,
+    });
+    const reply = isHousingSteeringAnswer(candidateReply, fairHousingContext) ? neutralHousingReply : candidateReply;
 
     // 11. Save AI response
     if (conversationId) {

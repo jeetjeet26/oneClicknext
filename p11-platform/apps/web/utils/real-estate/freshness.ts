@@ -25,6 +25,12 @@ export interface InventoryFreshness {
   isExpiredSpecial: boolean
   chatRule: string
   voiceRule: string
+  /**
+   * Offer-specific disclosure kept separate from the pricing tier, so an ended
+   * special never downgrades current pricing and a fresh special never
+   * certifies stale pricing.
+   */
+  offerRule?: string | null
 }
 
 export const FRESH_MAX_AGE_MS = 24 * 60 * 60 * 1000
@@ -135,6 +141,20 @@ function rules(tier: FreshnessTier, asOfLabel: string | null, expiresLabel: stri
   }
 }
 
+/** Calendar label for a strict ISO date, or null when it is missing or invalid. Pure: never reads the clock. */
+export function freshnessDateLabel(value: FreshnessDateInput, role: 'instant' | 'expiry' = 'instant', timeZone?: string): string | null {
+  const parsed = parseDate(value, role)
+  return parsed ? labelOf(parsed, timeZone) : null
+}
+
+/**
+ * Conservative result for inventory whose reference time cannot be trusted.
+ * Deterministic: it never reads the wall clock.
+ */
+export function undatedStaleFreshness(): InventoryFreshness {
+  return { tier: 'stale', asOfIso: null, asOfLabel: null, expiresAtIso: null, isExpiredSpecial: false, ...rules('stale', null, null, false), offerRule: null }
+}
+
 /** Classify published inventory into fresh, aging, stale or expired without changing it. */
 export function evaluateInventoryFreshness({ sourceUpdatedAt, expiresAt, now, timeZone }: InventoryFreshnessInput = {}): InventoryFreshness {
   const current = parseDate(now)?.date ?? new Date()
@@ -187,6 +207,7 @@ export function formatFreshnessPromptGuidance(
     const rule = channel === 'voice' ? evaluation.voiceRule : evaluation.chatRule
     const asOf = evaluation.asOfLabel ? ` (as of ${evaluation.asOfLabel})` : ''
     lines.push(`Current inventory snapshot is ${evaluation.tier}${asOf}: ${rule}`)
+    if (evaluation.offerRule) lines.push(`Published specials: ${evaluation.offerRule}`)
   }
   return lines.map(line => `- ${line}`).join('\n')
 }

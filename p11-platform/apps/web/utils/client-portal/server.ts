@@ -9,10 +9,85 @@ import { createClient } from "@/utils/supabase/server";
 import { createServiceClient } from "@/utils/supabase/admin";
 import { InventoryError } from "@/utils/knowledge/inventory";
 import { readMarketingFacts } from "@/utils/analytics/read-marketing-facts";
-import { buildBiReport, type BiSource } from "@/utils/analytics/report-data";
+import { biChannelTrend, buildBiReport, type BiReport, type BiSource } from "@/utils/analytics/report-data";
+import { normalizeMarketingChannelId } from "@/utils/analytics/channel-identity";
 import type { PortalScope, PortalData, ClientReport } from "./contracts";
 import { visibleProducts } from "./products";
 export { InventoryError as PortalError };
+const WEBSITE_ANALYTICS_CHANNELS = new Set(["ga4", "google_analytics", "google_analytics_4", "googleanalytics"]);
+export function isWebsiteAnalyticsChannel(channel: string | null | undefined) {
+  return WEBSITE_ANALYTICS_CHANNELS.has(normalizeMarketingChannelId(channel).replace(/[\s-]+/g, "_"));
+}
+/**
+ * Daily portal trend. Legacy impressions/clicks/spend stay identical to
+ * report.timeSeries; ad and website (GA4 sessions are stored as impressions)
+ * metrics are split so the two are never summed together. Only dates present
+ * in report.timeSeries are emitted, so missing days are not invented as zero.
+ */
+export function buildPortalTrend(report: BiReport): PortalData["trend"] {
+  const byDate = new Map(biChannelTrend(report).map((day) => [day.date, day.channels]));
+  return report.timeSeries.map((d) => {
+    let adClicks = 0, adImpressions = 0, adCents = 0, websiteSessions = 0;
+    let hasAds = false, hasWebsite = false, adSpendKnown = true;
+    for (const [channel, totals] of Object.entries(byDate.get(d.date) ?? {})) {
+      if (isWebsiteAnalyticsChannel(channel)) {
+        hasWebsite = true;
+        websiteSessions += totals.impressions;
+        continue;
+      }
+      hasAds = true;
+      adClicks += totals.clicks;
+      adImpressions += totals.impressions;
+      if (totals.spend === null) adSpendKnown = false;
+      else adCents += Math.round(totals.spend * 100);
+    }
+    return {
+      date: d.date,
+      impressions: d.impressions,
+      clicks: d.clicks,
+      spend: d.spend,
+      adSpend: hasAds && adSpendKnown ? adCents / 100 : null,
+      adClicks,
+      adImpressions,
+      websiteSessions,
+      hasAds,
+      hasWebsite,
+    };
+  });
+}
+export type SavedPortalReportRow = {
+  id: string;
+  label: string;
+  property_name: string;
+  published_at: string;
+  source: BiSource;
+  summary: string;
+  next_steps: string;
+  evidence: ReportEvidence;
+};
+export function buildSavedClientReport(
+  row: SavedPortalReportRow,
+  outcomeScope: ClientReport["outcomeScope"],
+): ClientReport {
+  const built = buildBiReport(row.source);
+  return {
+    id: row.id,
+    outcomeScope,
+    name: row.label ?? "Monthly marketing report",
+    propertyName: row.property_name,
+    createdAt: row.published_at,
+    start: built.dateRange.start,
+    end: built.dateRange.end,
+    totals: built.totals,
+    records: built.coverage.records,
+    summary: row.summary,
+    nextSteps: row.next_steps,
+    evidence: row.evidence,
+    comparison: built.comparison,
+    coverage: publishedCoverage(built.coverage),
+    channels: built.channels,
+  };
+}
 export const tokenHash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 export async function portalActor() {
@@ -285,35 +360,10 @@ export async function readPortal(
     result.campaigns = [...campaignTotals.values()].sort((a,b) => b.inquiries-a.inquiries);
     return result;
   };
-  const saved = published.reports as {
-    id: string;
-    label: string;
-    property_name: string;
-    published_at: string;
-    source: BiSource;
-    summary: string;
-    next_steps: string;
-    evidence: ReportEvidence;
-  }[];
-  const reports: ClientReport[] = saved.slice(0, 20).map((row) => {
-    const built = buildBiReport(row.source);
-    return {
-      id: row.id,
-      outcomeScope: scopes.get(row.source.propertyId) ?? outcome,
-      name: row.label ?? "Monthly marketing report",
-      propertyName: row.property_name,
-      createdAt: row.published_at,
-      start: built.dateRange.start,
-      end: built.dateRange.end,
-      totals: built.totals,
-      records: built.coverage.records,
-      summary: row.summary,
-      nextSteps: row.next_steps,
-      evidence: row.evidence,
-      comparison: built.comparison,
-      coverage: publishedCoverage(built.coverage),
-    };
-  });
+  const saved = published.reports as SavedPortalReportRow[];
+  const reports: ClientReport[] = saved.slice(0, 20).map((row) =>
+    buildSavedClientReport(row, scopes.get(row.source.propertyId) ?? outcome),
+  );
   const current = await clientScope(actor);
   if (
     current.orgId !== scope.orgId ||
@@ -341,12 +391,7 @@ export async function readPortal(
     hasMarketingData: source.currentRows.length > 0,
     incompleteMarketingRows: facts.length - source.currentRows.length,
     channels: report.channels,
-    trend: report.timeSeries.map((d) => ({
-      date: d.date,
-      impressions: d.impressions,
-      clicks: d.clicks,
-      spend: d.spend,
-    })),
+    trend: buildPortalTrend(report),
     reports,
     nextReportOffset: saved.length > 20 ? query.reportOffset + 20 : null,
     updatedAt: new Date().toISOString(),

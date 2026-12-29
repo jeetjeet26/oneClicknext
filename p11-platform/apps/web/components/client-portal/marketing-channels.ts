@@ -46,12 +46,34 @@ export function groupChange(data: PortalData, group: ChannelGroup, metric: "clic
   return before > 0 ? ((current - before) / before) * 100 : null;
 }
 
+const add = (values: number[]) => values.reduce((sum, value) => sum + value, 0);
+
 /**
- * Splits a saved report's totals. A report covering both ad platforms and Google Analytics stores only
- * their sum, so the separate figures are unknown (null) and only the combined ones can be shown.
+ * Splits a saved report's totals. Reports that kept their channel figures give exact values for each side.
+ * Older ones stored only the sum, so when both kinds of source reported, the separate figures are unknown
+ * (null) and only the combined ones can be shown.
  */
 export function reportFigures(report: ClientReport) {
   const { totals, records } = report;
+  if (Array.isArray(report.channels) && report.channels.length > 0) {
+    const ads = report.channels.filter((c) => !isWebsiteChannel(c.channel));
+    const website = report.channels.filter((c) => isWebsiteChannel(c.channel));
+    const spend = ads.map((c) => c.spend);
+    return {
+      combined: false,
+      websiteOnly: !ads.length && website.length > 0,
+      // One account without a confirmed currency makes the whole spend figure unknown.
+      spend: ads.length && spend.every((s) => s !== null) ? Math.round(add(spend) * 100) / 100 : null,
+      adImpressions: ads.length ? add(ads.map((c) => c.impressions)) : null,
+      adClicks: ads.length ? add(ads.map((c) => c.clicks)) : null,
+      // Google Analytics stores its sessions in the impressions column.
+      websiteSessions: website.length ? add(website.map((c) => c.impressions)) : null,
+      combinedImpressions: records ? totals.impressions : null,
+      combinedClicks: records ? totals.clicks : null,
+      // Conversions can be fractional, so drop floating-point noise the way the report builder does.
+      conversions: ads.length ? Number(add(ads.map((c) => c.conversions)).toPrecision(15)) : records ? totals.conversions : null,
+    };
+  }
   const sources = report.coverage?.sources ?? [];
   const hasAds = sources.some((s) => !isWebsiteChannel(s.channel));
   const hasWebsite = sources.some((s) => isWebsiteChannel(s.channel));

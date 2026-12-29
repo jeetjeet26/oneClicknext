@@ -108,6 +108,7 @@ export type ClientReport = {
   evidence: ReportEvidence;
   comparison: BiReport["comparison"];
   coverage: ReturnType<typeof publishedCoverage>;
+  channels?: ({ channel: string } & Totals)[];
 };
 export type PortalData = {
   outcomeScope: OutcomeScope;
@@ -129,6 +130,12 @@ export type PortalData = {
     impressions: number;
     clicks: number;
     spend: number | null;
+    adSpend?: number | null;
+    adClicks?: number;
+    adImpressions?: number;
+    websiteSessions?: number;
+    hasAds?: boolean;
+    hasWebsite?: boolean;
   }[];
   reports: ClientReport[];
   nextReportOffset: number | null;

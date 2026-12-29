@@ -1,3 +1,5 @@
+import { getPropertyTypeConfig, isPropertyType } from '@/utils/property-types'
+
 export const FAIR_HOUSING_PATTERNS: ReadonlyArray<{
   code: string
   pattern: RegExp
@@ -31,6 +33,66 @@ export interface FairHousingContext {
   isVerifiedSenior62Plus?: boolean
   /** Vertical or transaction, for example `rental`, `for_sale`, `homebuilder` or `senior`. */
   vertical?: string
+}
+
+const record = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+const AGE_QUALIFICATION_FACTS = ['age_qualification', 'senior_housing_qualification']
+const VERIFIED_VALUES = { 55: ['verified_55_plus', '55+'], 62: ['verified_62_plus', '62+'] } as const
+
+/** Only explicit, structured verification counts. Marketing copy and generic "senior" labels never do. */
+function verifiedFor(age: 55 | 62, settings: Record<string, unknown>, facts: Record<string, unknown>[]): boolean {
+  if (settings[`verified_senior_${age}_plus`] === true || settings.age_qualification === `verified_${age}_plus`) return true
+  return facts.some(fact => {
+    const payload = record(fact.payload)
+    return AGE_QUALIFICATION_FACTS.includes(String(fact.key)) && payload.verified === true &&
+      (VERIFIED_VALUES[age] as readonly unknown[]).includes(payload.value)
+  })
+}
+
+/**
+ * Fair Housing context for a community. Fails closed: age-qualified status is
+ * false unless verified metadata states exactly one verified age.
+ */
+export function resolveFairHousingContext(input: {
+  propertyType?: string | null
+  settings?: Record<string, unknown> | null
+  canonical?: Record<string, unknown> | null
+}): FairHousingContext {
+  const settings = record(input.settings)
+  const canonical = record(input.canonical)
+  const facts = Array.isArray(canonical.facts) ? canonical.facts.map(record) : []
+  const is55 = verifiedFor(55, settings, facts)
+  const is62 = verifiedFor(62, settings, facts)
+  const conflicting = is55 && is62
+  const propertyType = input.propertyType?.trim()
+  const vertical = propertyType && isPropertyType(propertyType)
+    ? getPropertyTypeConfig(propertyType).isForSaleResidential ? 'for_sale' : 'rental'
+    : undefined
+  return {
+    isVerifiedSenior55Plus: is55 && !conflicting,
+    isVerifiedSenior62Plus: is62 && !conflicting,
+    ...(vertical ? { vertical } : {}),
+  }
+}
+
+/**
+ * Fair Housing context for a LumaLeasing answer. Live chat and the staff answer
+ * tester both call this with the `properties` row and the rendered community
+ * context, so they always make the same decision.
+ */
+export function resolveAnswerFairHousingContext(input: {
+  propertyType?: string | null
+  settings?: unknown
+  contextJson?: unknown
+}): FairHousingContext {
+  const settings = record(input.settings)
+  const canonical = record(record(input.contextJson).canonical)
+  return resolveFairHousingContext({
+    propertyType: input.propertyType,
+    settings: Object.keys(settings).length ? settings : null,
+    canonical: Object.keys(canonical).length ? canonical : null,
+  })
 }
 
 export interface FairHousingFinding {

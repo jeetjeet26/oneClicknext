@@ -35,7 +35,7 @@ export function ClientPortalHeader({
   href,
 }: {
   /** Agency name shown in place of P11 branding. */
-  brandName?: string;
+  brandName?: string | null;
   /** Agency logo: an https address or a path on this site. */
   brandLogoUrl?: string | null;
   view: string;
