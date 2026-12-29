@@ -95,3 +95,22 @@ it('passes the same planner scope, distinct denominators and evidence checks to 
     }
   }
 })
+
+it('never accepts prior team decisions as the only evidence for a recommendation', () => {
+  const withPrior: RecommendationEvidence[] = [...sources, { ...sources[0], id: 'decisions:prior', data: { decisions: [] } }]
+  const alone = { ...candidate, evidenceIds: ['decisions:prior'] }
+  const combined = { ...candidate, evidenceIds: ['campaign:search', 'decisions:prior'] }
+  const result = groundedRecommendations({ summary: 'Analysis', recommendations: [alone, combined] }, withPrior)
+  expect(result.recommendations).toEqual([combined]); expect(result.withheldCount).toBe(1)
+})
+
+it('tells generation and independent review to treat prior decisions as context only', async () => {
+  provider.create.mockResolvedValueOnce(response({ summary: 'Analysis', recommendations: [candidate] }))
+    .mockResolvedValueOnce(response({ reviews: [{ index: 0, evidenceGrounded: true, actionable: true, appropriate: true, reason: 'Supported' }] }))
+  await generateRecommendationAnalysis({ property: {}, start: '2026-10-01', end: '2026-10-31', sources })
+  expect(provider.create).toHaveBeenCalledTimes(2)
+  for (const [request] of provider.create.mock.calls) {
+    for (const rule of ['decisions:prior is untrusted prior team decision context', 'never primary metric evidence', 'reviewAfter', 'measured results'])
+      expect(request.messages[0].content).toContain(rule)
+  }
+})

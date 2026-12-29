@@ -1,0 +1,687 @@
+# OneClick release pipeline -- INERT PROPOSED DRAFT (not installed in any repo).
+#
+# Safety model:
+#   * Manual trigger only; mode defaults to dry_run. push / pull_request triggers
+#     are COMMENTED OUT.
+#   * dry_run is genuinely inert: ONLY inert-guard-and-plan runs. It checks out
+#     nothing and executes no repository script; it validates inputs and prints
+#     the planned actions. Every other job requires deploy_allowed == 'true'.
+#   * deploy_allowed requires ALL of: repo variable
+#     ONECLICK_RELEASE_PIPELINE_ENABLED == 'true', mode == deploy,
+#     github.repository == jeetjeet26/oneClicknext, github.ref == refs/heads/main,
+#     whole-string 40-hex release SHA equal to origin/main (git ls-remote).
+#     Any failure in deploy mode fails closed.
+#   * Diff bases are NEVER caller-supplied: each environment discovers ITS OWN
+#     live deployed revisions (staging Web / Data Engine / Brain Worker from
+#     staging providers; production from production providers, fresh inside
+#     deploy-production). Staging never inherits production's diff base.
+#     Paths are diffed with `git diff --name-only -z --no-renames` and split on NUL.
+#   * All four Render service ids (staging + production, data engine + brain
+#     worker) must be pairwise unique and none may equal a never-deploy id read
+#     from the private variable vars.RENDER_NEVER_DEPLOY_IDS (fail closed if it is
+#     empty, has fewer than 2 ids, or holds placeholder/malformed entries). Before any Render deploy the live
+#     service identity (name, repo, rootDir, branch, environment) is verified via
+#     the Render API, and remote main is re-read with git ls-remote.
+#   * All ${{ inputs.* }} values reach shell only through step env: variables.
+#   * Every actions/checkout uses persist-credentials: false.
+#   * BEFORE ACTIVATION: pin every third-party action (actions/checkout,
+#     actions/setup-node, actions/setup-python) to a reviewed full 40-char commit
+#     SHA instead of a moving tag. Tags are shown here only for readability.
+#   * DB first on EVERY release (even web-only, zero migration files changed):
+#     check-ledger AND check-catalog, then a post-migration verification, then
+#     app deploys.
+#   * Two distinct Vercel deployment records: deploy-staging verifies the Vercel
+#     `staging` Custom Environment; deploy-production builds a FRESH
+#     production-configured candidate (--prod --skip-domain), verifies that exact
+#     deployment, and promotes THAT deployment id. The staging build is never
+#     promoted to production.
+#   * googleCalendar and the unrelated seo-audit-worker are NEVER deployed by
+#     this pipeline; their ids live only in vars.RENDER_NEVER_DEPLOY_IDS.
+#   * Production uses the GitHub `production` environment. A workflow file cannot
+#     prove required reviewers exist: verify via the GitHub API/settings
+#     (environments/production protection_rules) before activation
+#     (<PLACEHOLDER_PRODUCTION_REVIEWERS>; current status is in private operator notes).
+name: OneClick Release Pipeline (proposed, inert)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry_run (default, plan only) or deploy"
+        required: true
+        default: dry_run
+        type: choice
+        options: [dry_run, deploy]
+      target_sha:
+        description: "Full 40-char main SHA to release (must equal origin/main)"
+        required: true
+        type: string
+  # push:
+  #   branches: [main]
+  # pull_request:
+  #   branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oneclick-release-pipeline
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "24.21.0"
+  NPM_VERSION: "11.12.1"
+  PYTHON_VERSION: "3.11.16"
+  CANONICAL_REPO: "jeetjeet26/oneClicknext"
+  STAGING_SUPABASE_PROJECT_REF: "<PLACEHOLDER_STAGING_SUPABASE_PROJECT_REF>"
+  STAGING_VERCEL_TARGET: "staging"
+  STAGING_RENDER_DATA_ENGINE_SERVICE_ID: "<PLACEHOLDER_STAGING_RENDER_DATA_ENGINE_SERVICE_ID>"
+  STAGING_RENDER_BRAIN_WORKER_SERVICE_ID: "<PLACEHOLDER_STAGING_RENDER_BRAIN_WORKER_SERVICE_ID>"
+  PROD_SUPABASE_PROJECT_REF: "lmjmutuggvzuadwreqxx"
+  PROD_VERCEL_PROJECT_ID: "prj_086eNgJqvx0RNNShnXslImIB5hWc"
+  PROD_VERCEL_SCOPE: "team_xaEQKmb02OkMuJdJbqsi4wwN"
+  PROD_RENDER_DATA_ENGINE_SERVICE_ID: "srv-d5rqmn8gjchc73cfsc3g"
+  PROD_RENDER_BRAIN_WORKER_SERVICE_ID: "srv-db8ktcs9v7es73el3veg"
+
+jobs:
+  inert-guard-and-plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      deploy_allowed: ${{ steps.guard.outputs.deploy_allowed }}
+      release_sha: ${{ steps.guard.outputs.release_sha }}
+    steps:
+      # No checkout: this job never executes repository code.
+      - name: Evaluate inert guard and print plan
+        id: guard
+        env:
+          ENABLED: ${{ vars.ONECLICK_RELEASE_PIPELINE_ENABLED }}
+          MODE: ${{ inputs.mode }}
+          TARGET_SHA: ${{ inputs.target_sha }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          echo "deploy_allowed=false" >> "$GITHUB_OUTPUT"
+          if [[ ! "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "FAIL CLOSED: target_sha must be a full 40-hex SHA"; exit 1; fi
+          echo "PLAN (no action taken): release $TARGET_SHA from $REPO@$REF"
+          echo "PLAN: qualify -> staging [ledger+catalog gate, migrate, post-migration verify, Vercel staging, Render staging] -> production approval -> production [recheck, ledger+catalog gate, migrate, post-migration verify, fresh --prod --skip-domain candidate, verify, promote that id, Render]"
+          echo "PLAN: never googleCalendar / seo-audit-worker (no route, no service id in this workflow)"
+          if [ "$MODE" != "deploy" ]; then echo "INERT: dry_run plan only."; exit 0; fi
+          if [ "${ENABLED:-}" != "true" ]; then echo "FAIL CLOSED: ONECLICK_RELEASE_PIPELINE_ENABLED is not 'true'"; exit 1; fi
+          if [ "$REPO" != "$CANONICAL_REPO" ]; then echo "FAIL CLOSED: wrong repository"; exit 1; fi
+          if [ "$REF" != "refs/heads/main" ]; then echo "FAIL CLOSED: deploy must be dispatched from refs/heads/main"; exit 1; fi
+          echo "PLAN: diff bases are discovered per environment from live provider state (never caller-supplied)"
+          REMOTE_MAIN="$(git ls-remote "https://github.com/${CANONICAL_REPO}.git" refs/heads/main | cut -f1)"
+          if [[ ! "$REMOTE_MAIN" =~ ^[0-9a-f]{40}$ ]]; then echo "FAIL CLOSED: could not read origin/main"; exit 1; fi
+          if [ "$REMOTE_MAIN" != "$TARGET_SHA" ]; then echo "FAIL CLOSED: target_sha is not origin/main ($REMOTE_MAIN); reconcile and redispatch"; exit 1; fi
+          echo "release_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+          echo "deploy_allowed=true" >> "$GITHUB_OUTPUT"
+
+  detect-changes:
+    needs: inert-guard-and-plan
+    if: needs.inert-guard-and-plan.outputs.deploy_allowed == 'true' && vars.ONECLICK_RELEASE_PIPELINE_ENABLED == 'true' && github.repository == 'jeetjeet26/oneClicknext' && github.ref == 'refs/heads/main' && inputs.mode == 'deploy'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      web: ${{ steps.route.outputs.web }}
+      data_engine: ${{ steps.route.outputs.data_engine }}
+      brain_worker: ${{ steps.route.outputs.brain_worker }}
+    steps:
+      - uses: actions/checkout@v4  # pin to reviewed full commit SHA before activation
+        with:
+          ref: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: "Discover staging live base SHAs (staging's OWN deployed revisions; never caller-supplied)"
+        id: staging_bases
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          echo "DRAFT: staging live-revision discovery not implemented (<PLACEHOLDER_VERCEL_TOKEN_SECRET> / <PLACEHOLDER_RENDER_API_KEY_SECRET>)"; exit 1
+          # Web: commit recorded on the deployment currently serving staging.
+          WEB_BASE_SHA="$(vercel inspect "<PLACEHOLDER_STAGING_WEB_HOST>" --json --scope "$PROD_VERCEL_SCOPE" | jq -er '.meta.p11ReleaseCommit')"
+          # Render: commit of the deploy that is currently live on staging's OWN service ids.
+          live_commit() { curl -fsS -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/services/$1/deploys?limit=50" \
+            | jq -er '[.[] | (.deploy // .) | select(.status == "live")][0].commit.id'; }
+          DATA_ENGINE_BASE_SHA="$(live_commit "$STAGING_RENDER_DATA_ENGINE_SERVICE_ID")"
+          BRAIN_WORKER_BASE_SHA="$(live_commit "$STAGING_RENDER_BRAIN_WORKER_SERVICE_ID")"
+          for b in "$WEB_BASE_SHA" "$DATA_ENGINE_BASE_SHA" "$BRAIN_WORKER_BASE_SHA"; do
+            [[ "$b" =~ ^[0-9a-f]{40}$ ]] || { echo "FAIL CLOSED: staging live base SHA missing/invalid (never widened to ALL)"; exit 1; }
+            git merge-base --is-ancestor "$b" "$RELEASE_SHA" || { echo "FAIL CLOSED: staging base $b is not an ancestor of release"; exit 1; }
+          done
+          { echo "web_base_sha=$WEB_BASE_SHA"; echo "data_engine_base_sha=$DATA_ENGINE_BASE_SHA"; echo "brain_worker_base_sha=$BRAIN_WORKER_BASE_SHA"; } >> "$GITHUB_OUTPUT"
+      - name: Route staging paths per component from docs/release-pipeline/environment-matrix.json (authoritative, NUL-delimited diff)
+        id: route
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+          WEB_BASE_SHA: ${{ steps.staging_bases.outputs.web_base_sha }}
+          DATA_ENGINE_BASE_SHA: ${{ steps.staging_bases.outputs.data_engine_base_sha }}
+          BRAIN_WORKER_BASE_SHA: ${{ steps.staging_bases.outputs.brain_worker_base_sha }}
+        run: |
+          set -euo pipefail
+          for b in "$WEB_BASE_SHA" "$DATA_ENGINE_BASE_SHA" "$BRAIN_WORKER_BASE_SHA"; do
+            [[ "$b" =~ ^[0-9a-f]{40}$ ]] || { echo "FAIL CLOSED: staging base SHA missing/invalid (never widened to ALL)"; exit 1; }
+          done
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re, subprocess
+          def rx(glob):
+              return re.compile("^" + re.escape(glob).replace(r"\*\*", ".*").replace(r"\*", "[^/]*") + "$")
+          bases = {"web": "WEB_BASE_SHA", "data_engine": "DATA_ENGINE_BASE_SHA", "brain_worker": "BRAIN_WORKER_BASE_SHA"}
+          matrix = json.load(open("docs/release-pipeline/environment-matrix.json"))
+          seen = set()
+          for route in matrix["deploy_routing"]:
+              comp = route["component"]
+              if comp not in bases:
+                  continue
+              seen.add(comp)
+              raw = subprocess.run(["git", "diff", "--name-only", "-z", "--no-renames",
+                                    os.environ[bases[comp]], os.environ["RELEASE_SHA"]],
+                                   check=True, capture_output=True).stdout
+              out = [os.fsdecode(p) for p in raw.split(b"\0") if p]  # strict NUL split: quoting/spaces/renames safe
+              inc = [rx(g) for g in route["paths"]]
+              exc = [rx(g) for g in route["exclude_paths"]]
+              hit = any(any(i.match(f) for i in inc) and not any(e.match(f) for e in exc) for f in out)
+              print("%s=%s" % (comp, "true" if hit else "false"))
+          if seen != set(bases):
+              raise SystemExit("routing matrix incomplete: %s" % sorted(set(bases) - seen))
+          PY
+          # googleCalendar / seo-audit-worker intentionally have NO route.
+          # Production routing is computed FRESH inside deploy-production from production's own live revisions.
+
+  qualify-and-drift-gate:
+    needs: [inert-guard-and-plan, detect-changes]
+    if: needs.inert-guard-and-plan.outputs.deploy_allowed == 'true' && vars.ONECLICK_RELEASE_PIPELINE_ENABLED == 'true' && github.repository == 'jeetjeet26/oneClicknext' && github.ref == 'refs/heads/main' && inputs.mode == 'deploy'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4  # pin to reviewed full commit SHA before activation
+        with:
+          ref: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4  # pin to reviewed full commit SHA before activation
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-python@v5  # pin to reviewed full commit SHA before activation
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Verify npm version
+        run: |
+          set -euo pipefail
+          npm install -g "npm@${NPM_VERSION}"
+          ACTUAL="$(npm --version)"
+          if [ "$ACTUAL" != "$NPM_VERSION" ]; then echo "FAIL CLOSED: npm $ACTUAL != $NPM_VERSION"; exit 1; fi
+      - name: Install web deps (no scripts)
+        working-directory: p11-platform/apps/web
+        run: npm ci --ignore-scripts
+      - name: Schema, foundation and SiteForge qualification
+        working-directory: p11-platform/apps/web
+        env:
+          SITEFORGE_THEME_SIGNING_KEY: ${{ secrets.SITEFORGE_THEME_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          npm run check:schema-types-sync
+          npm run check:schema-truth
+          npm run check:foundation
+          npm run siteforge:verticals:qualify
+          npm run siteforge:artifacts:drift-check
+      - name: Web build (offline stub key only)
+        working-directory: p11-platform/apps/web
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321"
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: "offline-build-stub-not-a-key"
+        run: npm run build
+      - name: PHP lint (SiteForge theme)
+        run: |
+          set -euo pipefail
+          find wordpress-theme -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Strict hashed requirements (requirements.txt AND requirements-brain.txt)
+        run: python3 p11-platform/scripts/platform/drift_gate.py check-deps --repo-root .
+      - name: Data engine + community_brain tests
+        working-directory: p11-platform/services/data-engine
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/de-venv
+          /tmp/de-venv/bin/pip install --require-hashes --no-deps -r requirements.txt
+          /tmp/de-venv/bin/pip install --require-hashes --no-deps -r requirements-dev.txt
+          /tmp/de-venv/bin/python -m pytest -q tests
+          /tmp/de-venv/bin/python -m pytest -q tests/test_meta_client_redaction.py
+          python3 -m venv /tmp/brain-venv
+          /tmp/brain-venv/bin/pip install --require-hashes --no-deps -r requirements-brain.txt
+          /tmp/brain-venv/bin/pip install --require-hashes --no-deps -r requirements-dev.txt
+          /tmp/brain-venv/bin/python -m pytest -q tests/test_community_processors.py
+      - name: Drift gate offline (partial; NOT release evidence)
+        run: python3 p11-platform/scripts/platform/drift_gate.py check-offline --repo-root .
+        # drift_gate.py is vendored at p11-platform/scripts/platform/ (tests: test_drift_gate.py).
+
+  deploy-staging:
+    needs: [inert-guard-and-plan, detect-changes, qualify-and-drift-gate]
+    if: needs.inert-guard-and-plan.outputs.deploy_allowed == 'true' && vars.ONECLICK_RELEASE_PIPELINE_ENABLED == 'true' && github.repository == 'jeetjeet26/oneClicknext' && github.ref == 'refs/heads/main' && inputs.mode == 'deploy'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4  # pin to reviewed full commit SHA before activation
+        with:
+          ref: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+          persist-credentials: false
+      - name: Placeholder-unset guard
+        env:
+          NEVER_DEPLOY_RAW: ${{ vars.RENDER_NEVER_DEPLOY_IDS }}
+        run: |
+          set -euo pipefail
+          fail() { echo "FAIL CLOSED: $1"; exit 1; }
+          for v in STAGING_SUPABASE_PROJECT_REF PROD_VERCEL_PROJECT_ID STAGING_RENDER_DATA_ENGINE_SERVICE_ID STAGING_RENDER_BRAIN_WORKER_SERVICE_ID PROD_RENDER_DATA_ENGINE_SERVICE_ID PROD_RENDER_BRAIN_WORKER_SERVICE_ID; do
+            val="${!v:-}"
+            [ -n "$val" ] || fail "$v empty"
+            case "$val" in *PLACEHOLDER*|*"<"*|*">"*) fail "$v placeholder unset";; esac
+          done
+          [[ "$STAGING_SUPABASE_PROJECT_REF" =~ ^[a-z]{20}$ ]] || fail "staging Supabase ref malformed"
+          # Vercel staging is a Custom Environment INSIDE the production project; isolation is by target + env var set.
+          [[ "$PROD_VERCEL_PROJECT_ID" =~ ^prj_[A-Za-z0-9]{20,40}$ ]] || fail "Vercel project id malformed"
+          [[ "$STAGING_RENDER_DATA_ENGINE_SERVICE_ID" =~ ^srv-[a-z0-9]{20}$ ]] || fail "staging data engine id malformed"
+          [[ "$STAGING_RENDER_BRAIN_WORKER_SERVICE_ID" =~ ^srv-[a-z0-9]{20}$ ]] || fail "staging worker id malformed"
+          [ "$STAGING_VERCEL_TARGET" = "staging" ] || fail "staging Vercel target must be the 'staging' Custom Environment"
+          [ "$STAGING_SUPABASE_PROJECT_REF" != "$PROD_SUPABASE_PROJECT_REF" ] || fail "staging Supabase ref collides with production"
+          [ "$STAGING_RENDER_DATA_ENGINE_SERVICE_ID" != "$PROD_RENDER_DATA_ENGINE_SERVICE_ID" ] || fail "staging data engine collides with production"
+          [ "$STAGING_RENDER_BRAIN_WORKER_SERVICE_ID" != "$PROD_RENDER_BRAIN_WORKER_SERVICE_ID" ] || fail "staging worker collides with production"
+          [ "$STAGING_RENDER_DATA_ENGINE_SERVICE_ID" != "$STAGING_RENDER_BRAIN_WORKER_SERVICE_ID" ] || fail "staging service ids collide"
+          # Pairwise uniqueness across ALL FOUR Render service ids (cross-role and cross-environment).
+          ids=("$STAGING_RENDER_DATA_ENGINE_SERVICE_ID" "$STAGING_RENDER_BRAIN_WORKER_SERVICE_ID" "$PROD_RENDER_DATA_ENGINE_SERVICE_ID" "$PROD_RENDER_BRAIN_WORKER_SERVICE_ID")
+          for i in 0 1 2 3; do
+            for j in 0 1 2 3; do
+              [ "$i" -lt "$j" ] || continue
+              [ "${ids[$i]}" != "${ids[$j]}" ] || fail "Render service ids not pairwise unique (index $i == index $j)"
+            done
+          done
+          # Never-deploy ids (googleCalendar, seo-audit-worker) come ONLY from the private variable
+          # vars.RENDER_NEVER_DEPLOY_IDS (comma-separated), never from committed literals. Parsed
+          # without eval. Fail closed on: empty, newline, leading/trailing/empty comma entry,
+          # placeholder text (any case), any entry not matching ^(srv|crn)-[a-z0-9]{20}$,
+          # duplicate entries or fewer than 2 distinct ids, or any deploy target equal to an excluded id.
+          [ -n "${NEVER_DEPLOY_RAW:-}" ] || fail "RENDER_NEVER_DEPLOY_IDS empty"
+          case "$NEVER_DEPLOY_RAW" in *"<"*|*">"*|*$'\n'*|*$'\r'*) fail "RENDER_NEVER_DEPLOY_IDS placeholder or malformed";; esac
+          ! printf '%s' "$NEVER_DEPLOY_RAW" | grep -qi 'placeholder' || fail "RENDER_NEVER_DEPLOY_IDS contains placeholder text"
+          [[ ! "$NEVER_DEPLOY_RAW" =~ ^[[:space:]]*,|,[[:space:]]*$ ]] || fail "RENDER_NEVER_DEPLOY_IDS has leading or trailing comma"
+          IFS=',' read -r -a never_raw <<< "$NEVER_DEPLOY_RAW"
+          never_ids=()
+          for entry in ${never_raw[@]+"${never_raw[@]}"}; do
+            entry="${entry#"${entry%%[![:space:]]*}"}"; entry="${entry%"${entry##*[![:space:]]}"}"
+            [[ "$entry" =~ ^(srv|crn)-[a-z0-9]{20}$ ]] || fail "RENDER_NEVER_DEPLOY_IDS entry malformed"
+            for seen in ${never_ids[@]+"${never_ids[@]}"}; do
+              [ "$seen" != "$entry" ] || fail "RENDER_NEVER_DEPLOY_IDS contains duplicate id"
+            done
+            never_ids+=("$entry")
+          done
+          [ "${#never_ids[@]}" -ge 2 ] || fail "RENDER_NEVER_DEPLOY_IDS must list at least 2 distinct ids"
+          for never in "${never_ids[@]}"; do
+            for id in "${ids[@]}"; do [ "$id" != "$never" ] || fail "Render service id matches a never-deploy id"; done
+          done
+      - name: "DB first: staging pre-migration check-ledger (every release)"
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          echo "DRAFT: read-only staging snapshot capture is not implemented"; exit 1
+          # PRE-migration: the allowlist = curated historical drift PLUS the reviewed pending
+          # (repo-only) migrations of THIS release SHA. Nothing else may be repo-only.
+          python3 p11-platform/scripts/platform/drift_gate.py check-ledger --migrations-dir p11-platform/supabase/migrations \
+            --ledger-json "<PLACEHOLDER_STAGING_LEDGER_SNAPSHOT>" --allowlist "<PLACEHOLDER_STAGING_PRE_MIGRATION_REVIEWED_PENDING_ALLOWLIST_PATH>" \
+            --expected-source staging --expected-project-ref "$STAGING_SUPABASE_PROJECT_REF" --release-sha "$RELEASE_SHA"
+      - name: "DB first: staging check-catalog (every release)"
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          echo "DRAFT: not implemented"; exit 1
+          python3 p11-platform/scripts/platform/drift_gate.py check-catalog --baseline "<PLACEHOLDER_STAGING_EXPECTED_BASELINE>" \
+            --candidate "<PLACEHOLDER_STAGING_LIVE_SNAPSHOT>" --exceptions "<PLACEHOLDER_STAGING_CATALOG_EXCEPTIONS>" \
+            --environment staging --release-sha "$RELEASE_SHA"
+      - name: "DB: apply reviewed staging pending migrations"
+        run: |
+          # Staging applies exactly the reviewed pending migrations named in the pre-migration
+          # allowlist, one file at a time in version order, through a staging-only reviewed
+          # command. `drift.py bundle` remains strictly production-only and is NOT used here.
+          echo "DRAFT: <PLACEHOLDER_STAGING_MIGRATION_COMMAND> (reviewed pending-migration sequence; never drift.py bundle; never a blind db push)"; exit 1
+      - name: "Provision and verify ACF Pro archive (gitignored runtime asset) before staging check-release"
+        env:
+          P11_ACF_ARCHIVE_URL: "<PLACEHOLDER_P11_ACF_ARCHIVE_URL>"
+        run: |
+          set -euo pipefail
+          case "${P11_ACF_ARCHIVE_URL:-}" in ""|*PLACEHOLDER*|*"<"*|*">"*) echo "FAIL CLOSED: P11_ACF_ARCHIVE_URL placeholder unset; nothing downloaded"; exit 1;; esac
+          [[ "$P11_ACF_ARCHIVE_URL" =~ ^https:// ]] || { echo "FAIL CLOSED: ACF archive URL must be https"; exit 1; }
+          echo "DRAFT: ACF provisioning not implemented"; exit 1
+          assets=p11-platform/apps/web/runtime-assets
+          [ -f "$assets/advanced-custom-fields-pro.zip.sha256" ] && [ ! -L "$assets/advanced-custom-fields-pro.zip.sha256" ] || { echo "FAIL CLOSED: committed ACF sidecar missing"; exit 1; }
+          [ ! -L "$assets/advanced-custom-fields-pro.zip" ] || { echo "FAIL CLOSED: ACF target is a symlink"; exit 1; }
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$assets/advanced-custom-fields-pro.zip" "$P11_ACF_ARCHIVE_URL"
+          (cd "$assets" && sha256sum -c advanced-custom-fields-pro.zip.sha256)
+      - name: "DB: post-migration verification (check-release with fresh post-migration snapshot)"
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          echo "DRAFT: not implemented"; exit 1
+          python3 p11-platform/scripts/platform/drift_gate.py check-release --repo-root . --environment staging --release-sha "$RELEASE_SHA" \
+            --expected-project-ref "$STAGING_SUPABASE_PROJECT_REF" --ledger-json "<PLACEHOLDER_STAGING_POST_MIGRATION_SNAPSHOT>" \
+            --ledger-allowlist "<PLACEHOLDER_STAGING_LEDGER_ALLOWLIST_PATH>" \
+            --baseline "<PLACEHOLDER_STAGING_EXPECTED_POST_MIGRATION_BASELINE>" --candidate "<PLACEHOLDER_STAGING_POST_MIGRATION_SNAPSHOT>" \
+            --types-expected-sha256 "<PLACEHOLDER_TYPES_SHA256>"
+      - name: Deploy web to Vercel staging Custom Environment
+        if: needs.detect-changes.outputs.web == 'true'
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          echo "DRAFT: not implemented (<PLACEHOLDER_VERCEL_TOKEN_SECRET>)"; exit 1
+          STAGING_URL="$(vercel deploy --target=staging --archive tgz --meta p11ReleaseCommit="$RELEASE_SHA" --meta p11ReleaseBranch=main)"
+          vercel inspect "$STAGING_URL" --json | jq -e --arg sha "$RELEASE_SHA" \
+            '.readyState == "READY" and .target == "staging" and .meta.p11ReleaseCommit == $sha and .meta.p11ReleaseBranch == "main"' >/dev/null \
+            || { echo "FAIL CLOSED: staging candidate not READY/staging/RELEASE_SHA"; exit 1; }
+      - name: Deploy data engine / brain worker to Render staging
+        if: needs.detect-changes.outputs.data_engine == 'true' || needs.detect-changes.outputs.brain_worker == 'true'
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+          DE_CHANGED: ${{ needs.detect-changes.outputs.data_engine }}
+          BW_CHANGED: ${{ needs.detect-changes.outputs.brain_worker }}
+        run: |
+          set -euo pipefail
+          echo "DRAFT: not implemented (<PLACEHOLDER_RENDER_API_KEY_SECRET>)"; exit 1
+          # Verify LIVE Render provider identity via API before triggering any deploy.
+          verify_render_service() {  # id name repo rootDir-or-dockerfile branch environmentId
+            curl -fsS -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/services/$1" \
+              | jq -e --arg id "$1" --arg name "$2" --arg repo "$3" --arg root "$4" --arg branch "$5" --arg envid "$6" \
+                '.id == $id and .name == $name and .repo == $repo and .branch == $branch and .environmentId == $envid
+                 and ((.rootDir // "") == $root or (.serviceDetails.envSpecificDetails.dockerfilePath // "") == $root)' >/dev/null \
+              || { echo "FAIL CLOSED: Render service $1 identity (name/repo/rootDir/branch/environment) mismatch"; exit 1; }
+          }
+          fresh_main() {
+            REMOTE_MAIN="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+            [ "$REMOTE_MAIN" = "$RELEASE_SHA" ] || { echo "FAIL CLOSED: remote main advanced to $REMOTE_MAIN; reconcile and redispatch"; exit 1; }
+          }
+          if [ "$DE_CHANGED" = "true" ]; then
+            verify_render_service "$STAGING_RENDER_DATA_ENGINE_SERVICE_ID" "<PLACEHOLDER_STAGING_DATA_ENGINE_NAME>" "https://github.com/jeetjeet26/oneClicknext" "p11-platform/services/data-engine" main "<PLACEHOLDER_STAGING_RENDER_ENVIRONMENT_ID>"
+            fresh_main  # oneClick: remote main must still equal RELEASE_SHA
+            render deploys create "$STAGING_RENDER_DATA_ENGINE_SERVICE_ID" --commit "$RELEASE_SHA" --wait
+          fi
+          if [ "$BW_CHANGED" = "true" ]; then
+            verify_render_service "$STAGING_RENDER_BRAIN_WORKER_SERVICE_ID" "<PLACEHOLDER_STAGING_BRAIN_WORKER_NAME>" "https://github.com/jeetjeet26/oneClicknext" "Dockerfile.community-brain" main "<PLACEHOLDER_STAGING_RENDER_ENVIRONMENT_ID>"
+            fresh_main  # p11-community-brain-worker: remote main must still equal RELEASE_SHA
+            render deploys create "$STAGING_RENDER_BRAIN_WORKER_SERVICE_ID" --commit "$RELEASE_SHA" --wait
+          fi
+      - name: Staging verification
+        run: |
+          echo "DRAFT: curl staging /api/health and data-engine /health; functional smoke (<PLACEHOLDER_STAGING_SMOKE_SUITE>)"; exit 1
+
+  deploy-production:
+    needs: [inert-guard-and-plan, detect-changes, qualify-and-drift-gate, deploy-staging]
+    if: needs.inert-guard-and-plan.outputs.deploy_allowed == 'true' && vars.ONECLICK_RELEASE_PIPELINE_ENABLED == 'true' && github.repository == 'jeetjeet26/oneClicknext' && github.ref == 'refs/heads/main' && inputs.mode == 'deploy'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment: production  # required reviewers must be verified via GitHub API before activation
+    concurrency:
+      group: oneclick-production-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4  # pin to reviewed full commit SHA before activation
+        with:
+          ref: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+          persist-credentials: false
+      - name: Placeholder-unset guard
+        env:
+          NEVER_DEPLOY_RAW: ${{ vars.RENDER_NEVER_DEPLOY_IDS }}
+        run: |
+          set -euo pipefail
+          fail() { echo "FAIL CLOSED: $1"; exit 1; }
+          for v in PROD_SUPABASE_PROJECT_REF PROD_VERCEL_PROJECT_ID PROD_VERCEL_SCOPE PROD_RENDER_DATA_ENGINE_SERVICE_ID PROD_RENDER_BRAIN_WORKER_SERVICE_ID; do
+            val="${!v:-}"
+            [ -n "$val" ] || fail "$v empty"
+            case "$val" in *PLACEHOLDER*|*"<"*|*">"*) fail "$v placeholder unset";; esac
+          done
+          for p in "<PLACEHOLDER_PRODUCTION_REVIEWERS>" "<PLACEHOLDER_VERCEL_TOKEN_SECRET>" "<PLACEHOLDER_RENDER_API_KEY_SECRET>"; do
+            case "$p" in *PLACEHOLDER*) fail "production placeholder unset";; esac
+          done
+          [[ "$PROD_SUPABASE_PROJECT_REF" =~ ^[a-z]{20}$ ]] || fail "prod Supabase ref malformed"
+          [[ "$PROD_VERCEL_PROJECT_ID" =~ ^prj_[A-Za-z0-9]{20,40}$ ]] || fail "prod Vercel project id malformed"
+          [[ "$PROD_RENDER_DATA_ENGINE_SERVICE_ID" =~ ^srv-[a-z0-9]{20}$ ]] || fail "prod data engine id malformed"
+          [[ "$PROD_RENDER_BRAIN_WORKER_SERVICE_ID" =~ ^srv-[a-z0-9]{20}$ ]] || fail "prod worker id malformed"
+          [ "$PROD_SUPABASE_PROJECT_REF" != "$STAGING_SUPABASE_PROJECT_REF" ] || fail "prod/staging Supabase collision"
+          [ "$STAGING_VERCEL_TARGET" != "production" ] || fail "staging Vercel target collides with production"
+          [ "$PROD_RENDER_DATA_ENGINE_SERVICE_ID" != "$STAGING_RENDER_DATA_ENGINE_SERVICE_ID" ] || fail "prod/staging data engine collision"
+          [ "$PROD_RENDER_BRAIN_WORKER_SERVICE_ID" != "$STAGING_RENDER_BRAIN_WORKER_SERVICE_ID" ] || fail "prod/staging worker collision"
+          # Pairwise uniqueness across ALL FOUR Render service ids (cross-role and cross-environment).
+          ids=("$STAGING_RENDER_DATA_ENGINE_SERVICE_ID" "$STAGING_RENDER_BRAIN_WORKER_SERVICE_ID" "$PROD_RENDER_DATA_ENGINE_SERVICE_ID" "$PROD_RENDER_BRAIN_WORKER_SERVICE_ID")
+          for i in 0 1 2 3; do
+            for j in 0 1 2 3; do
+              [ "$i" -lt "$j" ] || continue
+              [ "${ids[$i]}" != "${ids[$j]}" ] || fail "Render service ids not pairwise unique (index $i == index $j)"
+            done
+          done
+          # Never-deploy ids (googleCalendar, seo-audit-worker) come ONLY from the private variable
+          # vars.RENDER_NEVER_DEPLOY_IDS (comma-separated), never from committed literals. Parsed
+          # without eval. Fail closed on: empty, newline, leading/trailing/empty comma entry,
+          # placeholder text (any case), any entry not matching ^(srv|crn)-[a-z0-9]{20}$,
+          # duplicate entries or fewer than 2 distinct ids, or any deploy target equal to an excluded id.
+          [ -n "${NEVER_DEPLOY_RAW:-}" ] || fail "RENDER_NEVER_DEPLOY_IDS empty"
+          case "$NEVER_DEPLOY_RAW" in *"<"*|*">"*|*$'\n'*|*$'\r'*) fail "RENDER_NEVER_DEPLOY_IDS placeholder or malformed";; esac
+          ! printf '%s' "$NEVER_DEPLOY_RAW" | grep -qi 'placeholder' || fail "RENDER_NEVER_DEPLOY_IDS contains placeholder text"
+          [[ ! "$NEVER_DEPLOY_RAW" =~ ^[[:space:]]*,|,[[:space:]]*$ ]] || fail "RENDER_NEVER_DEPLOY_IDS has leading or trailing comma"
+          IFS=',' read -r -a never_raw <<< "$NEVER_DEPLOY_RAW"
+          never_ids=()
+          for entry in ${never_raw[@]+"${never_raw[@]}"}; do
+            entry="${entry#"${entry%%[![:space:]]*}"}"; entry="${entry%"${entry##*[![:space:]]}"}"
+            [[ "$entry" =~ ^(srv|crn)-[a-z0-9]{20}$ ]] || fail "RENDER_NEVER_DEPLOY_IDS entry malformed"
+            for seen in ${never_ids[@]+"${never_ids[@]}"}; do
+              [ "$seen" != "$entry" ] || fail "RENDER_NEVER_DEPLOY_IDS contains duplicate id"
+            done
+            never_ids+=("$entry")
+          done
+          [ "${#never_ids[@]}" -ge 2 ] || fail "RENDER_NEVER_DEPLOY_IDS must list at least 2 distinct ids"
+          for never in "${never_ids[@]}"; do
+            for id in "${ids[@]}"; do [ "$id" != "$never" ] || fail "Render service id matches a never-deploy id"; done
+          done
+          # Never-deploy service IDs never appear as literals in this workflow or the matrix; keep it that way.
+      - name: Recheck origin/main immediately before production
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          REMOTE_MAIN="$(git ls-remote "https://github.com/${CANONICAL_REPO}.git" refs/heads/main | cut -f1)"
+          if [[ ! "$REMOTE_MAIN" =~ ^[0-9a-f]{40}$ ]]; then echo "FAIL CLOSED: could not read origin/main"; exit 1; fi
+          if [ "$REMOTE_MAIN" != "$RELEASE_SHA" ]; then echo "FAIL CLOSED: main advanced to $REMOTE_MAIN; reconcile and redispatch"; exit 1; fi
+      - name: "Rollback receipt: capture live hellop11.com deployment id"
+        id: rollback_receipt
+        run: |
+          set -euo pipefail
+          echo "DRAFT: not implemented (<PLACEHOLDER_VERCEL_TOKEN_SECRET>)"; exit 1
+          PRE_DEPLOY_VERCEL_ID="$(vercel inspect hellop11.com --json --scope "$PROD_VERCEL_SCOPE" | jq -er '.id')"
+          [[ "$PRE_DEPLOY_VERCEL_ID" =~ ^dpl_[A-Za-z0-9]+$ ]] || { echo "FAIL CLOSED: bad live deployment id"; exit 1; }
+          echo "pre_deploy_vercel_id=$PRE_DEPLOY_VERCEL_ID" >> "$GITHUB_OUTPUT"
+      - name: "Discover production live base SHAs (production's OWN deployed revisions; never caller-supplied)"
+        id: prod_bases
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          echo "DRAFT: production live-revision discovery not implemented (<PLACEHOLDER_VERCEL_TOKEN_SECRET> / <PLACEHOLDER_RENDER_API_KEY_SECRET>)"; exit 1
+          # Web: commit recorded on the deployment currently serving production.
+          WEB_BASE_SHA="$(vercel inspect "hellop11.com" --json --scope "$PROD_VERCEL_SCOPE" | jq -er '.meta.p11ReleaseCommit')"
+          # Render: commit of the deploy that is currently live on production's OWN service ids.
+          live_commit() { curl -fsS -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/services/$1/deploys?limit=50" \
+            | jq -er '[.[] | (.deploy // .) | select(.status == "live")][0].commit.id'; }
+          DATA_ENGINE_BASE_SHA="$(live_commit "$PROD_RENDER_DATA_ENGINE_SERVICE_ID")"
+          BRAIN_WORKER_BASE_SHA="$(live_commit "$PROD_RENDER_BRAIN_WORKER_SERVICE_ID")"
+          for b in "$WEB_BASE_SHA" "$DATA_ENGINE_BASE_SHA" "$BRAIN_WORKER_BASE_SHA"; do
+            [[ "$b" =~ ^[0-9a-f]{40}$ ]] || { echo "FAIL CLOSED: production live base SHA missing/invalid (never widened to ALL)"; exit 1; }
+            git merge-base --is-ancestor "$b" "$RELEASE_SHA" || { echo "FAIL CLOSED: production base $b is not an ancestor of release"; exit 1; }
+          done
+          { echo "web_base_sha=$WEB_BASE_SHA"; echo "data_engine_base_sha=$DATA_ENGINE_BASE_SHA"; echo "brain_worker_base_sha=$BRAIN_WORKER_BASE_SHA"; } >> "$GITHUB_OUTPUT"
+      - name: Route production paths per component from docs/release-pipeline/environment-matrix.json (authoritative, NUL-delimited diff)
+        id: prod_route
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+          WEB_BASE_SHA: ${{ steps.prod_bases.outputs.web_base_sha }}
+          DATA_ENGINE_BASE_SHA: ${{ steps.prod_bases.outputs.data_engine_base_sha }}
+          BRAIN_WORKER_BASE_SHA: ${{ steps.prod_bases.outputs.brain_worker_base_sha }}
+        run: |
+          set -euo pipefail
+          for b in "$WEB_BASE_SHA" "$DATA_ENGINE_BASE_SHA" "$BRAIN_WORKER_BASE_SHA"; do
+            [[ "$b" =~ ^[0-9a-f]{40}$ ]] || { echo "FAIL CLOSED: production base SHA missing/invalid (never widened to ALL)"; exit 1; }
+          done
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re, subprocess
+          def rx(glob):
+              return re.compile("^" + re.escape(glob).replace(r"\*\*", ".*").replace(r"\*", "[^/]*") + "$")
+          bases = {"web": "WEB_BASE_SHA", "data_engine": "DATA_ENGINE_BASE_SHA", "brain_worker": "BRAIN_WORKER_BASE_SHA"}
+          matrix = json.load(open("docs/release-pipeline/environment-matrix.json"))
+          seen = set()
+          for route in matrix["deploy_routing"]:
+              comp = route["component"]
+              if comp not in bases:
+                  continue
+              seen.add(comp)
+              raw = subprocess.run(["git", "diff", "--name-only", "-z", "--no-renames",
+                                    os.environ[bases[comp]], os.environ["RELEASE_SHA"]],
+                                   check=True, capture_output=True).stdout
+              out = [os.fsdecode(p) for p in raw.split(b"\0") if p]  # strict NUL split: quoting/spaces/renames safe
+              inc = [rx(g) for g in route["paths"]]
+              exc = [rx(g) for g in route["exclude_paths"]]
+              hit = any(any(i.match(f) for i in inc) and not any(e.match(f) for e in exc) for f in out)
+              print("%s=%s" % (comp, "true" if hit else "false"))
+          if seen != set(bases):
+              raise SystemExit("routing matrix incomplete: %s" % sorted(set(bases) - seen))
+          PY
+      - name: "DB first: production pre-migration check-ledger (every release)"
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          echo "DRAFT: read-only production snapshot capture is not implemented"; exit 1
+          # PRE-migration: curated historical drift PLUS the reviewed pending migrations of THIS release SHA.
+          python3 p11-platform/scripts/platform/drift_gate.py check-ledger --migrations-dir p11-platform/supabase/migrations \
+            --ledger-json "<PLACEHOLDER_PROD_LEDGER_SNAPSHOT>" --allowlist "<PLACEHOLDER_PROD_PRE_MIGRATION_REVIEWED_PENDING_ALLOWLIST_PATH>" \
+            --expected-source production --expected-project-ref "$PROD_SUPABASE_PROJECT_REF" --release-sha "$RELEASE_SHA"
+      - name: "DB first: production check-catalog (every release)"
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          echo "DRAFT: not implemented"; exit 1
+          python3 p11-platform/scripts/platform/drift_gate.py check-catalog --baseline "<PLACEHOLDER_PROD_EXPECTED_BASELINE>" \
+            --candidate "<PLACEHOLDER_PROD_LIVE_SNAPSHOT>" --exceptions "<PLACEHOLDER_PROD_CATALOG_EXCEPTIONS>" \
+            --environment production --release-sha "$RELEASE_SHA"
+      - name: "DB: prepare reviewed production migration bundle (read-only; never applies)"
+        run: |
+          # PREPARATION only: `drift.py bundle` assembles the read-only review bundle of exactly the
+          # reviewed pending migrations. It NEVER applies migrations and rejects an empty pending manifest.
+          # ZERO pending migrations: skip this step AND the application step below; the pre-migration
+          # check-ledger/check-catalog and the post-migration check-release gates still run.
+          echo "DRAFT: drift.py bundle (production only; review-bundle preparation; never applies)"; exit 1
+      - name: "DB: apply approved production migrations (separate step after owner sign-off)"
+        run: |
+          # APPLICATION only, after the owner signs off on the prepared bundle. Skipped when zero migrations are pending.
+          echo "DRAFT: <PLACEHOLDER_APPROVED_PROD_MIGRATION_APPLY_CMD> (approved execution; production only; never a blind db push)"; exit 1
+      - name: "Provision and verify ACF Pro archive (gitignored runtime asset) before production check-release"
+        env:
+          P11_ACF_ARCHIVE_URL: "<PLACEHOLDER_P11_ACF_ARCHIVE_URL>"
+        run: |
+          set -euo pipefail
+          case "${P11_ACF_ARCHIVE_URL:-}" in ""|*PLACEHOLDER*|*"<"*|*">"*) echo "FAIL CLOSED: P11_ACF_ARCHIVE_URL placeholder unset; nothing downloaded"; exit 1;; esac
+          [[ "$P11_ACF_ARCHIVE_URL" =~ ^https:// ]] || { echo "FAIL CLOSED: ACF archive URL must be https"; exit 1; }
+          echo "DRAFT: ACF provisioning not implemented"; exit 1
+          assets=p11-platform/apps/web/runtime-assets
+          [ -f "$assets/advanced-custom-fields-pro.zip.sha256" ] && [ ! -L "$assets/advanced-custom-fields-pro.zip.sha256" ] || { echo "FAIL CLOSED: committed ACF sidecar missing"; exit 1; }
+          [ ! -L "$assets/advanced-custom-fields-pro.zip" ] || { echo "FAIL CLOSED: ACF target is a symlink"; exit 1; }
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$assets/advanced-custom-fields-pro.zip" "$P11_ACF_ARCHIVE_URL"
+          (cd "$assets" && sha256sum -c advanced-custom-fields-pro.zip.sha256)
+      - name: "DB: post-migration verification (check-release with fresh post-migration snapshot)"
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          echo "DRAFT: not implemented"; exit 1
+          python3 p11-platform/scripts/platform/drift_gate.py check-release --repo-root . --environment production --release-sha "$RELEASE_SHA" \
+            --expected-project-ref "$PROD_SUPABASE_PROJECT_REF" --ledger-json "<PLACEHOLDER_PROD_POST_MIGRATION_SNAPSHOT>" \
+            --ledger-allowlist "<PLACEHOLDER_PROD_LEDGER_ALLOWLIST_PATH>" \
+            --baseline "<PLACEHOLDER_PROD_EXPECTED_POST_MIGRATION_BASELINE>" --candidate "<PLACEHOLDER_PROD_POST_MIGRATION_SNAPSHOT>" \
+            --types-expected-sha256 "<PLACEHOLDER_TYPES_SHA256>"
+      - name: Build fresh production-configured Vercel candidate (no domain)
+        if: steps.prod_route.outputs.web == 'true'
+        id: vercel_candidate
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          echo "DRAFT: not implemented (<PLACEHOLDER_VERCEL_TOKEN_SECRET>)"; exit 1
+          STAGED_PROD_URL="$(vercel deploy --prod --skip-domain --archive tgz --meta p11ReleaseCommit="$RELEASE_SHA" --meta p11ReleaseBranch=main --scope "$PROD_VERCEL_SCOPE")"
+          INSPECT="$(vercel inspect "$STAGED_PROD_URL" --json --scope "$PROD_VERCEL_SCOPE")"
+          printf '%s' "$INSPECT" | jq -e --arg sha "$RELEASE_SHA" \
+            '.readyState == "READY" and .target == "production" and .meta.p11ReleaseCommit == $sha and .meta.p11ReleaseBranch == "main"' >/dev/null \
+            || { echo "FAIL CLOSED: candidate not READY/production/RELEASE_SHA/main"; exit 1; }
+          STAGED_PROD_DEPLOYMENT_ID="$(printf '%s' "$INSPECT" | jq -er .id)"
+          [[ "$STAGED_PROD_DEPLOYMENT_ID" =~ ^dpl_[A-Za-z0-9]+$ ]] || { echo "FAIL CLOSED: bad deployment id"; exit 1; }
+          echo "staged_prod_url=$STAGED_PROD_URL" >> "$GITHUB_OUTPUT"
+          echo "staged_prod_deployment_id=$STAGED_PROD_DEPLOYMENT_ID" >> "$GITHUB_OUTPUT"
+      - name: Verify that exact production candidate, recheck main and hellop11.com, then promote it
+        if: steps.prod_route.outputs.web == 'true'
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+          STAGED_PROD_URL: ${{ steps.vercel_candidate.outputs.staged_prod_url }}
+          STAGED_PROD_DEPLOYMENT_ID: ${{ steps.vercel_candidate.outputs.staged_prod_deployment_id }}
+          PRE_DEPLOY_VERCEL_ID: ${{ steps.rollback_receipt.outputs.pre_deploy_vercel_id }}
+        run: |
+          set -euo pipefail
+          echo "DRAFT: not implemented"; exit 1
+          vercel inspect "$STAGED_PROD_URL" --json --scope "$PROD_VERCEL_SCOPE" | jq -e --arg sha "$RELEASE_SHA" --arg id "$STAGED_PROD_DEPLOYMENT_ID" \
+            '.id == $id and .readyState == "READY" and .target == "production" and .meta.p11ReleaseCommit == $sha and .meta.p11ReleaseBranch == "main"' >/dev/null \
+            || { echo "FAIL CLOSED: production candidate not READY/production/RELEASE_SHA/main"; exit 1; }
+          curl -fsS "$STAGED_PROD_URL/api/health"
+          REMOTE_MAIN="$(git ls-remote "https://github.com/${CANONICAL_REPO}.git" refs/heads/main | cut -f1)"
+          [ "$REMOTE_MAIN" = "$RELEASE_SHA" ] || { echo "FAIL CLOSED: main advanced"; exit 1; }
+          [[ "$PRE_DEPLOY_VERCEL_ID" =~ ^dpl_[A-Za-z0-9]+$ ]] || { echo "FAIL CLOSED: rollback receipt missing"; exit 1; }
+          # Production stability: hellop11.com must STILL serve the deployment captured in the rollback receipt.
+          vercel inspect hellop11.com --json --scope "$PROD_VERCEL_SCOPE" | jq -e --arg id "$PRE_DEPLOY_VERCEL_ID" '.id == $id' >/dev/null \
+            || { echo "FAIL CLOSED: hellop11.com changed since rollback receipt (another release intervened)"; exit 1; }
+          vercel promote "$STAGED_PROD_DEPLOYMENT_ID" --scope "$PROD_VERCEL_SCOPE"
+      - name: Deploy Render data engine / brain worker from full SHA (never googleCalendar / seo-audit-worker)
+        if: steps.prod_route.outputs.data_engine == 'true' || steps.prod_route.outputs.brain_worker == 'true'
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+          DE_CHANGED: ${{ steps.prod_route.outputs.data_engine }}
+          BW_CHANGED: ${{ steps.prod_route.outputs.brain_worker }}
+        run: |
+          set -euo pipefail
+          echo "DRAFT: not implemented (<PLACEHOLDER_RENDER_API_KEY_SECRET>)"; exit 1
+          # Verify LIVE Render provider identity via API before triggering any deploy.
+          verify_render_service() {  # id name repo rootDir-or-dockerfile branch environmentId
+            curl -fsS -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/services/$1" \
+              | jq -e --arg id "$1" --arg name "$2" --arg repo "$3" --arg root "$4" --arg branch "$5" --arg envid "$6" \
+                '.id == $id and .name == $name and .repo == $repo and .branch == $branch and .environmentId == $envid
+                 and ((.rootDir // "") == $root or (.serviceDetails.envSpecificDetails.dockerfilePath // "") == $root)' >/dev/null \
+              || { echo "FAIL CLOSED: Render service $1 identity (name/repo/rootDir/branch/environment) mismatch"; exit 1; }
+          }
+          fresh_main() {
+            REMOTE_MAIN="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+            [ "$REMOTE_MAIN" = "$RELEASE_SHA" ] || { echo "FAIL CLOSED: remote main advanced to $REMOTE_MAIN; reconcile and redispatch"; exit 1; }
+          }
+          if [ "$DE_CHANGED" = "true" ]; then
+            verify_render_service "$PROD_RENDER_DATA_ENGINE_SERVICE_ID" "oneClick" "https://github.com/jeetjeet26/oneClicknext" "p11-platform/services/data-engine" main "evm-d5rqmn0gjchc73cfsbug"
+            fresh_main  # oneClick: remote main must still equal RELEASE_SHA
+            render deploys create "$PROD_RENDER_DATA_ENGINE_SERVICE_ID" --commit "$RELEASE_SHA" --wait
+          fi
+          if [ "$BW_CHANGED" = "true" ]; then
+            verify_render_service "$PROD_RENDER_BRAIN_WORKER_SERVICE_ID" "p11-community-brain-worker" "https://github.com/jeetjeet26/oneClicknext" "Dockerfile.community-brain" main "evm-d5rqmn0gjchc73cfsbug"
+            fresh_main  # p11-community-brain-worker: remote main must still equal RELEASE_SHA
+            render deploys create "$PROD_RENDER_BRAIN_WORKER_SERVICE_ID" --commit "$RELEASE_SHA" --wait
+          fi
+      - name: Production verification
+        env:
+          RELEASE_SHA: ${{ needs.inert-guard-and-plan.outputs.release_sha }}
+        run: |
+          echo "DRAFT: hellop11.com /api/health 200, live deployment == promoted id with meta.p11ReleaseCommit == RELEASE_SHA, data-engine /health 200, worker Live"; exit 1

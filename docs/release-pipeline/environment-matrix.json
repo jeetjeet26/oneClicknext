@@ -1,0 +1,84 @@
+{
+  "inert_draft_only": true,
+  "snapshot": {
+    "audit": "2026-12-28T19:40:00-08:00",
+    "worktree_observation": "2026-12-28T21:09:00-08:00",
+    "repo_head": "8b3ca53e82d51096ba653ccda1f872d48f6ae049",
+    "baseline": "post-Wave-2B settled main; 337 committed migrations ending 20261229034627"
+  },
+  "github": {
+    "canonical": {"repo": "jeetjeet26/oneClicknext", "repo_id": 1183843834, "visibility": "PUBLIC", "default_branch": "main", "protection_status": "recorded in private operator notes", "secret_names": ["SITEFORGE_THEME_SIGNING_KEY"], "variables": [], "stale_prs": [2, 3], "stale_codex_branches": 9},
+    "historical_archive_keep_intact": {"repo": "jeetjeet26/oneClick", "main": "cce911cdc6", "workflow": "disabled", "role": "read-only archive; no deletions"},
+    "unused_placeholder_keep_intact": {"repo": "jeetjeet26/oneClickv2", "state": "empty (HTTP 409)", "role": "untouched; no deletions"},
+    "release_pipeline_enable_variable": "ONECLICK_RELEASE_PIPELINE_ENABLED (unset)",
+    "production_reviewers": "<PLACEHOLDER_PRODUCTION_REVIEWERS>",
+    "production_reviewers_verification": "A workflow file cannot prove reviewers exist. Before activation verify via GitHub API (GET /repos/jeetjeet26/oneClicknext/environments/production -> protection_rules contains required_reviewers) and branch rules/rulesets for main."
+  },
+  "environments": {
+    "local_synthetic": {
+      "supabase": "existing default local stack + supabase/seed.sql (unchanged)",
+      "data": "synthetic only"
+    },
+    "local_realdata_isolated": {
+      "supabase_project_id": "p11-realdata-isolated",
+      "ports": "see docs/release-pipeline/real_data_extract_policy.json isolated_local_target.port_overrides (8 ports, none overlapping config.toml defaults; db.seed.enabled=false)",
+      "env_file": ".env.local.realdata (0600)",
+      "gated_by": "docs/release-pipeline/real_data_extract_policy.json approval_record"
+    },
+    "staging": {
+      "supabase_project_ref": "<PLACEHOLDER_STAGING_SUPABASE_PROJECT_REF>",
+      "supabase_candidate_note": "riixdbjugzyxkjeyqfyk (oneclicknext, us-east-1) is UNVERIFIED; do not assume staging, do not delete",
+      "vercel_target": "<PLACEHOLDER_STAGING_VERCEL_CUSTOM_ENV>",
+      "vercel_env_vars": "<PLACEHOLDER_STAGING_VERCEL_ENV_SET> (staging-only set; no variable may reference production Supabase or production credentials)",
+      "render_data_engine_service_id": "<PLACEHOLDER_STAGING_RENDER_DATA_ENGINE_SERVICE_ID>",
+      "render_brain_worker_service_id": "<PLACEHOLDER_STAGING_RENDER_BRAIN_WORKER_SERVICE_ID>",
+      "render_environment_id": "<PLACEHOLDER_STAGING_RENDER_ENVIRONMENT_ID>"
+    },
+    "production": {
+      "supabase": {"org": "jeetjeet26's Org", "project_ref": "lmjmutuggvzuadwreqxx", "name": "oneClick", "region": "us-west-2", "postgres": "17.6.1.054", "ledger_latest": "20261229034627", "ledger_count": 350},
+      "vercel": {"team_id": "team_xaEQKmb02OkMuJdJbqsi4wwN", "team_slug": "jeetjeet26s-projects", "project_id": "prj_086eNgJqvx0RNNShnXslImIB5hWc", "project_name": "web", "root": "p11-platform/apps/web", "node": "24.x", "domain": "hellop11.com", "auto_assign_custom_domains": false, "git_deployment_enabled": false, "live_deployment": "<PLACEHOLDER_RECORDED_IN_PRIVATE_RELEASE_RECEIPT>", "release_meta_required": ["meta.p11ReleaseCommit", "meta.p11ReleaseBranch"]},
+      "render": {
+        "workspace_id": "tea-d5rqjcn18n1s73dfkbt0",
+        "project_id": "prj-d5rqmn0gjchc73cfsbu0",
+        "environment_id": "evm-d5rqmn0gjchc73cfsbug",
+        "services": {
+          "data_engine": {"id": "srv-d5rqmn8gjchc73cfsc3g", "name": "oneClick", "root": "p11-platform/services/data-engine", "region": "virginia", "plan": "standard", "auto_deploy": "off", "health_check_path": "/health", "build_command_requirement": "pip install --require-hashes", "auto_deploy_eligible": true, "deploy_mode": "manual pipeline only"},
+          "brain_worker": {"id": "srv-db8ktcs9v7es73el3veg", "name": "p11-community-brain-worker", "dockerfile": "Dockerfile.community-brain", "region": "virginia", "plan": "1c-2g", "auto_deploy": "off", "auto_deploy_eligible": true, "deploy_mode": "manual pipeline only"},
+          "googleCalendar": {"id_source": "vars.RENDER_NEVER_DEPLOY_IDS", "type": "cron", "schedule": "0 */12 * * *", "auto_deploy": "off", "auto_deploy_eligible": false, "deploy_mode": "never by this pipeline; separate owner decision"},
+          "seo-audit-worker": {"id_source": "vars.RENDER_NEVER_DEPLOY_IDS", "relationship": "unrelated; not managed by this pipeline", "auto_deploy_eligible": false, "deploy_mode": "never by this pipeline"}
+        },
+        "env_vars_and_datastores": "<PLACEHOLDER_RENDER_ENV_INVENTORY> (inventory and verify before activation)",
+        "never_deploy_ids_source": "vars.RENDER_NEVER_DEPLOY_IDS",
+        "never_deploy_ids_format": "comma-separated ids, each matching ^(srv|crn)-[a-z0-9]{20}$; minimum count 2; configured privately as a GitHub repository/environment variable and never committed. The workflow fails closed if it is empty, has fewer than 2 entries, contains placeholder text or a malformed entry, or any deploy target equals an excluded id.",
+        "operational_posture_note": "This matrix records desired target configuration and verification requirements only. Live operational posture and exceptions are kept in private operator notes outside this public repository."
+      }
+    }
+  },
+  "plan_options": {
+    "hobby_minimum_safe": {
+      "render": "Hobby $0/mo workspace; 2 environments per project; no network-isolated environments",
+      "supabase": "existing Pro; staging project adds compute (~$9.81 per 730h Micro after consumed $10 credit) + usage",
+      "vercel": "existing Pro; use the 1 included custom environment for staging",
+      "isolation": "separate credentials, separate Supabase project, separate Render services, no shared secrets"
+    },
+    "pro_upgrade_if_needed": {
+      "render": "Pro $25/mo + compute (lowest plan qualifying for network-isolated environments; re-verify live pricing). Isolation blocks private Render traffic ACROSS environments only (NOT public internet or Supabase)",
+      "trigger": "see docs/release-pipeline/COST_AND_ISOLATION_COMPARISON.md upgrade criteria",
+      "approval": "<PLACEHOLDER_BILLING_OWNER_APPROVAL>"
+    }
+  },
+  "billing": {
+    "supabase_compute_credit": "$10/mo already consumed",
+    "note": "Live payment methods, billing posture (spend caps and overages), backup/PITR status and branch-protection status are maintained in private operator notes outside this public repository. Do not change any payment method, spend setting or plan without owner action."
+  },
+  "deploy_routing_note": "AUTHORITATIVE path mapping. detect-changes reads this block (no duplicated regexes in the workflow). Diff bases are NEVER caller-supplied: each environment discovers ITS OWN live deployed revisions (base_source.staging for staging Web / Data Engine / Brain Worker, base_source.production for production, captured fresh inside that environment's job), so staging never inherits production's diff base. Each component is diffed with `git diff --name-only -z --no-renames` and split strictly on NUL bytes. Brain-worker inputs are exactly the files Dockerfile.community-brain COPYs (requirements-brain.txt, community_brain/) plus the Dockerfile itself; they are excluded from data_engine. The data engine does not import community_brain (verified 2026-12-28 by read-only grep; only tests/test_community_processors.py does).",
+  "deploy_routing": [
+    {"component": "db", "paths": ["p11-platform/supabase/migrations/**"], "exclude_paths": [], "order": 1, "base_input": "none (ledger + catalog gates run on EVERY release)"},
+    {"component": "web", "paths": ["p11-platform/apps/web/**", "wordpress-theme/**"], "exclude_paths": [], "order": 2, "base_source": {"staging": "staging Vercel Custom Environment live deployment meta.p11ReleaseCommit", "production": "hellop11.com live deployment meta.p11ReleaseCommit"}},
+    {"component": "data_engine", "service_id": "srv-d5rqmn8gjchc73cfsc3g", "paths": ["p11-platform/services/data-engine/**", "p11-platform/services/mcp-servers/**"], "exclude_paths": ["p11-platform/services/data-engine/community_brain/**", "p11-platform/services/data-engine/Dockerfile.community-brain", "p11-platform/services/data-engine/requirements-brain.txt"], "order": 3, "base_source": {"staging": "live deploy commit of STAGING_RENDER_DATA_ENGINE_SERVICE_ID", "production": "live deploy commit of PROD_RENDER_DATA_ENGINE_SERVICE_ID"}},
+    {"component": "brain_worker", "service_id": "srv-db8ktcs9v7es73el3veg", "paths": ["p11-platform/services/data-engine/community_brain/**", "p11-platform/services/data-engine/Dockerfile.community-brain", "p11-platform/services/data-engine/requirements-brain.txt"], "exclude_paths": [], "order": 3, "base_source": {"staging": "live deploy commit of STAGING_RENDER_BRAIN_WORKER_SERVICE_ID", "production": "live deploy commit of PROD_RENDER_BRAIN_WORKER_SERVICE_ID"}},
+    {"component": "googleCalendar", "paths": [], "exclude_paths": [], "auto_deploy_eligible": false},
+    {"component": "seo-audit-worker", "paths": [], "exclude_paths": [], "auto_deploy_eligible": false}
+  ],
+  "pins": {"node": "24.21.0", "npm": "11.12.1", "python": "python-3.11.16"}
+}

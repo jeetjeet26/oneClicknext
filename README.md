@@ -209,8 +209,8 @@ Use GitHub `main` as the single release branch and fast-forward it from a clean,
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/jeetjeet26/oneClick.git
-cd oneClick/p11-platform
+git clone https://github.com/jeetjeet26/oneClicknext.git
+cd oneClicknext/p11-platform
 ```
 
 ### 2. Install Dependencies

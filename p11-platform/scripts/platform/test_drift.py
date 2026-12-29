@@ -57,4 +57,19 @@ class DriftTests(unittest.TestCase):
     self.assertFalse((root/'bundle').exists())
    (h/'20260101000000_original.sql').write_text('select 9;')
    with self.assertRaises(ValueError):drift.bundle(snapshot(),h,p,[{'file':'20260201000000_new.sql','sha256':'x'}],root/'bundle')
+ def test_staging_snapshot_is_valid(self):
+  drift.validate(snapshot(source='staging',projectRef='b'*20))
+ def test_invalid_staging_project_ref_rejected(self):
+  for ref in ['local:p11-platform:postgres','B'*20,'b'*19]:
+   with self.subTest(ref=ref),self.assertRaises(ValueError):drift.validate(snapshot(source='staging',projectRef=ref))
+ def test_staging_project_mismatch_rejected(self):
+  with self.assertRaises(ValueError):drift.compare(snapshot(source='staging',projectRef='b'*20),snapshot(source='staging',projectRef='c'*20))
+ def test_staging_to_production_is_different_environment(self):
+  r=drift.compare(snapshot(source='staging',projectRef='b'*20),snapshot());self.assertFalse(r['hasDrift']);self.assertEqual(r['status'],'matching_structure_different_environment')
+ def test_bundle_rejects_staging_snapshot(self):
+  with tempfile.TemporaryDirectory()as d:
+   root=Path(d);h=root/'history';h.mkdir();p=root/'pending';p.mkdir();(h/'20260101000000_original.sql').write_text('select 1;')
+   name='20260201000000_new.sql';(p/name).write_text('select 2;');manifest=[{'file':name,'sha256':drift.hashlib.sha256((p/name).read_bytes()).hexdigest()}]
+   with self.assertRaises(ValueError):drift.bundle(snapshot(source='staging',projectRef='b'*20),h,p,manifest,root/'bundle')
+   self.assertFalse((root/'bundle').exists())
 if __name__=='__main__':unittest.main()

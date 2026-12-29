@@ -13,6 +13,7 @@ import { readPortfolio } from './portfolio'
 import { intelligenceActor, readDocuments, saveDocument, IntelligenceError } from './store'
 import { recommendationSchema } from './contracts'
 import { recommendationEvidence, type RecommendationEvidence } from './recommendation-contracts'
+import { effectiveRecommendationDecisionState } from './recommendation-decisions-shared'
 import { generateRecommendationAnalysis } from './recommendation-model'
 import { addTrafficEvidence, readRecommendationTraffic } from './recommendation-traffic'
 
@@ -31,7 +32,7 @@ export async function recommendationContext(actor: string, propertyId: string, s
   const days = (Date.parse(end) - Date.parse(start)) / 86400000 + 1
   const priorStart = new Date(Date.parse(start) - days * 86400000).toISOString().slice(0, 10)
   const priorEnd = new Date(Date.parse(start) - 86400000).toISOString().slice(0, 10)
-  const [portfolio, current, previous, knowledge, research, traffic, previousTraffic] = await Promise.all([
+  const [portfolio, current, previous, knowledge, research, traffic, previousTraffic, recommendationDocs] = await Promise.all([
     segment ? readPortfolio(start, end, false, propertyId, undefined, 0, segment) : readPortfolio(start, end, false, propertyId),
     readMarketingFacts(createServiceClient(), { propertyId, ...marketingFilter(segment), startDate: start, endDate: end }),
     readMarketingFacts(createServiceClient(), { propertyId, ...marketingFilter(segment), startDate: priorStart, endDate: priorEnd }),
@@ -39,6 +40,7 @@ export async function recommendationContext(actor: string, propertyId: string, s
     researchWorkspace(propertyId),
     readRecommendationTraffic(propertyId, start, end, days, segment),
     readRecommendationTraffic(propertyId, priorStart, priorEnd, days, segment),
+    readDocuments(propertyId, ['recommendation']),
   ])
   const property = portfolio.properties.find(item => item.score.id === propertyId)
   if (!property || portfolio.properties.length !== 1) throw new IntelligenceError('The selected community could not be confirmed.', 403)
@@ -116,6 +118,30 @@ export async function recommendationContext(actor: string, propertyId: string, s
     note: 'Bounded excerpt of public claims, not independent verification. An unmentioned fact is unknown.',
   }, document.url, document.fetchedAt)
   if (captured.length > 40) add('market:omitted', 'Additional market evidence outside this analysis', { omittedDocuments: captured.length - 40 })
+  // Prior team decisions are context only. They are omitted entirely when none exist so
+  // the source snapshot (and its hash) is unchanged for communities without decisions.
+  const decisions = (recommendationDocs ?? []).flatMap(doc => {
+    if (doc.property_id !== propertyId || doc.kind !== 'recommendation' || !doc.key.startsWith('rec-decision:')) return []
+    const parsed = recommendationSchema.safeParse(doc.payload)
+    return parsed.success && parsed.data.sourceAnalysis && parsed.data.decision
+      ? [{ doc, payload: parsed.data, sourceAnalysis: parsed.data.sourceAnalysis, decision: parsed.data.decision }] : []
+  }).sort((a, b) => b.doc.updated_at.localeCompare(a.doc.updated_at)).slice(0, 25)
+    .sort((a, b) => a.doc.key.localeCompare(b.doc.key))
+  if (decisions.length) {
+    const latest = decisions.reduce((max, item) => Date.parse(item.doc.updated_at) > Date.parse(max) ? item.doc.updated_at : max, decisions[0].doc.updated_at)
+    add('decisions:prior', 'Prior team decisions on community recommendations', {
+      note: 'Structured team decision status fields only (no free-text notes, URLs, owners or results). Never treat prior decisions as primary metric evidence; they are context only.',
+      // Free text (decision notes, results, owners, links) stays out of the model input: it can
+      // carry personal data, secrets or instructions. Only structured status fields are sent.
+      decisions: decisions.map(({ doc, payload, sourceAnalysis, decision }) => ({
+        key: doc.key, fingerprint: sourceAnalysis.fingerprint, title: payload.title, category: sourceAnalysis.category,
+        targetMetric: payload.targetMetric, state: effectiveRecommendationDecisionState(doc), status: doc.status,
+        reviewAfter: decision.reviewAfter, decidedAt: decision.decidedAt,
+        hasMeasuredOutcome: doc.status === 'measured' && Boolean(payload.result?.trim()),
+        hasBasecampLink: Boolean(payload.basecampUrl), sourceGeneratedAt: sourceAnalysis.generatedAt,
+      })),
+    }, 'intelligence:recommendation-decisions', latest)
+  }
   const model = communityModel(knowledge.canonical.property)
   const input = { property: { id: propertyId, name: property.score.name, model }, start, end, sources }
   if (JSON.stringify(input).length > 180000) throw new IntelligenceError('The source material exceeds this analysis limit. Choose a shorter reporting period.', 422)

@@ -14,6 +14,8 @@ import subprocess
 import tempfile
 
 FORMAT = 2
+SOURCES = ('local', 'staging', 'production')
+HOSTED_SOURCES = ('staging', 'production')
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
@@ -31,10 +33,10 @@ def validate(snapshot):
     for field in ('source', 'projectRef', 'capturedAt', 'catalogQueryHash', 'serverVersion'):
         if not isinstance(snapshot.get(field), str) or not snapshot[field]:
             raise ValueError('Missing snapshot provenance: ' + field)
-    if snapshot['source'] not in ('local', 'production'):
+    if snapshot['source'] not in SOURCES:
         raise ValueError('Unknown snapshot source')
-    if snapshot['source'] == 'production' and not re.fullmatch('[a-z]{20}', snapshot['projectRef']):
-        raise ValueError('Invalid production project identity')
+    if snapshot['source'] in HOSTED_SOURCES and not re.fullmatch('[a-z]{20}', snapshot['projectRef']):
+        raise ValueError('Invalid hosted project identity')
     if not re.fullmatch('[a-f0-9]{64}', snapshot['catalogQueryHash']):
         raise ValueError('Invalid catalog query hash')
     stamp = datetime.fromisoformat(snapshot['capturedAt'].replace('Z', '+00:00'))
@@ -68,8 +70,8 @@ def compare(baseline, candidate):
     validate(baseline); validate(candidate)
     if baseline['catalogQueryHash'] != candidate['catalogQueryHash']:
         raise ValueError('Catalog query differs; recapture with one query version')
-    if baseline['source'] == candidate['source'] == 'production' and baseline['projectRef'] != candidate['projectRef']:
-        raise ValueError('Production project mismatch')
+    if baseline['source'] == candidate['source'] and baseline['source'] in HOSTED_SOURCES and baseline['projectRef'] != candidate['projectRef']:
+        raise ValueError('Hosted project mismatch')
     report = {'formatVersion': 1, 'baselineHash': baseline['contentHash'],
               'candidateHash': candidate['contentHash'], 'baselineSource': baseline['source'],
               'candidateSource': candidate['source'], 'schema': [], 'history': []}
@@ -116,9 +118,9 @@ def capture(args):
     query = query_path.read_text().rstrip().rstrip(';')
     query_hash = hashlib.sha256(query_path.read_bytes()).hexdigest()
     sql = "select jsonb_build_object('capturedAt',clock_timestamp(),'serverVersion',current_setting('server_version'),'objects',(select coalesce(jsonb_agg(x),'[]'::jsonb)from(" + query + ")x),'migrations',(select coalesce(jsonb_agg(x order by x.version),'[]'::jsonb)from(select version,name,md5(array_to_string(statements,E'\\n'))as \"sqlHash\",cardinality(statements)as \"statementCount\" from supabase_migrations.schema_migrations)x)) as snapshot;"
-    if args.source == 'production':
+    if args.source in HOSTED_SOURCES:
         if not re.fullmatch('[a-z]{20}', args.project_ref or ''):
-            raise ValueError('Production capture requires its exact project ref')
+            raise ValueError('Hosted capture requires its exact project ref')
         # Fixed catalog query: there is no user SQL input and no migration command.
         with tempfile.TemporaryDirectory(prefix='p11-catalog-') as folder:
             path = Path(folder) / 'catalog.sql'; path.write_text(sql)
@@ -130,7 +132,7 @@ def capture(args):
         result = subprocess.run(['docker', 'exec', '-i', 'supabase_db_p11-platform', 'psql', '-U', 'postgres', '-d', args.database, '-X', '-At', '-v', 'ON_ERROR_STOP=1'], input=sql, capture_output=True, text=True, check=True, timeout=90)
     snapshot = unwrap(json.loads(result.stdout))
     snapshot.update(formatVersion=FORMAT, source=args.source,
-                    projectRef=args.project_ref if args.source == 'production' else 'local:p11-platform:' + args.database,
+                    projectRef=args.project_ref if args.source in HOSTED_SOURCES else 'local:p11-platform:' + args.database,
                     catalogQueryHash=query_hash)
     snapshot['objects'].sort(key=lambda x: (x['kind'], x['identity']))
     snapshot['migrations'].sort(key=lambda x: x['version'])
@@ -188,7 +190,7 @@ def bundle(snapshot, history_dir, pending_dir, manifest, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    p = commands.add_parser('capture'); p.add_argument('--source', choices=['local', 'production'], required=True)
+    p = commands.add_parser('capture'); p.add_argument('--source', choices=list(SOURCES), required=True)
     p.add_argument('--project-ref'); p.add_argument('--database', default='postgres'); p.add_argument('--supabase-bin', default='supabase'); p.add_argument('--output', required=True)
     p = commands.add_parser('compare'); p.add_argument('--baseline', required=True); p.add_argument('--candidate', required=True); p.add_argument('--output', required=True)
     p = commands.add_parser('bundle'); p.add_argument('--snapshot', required=True); p.add_argument('--history-dir', required=True); p.add_argument('--pending-dir', required=True); p.add_argument('--pending-manifest', required=True); p.add_argument('--output', required=True)

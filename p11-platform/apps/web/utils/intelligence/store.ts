@@ -12,7 +12,9 @@ import {
   type Command,
   type Document,
   type Kind,
+  type Recommendation,
 } from "./contracts";
+export const REQUEST_CONFLICT_MESSAGE = "This request already belongs to another decision.";
 export class IntelligenceError extends Error {
   constructor(
     message: string,
@@ -100,12 +102,52 @@ export async function readDocuments(propertyId: string, kinds?: Kind[]) {
     );
   return r.data ?? [];
 }
-export async function saveDocument(actor: string, input: Command, options?: { aiGeneration: true }) {
+// Key-order-independent comparison for saved JSON provenance (jsonb does not keep key order).
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value === "object")
+    return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical((value as Record<string, unknown>)[k])}`).join(",")}}`;
+  return JSON.stringify(value) ?? "null";
+}
+const protectedRecommendationFields = [
+  'title', 'rationale', 'targetMetric', 'executionType', 'confidence', 'evidence', 'sourceAnalysis', 'decision',
+] as const satisfies ReadonlyArray<keyof Recommendation>;
+async function priorDecisionPayload(propertyId: string, key: string) {
+  const existing = (await readDocuments(propertyId, ['recommendation'])).find(
+    (d) => d.kind === 'recommendation' && d.key === key,
+  );
+  if (!existing) throw new IntelligenceError('Create recommendation decisions from an AI analysis card.', 409);
+  const prior = payloadSchemas.recommendation.safeParse(existing.payload);
+  if (!prior.success || !prior.data.sourceAnalysis || !prior.data.decision)
+    throw new IntelligenceError('Saved AI provenance cannot be altered.', 409);
+  return { status: existing.status, data: prior.data as Recommendation & Required<Pick<Recommendation, 'sourceAnalysis' | 'decision'>> };
+}
+// A manual save or approval whose response was lost must replay under its original id even after
+// the decision has moved on. Returns true when this actor already recorded exactly this command for
+// this property; a different command under the same id is a conflict. decide_property_intelligence
+// still performs the authoritative replay under its advisory lock.
+async function recordedManualRequest(requestId: string, propertyId: string, actor: string, command: Omit<Command, 'requestId' | 'propertyId'>) {
+  const r = await intelligenceDb().from('property_intelligence_changes')
+    .select('id,property_id,actor_id,input').eq('id', requestId).eq('property_id', propertyId).eq('actor_id', actor).maybeSingle();
+  if (r.error)
+    throw new IntelligenceError('The save could not be confirmed. Retry the same request to retrieve its result.');
+  if (!r.data) return false;
+  // Compare as serialized JSON, the shape the change ledger stores.
+  if (canonical(r.data.input) !== canonical(JSON.parse(JSON.stringify(command))))
+    throw new IntelligenceError(REQUEST_CONFLICT_MESSAGE, 409);
+  return true;
+}
+export async function saveDocument(actor: string, input: Command, options?: { aiGeneration?: true; allowDecisionRecord?: true }) {
   const { requestId, propertyId, ...command } = input;
+  // Generated analysis snapshots are immutable evidence: no manual save or lifecycle change.
+  if (command.kind === 'recommendation' && !options?.aiGeneration && command.key.startsWith('ai-recommendations:'))
+    throw new IntelligenceError('Refresh AI recommendations to create a new analysis. Generated snapshots cannot be modified manually.', 409);
+  const manualDecisionRequest = command.kind === 'recommendation' && !options?.allowDecisionRecord &&
+    command.key.startsWith('rec-decision:') && (command.operation === 'save' || command.operation === 'approve');
+  let replayingManualRequest = false;
   if (command.operation === "save") {
-    if (command.kind === 'recommendation' && !options?.aiGeneration &&
-        (command.key.startsWith('ai-recommendations:') ||
-         (command.payload && typeof command.payload === 'object' && 'generation' in command.payload))) {
+    const manualPayload = command.payload && typeof command.payload === 'object' ? command.payload : null;
+    if (command.kind === 'recommendation' && !options?.aiGeneration && manualPayload && 'generation' in manualPayload) {
       throw new IntelligenceError('Refresh AI recommendations to create a new analysis. Generated evidence cannot be edited manually.', 409);
     }
     const parsed = payloadSchemas[command.kind].safeParse(command.payload);
@@ -115,6 +157,30 @@ export async function saveDocument(actor: string, input: Command, options?: { ai
         400,
       );
     command.payload = parsed.data;
+    if (manualDecisionRequest)
+      replayingManualRequest = await recordedManualRequest(requestId, propertyId, actor, command);
+    if (command.kind === 'recommendation' && !options?.allowDecisionRecord && !replayingManualRequest) {
+      const value = parsed.data as Recommendation;
+      if (command.key.startsWith('rec-decision:')) {
+        // Manual edits may update only the allowlisted plan fields of proposed work. The
+        // payload is rebuilt on the server from the saved decision, never trusted from the client.
+        const prior = await priorDecisionPayload(propertyId, command.key);
+        if (!['draft', 'approved'].includes(prior.status) || prior.data.decision.disposition !== 'proposed_work')
+          throw new IntelligenceError('Only adopted proposed work can be edited. Record a new decision from the AI analysis card.', 409);
+        if (protectedRecommendationFields.some((field) => canonical(value[field]) !== canonical(prior.data[field])))
+          throw new IntelligenceError('Saved AI provenance cannot be altered.', 409);
+        if (value.result.trim() !== '' || value.measurementEvent !== null)
+          throw new IntelligenceError('Record a measured result only after implementation.', 409);
+        command.payload = {
+          ...prior.data,
+          owner: value.owner, basecampUrl: value.basecampUrl, releaseEvent: value.releaseEvent,
+          expectedImpact: value.expectedImpact, rollback: value.rollback,
+          result: '', measurementEvent: null,
+        };
+      } else if (value.sourceAnalysis || value.decision) {
+        throw new IntelligenceError('Recommendation provenance can only be created from an AI analysis card.', 409);
+      }
+    }
     if (
       command.kind === "fact" &&
       "field" in parsed.data &&
@@ -124,6 +190,17 @@ export async function saveDocument(actor: string, input: Command, options?: { ai
         "The fact identity does not match its field.",
         400,
       );
+  }
+  if (command.kind === 'recommendation' && !options?.allowDecisionRecord && command.key.startsWith('rec-decision:')) {
+    if (command.operation === 'dismiss')
+      throw new IntelligenceError('Record recommendation rejections through the decision action so the rejection reason is saved.', 409);
+    if (command.operation === 'approve' && manualDecisionRequest)
+      replayingManualRequest = await recordedManualRequest(requestId, propertyId, actor, command);
+    if (command.operation === 'approve' && !replayingManualRequest) {
+      const prior = await priorDecisionPayload(propertyId, command.key).catch(() => null);
+      if (!prior || prior.status !== 'draft' || prior.data.decision.disposition !== 'proposed_work')
+        throw new IntelligenceError('Adopt this recommendation as proposed work before approving it.', 409);
+    }
   }
   if (command.operation === "measure") {
     const docs = await readDocuments(propertyId);
@@ -182,7 +259,7 @@ export async function saveDocument(actor: string, input: Command, options?: { ai
     frozen:
       "This approved experiment or completed recommendation is frozen. Create a new version.",
     forbidden: "Manager access is required.",
-    request_conflict: "This request already belongs to another decision.",
+    request_conflict: REQUEST_CONFLICT_MESSAGE,
     preregister_required:
       "Register the experiment before its measurement period begins.",
     invalid_evidence: "Select a confirmed action from this property.",

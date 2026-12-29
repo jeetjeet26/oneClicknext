@@ -244,8 +244,46 @@ export const recommendationSchema = z
     result: text,
     releaseEvent: z.string().uuid().nullable(),
     measurementEvent: z.string().uuid().nullable().default(null),
+    // Server-resolved provenance of a team decision about one AI analysis card.
+    sourceAnalysis: z
+      .object({
+        documentId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
+        sourceHash: z.string().regex(/^[a-f0-9]{64}$/),
+        generatedAt: z.iso.datetime(),
+        recommendationIndex: z.number().int().min(0).max(7),
+        fingerprint: z.string().regex(/^[a-f0-9]{24}$/),
+        title: label,
+        category: z.enum(["website", "media", "content", "search", "data", "operations"]),
+        priority: z.enum(["high", "medium", "low"]),
+        action: z.string().trim().min(1).max(3000),
+        steps: z.array(z.string().trim().min(1).max(3000)).min(1).max(6),
+        measurement: z.string().trim().min(1).max(3000),
+        evidenceIds: z.array(z.string().max(160)).min(1).max(12),
+      })
+      .strict()
+      .optional(),
+    decision: z
+      .object({
+        disposition: z.enum(["proposed_work", "deferred", "rejected"]),
+        note: z.string().trim().min(3).max(1000),
+        reviewAfter: calendarDate.nullable(),
+        decidedAt: z.iso.datetime(),
+        // Whether this decision replaced a manager-authored plan; part of the request identity on replay.
+        replacePlan: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((v, c) => {
+    if (v.generation && (v.sourceAnalysis || v.decision))
+      c.addIssue({ code: "custom", message: "An AI analysis snapshot cannot carry a team decision." });
+    if (Boolean(v.sourceAnalysis) !== Boolean(v.decision))
+      c.addIssue({ code: "custom", message: "Keep the AI provenance and the team decision together." });
+    if (v.decision?.disposition === "deferred" && !v.decision.reviewAfter)
+      c.addIssue({ code: "custom", message: "Choose a revisit date for a deferred recommendation." });
+  });
+export type Recommendation = z.infer<typeof recommendationSchema>;
 export const experimentSchema = z
   .object({
     title: label,

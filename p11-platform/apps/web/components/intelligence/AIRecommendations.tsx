@@ -3,11 +3,15 @@ import { completedPeriod, DAY_MS, reportHref, type ReportScope } from '@/utils/a
 import { selectedSegment, describeSegment } from '@/utils/analytics/report-segment'
 import { formatWhen } from '@/utils/format/display'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import Link from 'next/link'
 import { z } from 'zod'
-import type { Document } from '@/utils/intelligence/contracts'
+import { recommendationSchema, type Document, type Recommendation } from '@/utils/intelligence/contracts'
 import { aiRecommendationGeneration } from '@/utils/intelligence/recommendation-contracts'
+import {
+  DECISION_STATE_LABELS, effectiveRecommendationDecisionState, idlePostActionState, postActionState, recommendationFingerprint,
+  type DecisionState,
+} from '@/utils/intelligence/recommendation-decisions-shared'
 
 function defaultPeriod(days = 30) {
   const {start, end} = completedPeriod(days)
@@ -15,6 +19,7 @@ function defaultPeriod(days = 30) {
 }
 
 type Saved = ReturnType<typeof aiRecommendationGeneration.parse>
+type SavedRecommendation = Saved['recommendations'][number]
 const count = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 const trafficIdentity = z.object({
   start: z.string(), end: z.string(), accountId: z.string().nullable(),
@@ -98,10 +103,256 @@ function campaignEvidenceHref(propertyId: string, saved: Saved, data: unknown) {
   return reportHref('campaigns', scope)
 }
 const input = 'mt-1 rounded-lg border border-gray-300 bg-white p-2 text-sm'
+const textarea = input + ' min-h-20 w-full'
+const secondary = 'rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-50'
 
-export function AIRecommendations({ propertyId, propertyName, reportScope, documents, canManage, onChanged }: {
-  propertyId: string; propertyName: string; reportScope?: ReportScope; documents: Document[]; canManage: boolean; onChanged: () => Promise<void>;
+export type ProductEvent = { id: string; product: string; action: string; purpose: 'release' | 'measurement'; created_at: string }
+type DecisionRecord = { document: Document; payload: Recommendation & Required<Pick<Recommendation, 'sourceAnalysis' | 'decision'>>; state: DecisionState }
+type Disposition = 'proposed_work' | 'deferred' | 'rejected'
+
+const todayUtc = () => new Date().toISOString().slice(0, 10)
+const addDaysUtc = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10)
+const frozen = (record?: DecisionRecord) => !!record && ['implemented', 'measured'].includes(record.document.status)
+const stateTone = (state: DecisionState) => ['rejected', 'withdrawn', 'reject_pending'].includes(state) ? 'bg-stone-200 text-stone-800'
+  : state === 'deferred' ? 'bg-amber-100 text-amber-900' : state === 'measured' || state === 'implemented' ? 'bg-emerald-100 text-emerald-900' : 'bg-sky-100 text-sky-900'
+
+function safeLink(value: string) {
+  try {
+    const u = new URL(value)
+    return ['https:', 'http:'].includes(u.protocol) && !u.username && !u.password ? u.toString() : null
+  } catch { return null }
+}
+
+// Reuse one request id while the submitted form is unchanged, so a retry replays rather than duplicates.
+// A recorded decision whose list refresh fails is never resubmitted: only the refresh is retried.
+function useIdempotentPost() {
+  const pending = useRef<{ key: string; id: string } | null>(null)
+  const lastOnDone = useRef<(() => Promise<void>) | null>(null)
+  const [state, dispatch] = useReducer(postActionState, idlePostActionState)
+  const post = useCallback(async (url: string, value: Record<string, unknown>, onDone: () => Promise<void>) => {
+    const identity = JSON.stringify([url, value])
+    if (pending.current?.key !== identity) pending.current = { key: identity, id: crypto.randomUUID() }
+    dispatch({ type: 'submit' })
+    try {
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...value, requestId: pending.current.id }) })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body.error || 'The decision could not be recorded.')
+    } catch (failure) {
+      dispatch({ type: 'failed', message: failure instanceof Error ? failure.message : 'The decision could not be recorded.' })
+      return false
+    }
+    pending.current = null
+    lastOnDone.current = onDone
+    dispatch({ type: 'recorded' })
+    try { await onDone() } catch { dispatch({ type: 'refresh_failed' }); return false }
+    dispatch({ type: 'refreshed' })
+    return true
+  }, [])
+  const retryRefresh = useCallback(async (onRecovered: () => void) => {
+    dispatch({ type: 'retry_refresh' })
+    try { await lastOnDone.current?.() } catch { dispatch({ type: 'refresh_failed' }); return }
+    dispatch({ type: 'refreshed' }); onRecovered()
+  }, [])
+  const reset = useCallback(() => { if (!state.refreshPending) pending.current = null; dispatch({ type: 'reset' }) }, [state.refreshPending])
+  return { post, busy: state.busy, error: state.error, refreshPending: state.refreshPending, retryRefresh, reset }
+}
+
+function RetryRefresh({ busy, onRetry }: { busy: boolean; onRetry: () => void }) {
+  return <button type="button" className={secondary} disabled={busy} onClick={onRetry}>{busy ? 'Refreshing…' : 'Retry refresh'}</button>
+}
+
+function DecisionBadge({ record }: { record: DecisionRecord }) {
+  return <span className={`rounded-full px-3 py-1 text-xs font-medium ${stateTone(record.state)}`}>{DECISION_STATE_LABELS[record.state]}
+    {record.state === 'deferred' && record.payload.decision.reviewAfter && ' · revisit ' + record.payload.decision.reviewAfter}</span>
+}
+
+function BasecampLink({ url }: { url: string }) {
+  const href = safeLink(url)
+  return href ? <a className="underline" href={href} target="_blank" rel="noopener noreferrer">Basecamp work</a> : null
+}
+
+function CardDecision({ propertyId, sourceDocumentId, index, item, linked, canManage, onChanged }: {
+  propertyId: string; sourceDocumentId: string; index: number; item: SavedRecommendation; linked?: DecisionRecord; canManage: boolean; onChanged: () => Promise<void>;
 }) {
+  const [mode, setMode] = useState<Disposition | null>(null)
+  const [owner, setOwner] = useState(linked?.payload.owner ?? 'Marketing team')
+  const [basecampUrl, setBasecampUrl] = useState(linked?.payload.basecampUrl ?? '')
+  const [reviewAfter, setReviewAfter] = useState(() => addDaysUtc(14))
+  const [reason, setReason] = useState('')
+  const [replacePlan, setReplacePlan] = useState(false)
+  const { post, busy, error, refreshPending, retryRefresh, reset } = useIdempotentPost()
+  const open = (next: Disposition) => {
+    reset(); setMode(next); setReplacePlan(false)
+    setReason(next === 'rejected' && linked?.state === 'reject_pending' ? linked.payload.decision.note : '')
+  }
+  const edit = <T,>(set: (value: T) => void) => (value: T) => { reset(); set(value) }
+  const canAct = canManage && !frozen(linked)
+  const working = linked && ['proposed_work', 'approved'].includes(linked.state)
+  const planDiffers = Boolean(linked && (linked.payload.expectedImpact !== item.expectedImpact || linked.payload.rollback !== item.rollback))
+  const actionChanged = Boolean(linked?.payload.releaseEvent && (linked.payload.sourceAnalysis.action !== item.action ||
+    JSON.stringify(linked.payload.sourceAnalysis.steps) !== JSON.stringify(item.steps)))
+  const submit = async () => {
+    if (!mode) return
+    const value: Record<string, unknown> = {
+      propertyId, sourceDocumentId, recommendationIndex: index, disposition: mode, reason: reason.trim(),
+      expectedRevision: linked?.document.revision ?? 0,
+      ...(mode === 'proposed_work' ? { owner: owner.trim(), basecampUrl: basecampUrl.trim() } : {}),
+      ...(mode === 'proposed_work' && planDiffers && replacePlan ? { replacePlan: true } : {}),
+      ...(mode === 'deferred' ? { reviewAfter } : {}),
+    }
+    if (await post('/api/intelligence/recommendations/decisions', value, onChanged)) setMode(null)
+  }
+  return <div className="mt-5 border-t pt-4 text-sm">
+    {linked && <div className="flex flex-wrap items-center gap-2">
+      <DecisionBadge record={linked} />
+      <span className="text-gray-600">Owner: {linked.payload.owner}</span>
+      <BasecampLink url={linked.payload.basecampUrl} />
+      <p className="w-full text-xs text-gray-600">Team note: {linked.payload.decision.note}</p>
+    </div>}
+    {canAct && <div className="mt-3 flex flex-wrap gap-2">
+      {linked?.state === 'reject_pending' && <button type="button" className={secondary} disabled={busy || refreshPending} onClick={() => open('rejected')}>Complete rejection</button>}
+      <button type="button" className={secondary} disabled={busy || refreshPending} onClick={() => open('proposed_work')}>{working ? 'Update work' : 'Create work'}</button>
+      <button type="button" className={secondary} disabled={busy || refreshPending} onClick={() => open('deferred')}>Defer</button>
+      {linked?.state !== 'reject_pending' && <button type="button" className={secondary} disabled={busy || refreshPending} onClick={() => open('rejected')}>Reject</button>}
+    </div>}
+    {canAct && working && linked?.state === 'approved' && mode === 'proposed_work' && <p className="mt-2 text-xs text-amber-900">Updating approved work returns it to draft for review.</p>}
+    {canAct && mode && <form className="mt-3 space-y-3 rounded-xl bg-stone-50 p-4" onSubmit={event => { event.preventDefault(); void submit() }}>
+      <fieldset disabled={busy || refreshPending} className="space-y-3">
+        <p className="font-semibold">{mode === 'proposed_work' ? 'Propose this as team work' : mode === 'deferred' ? 'Defer this recommendation' : 'Reject this recommendation'}</p>
+        {mode === 'proposed_work' && <>
+          <label className="flex flex-col">Owner<input className={input} required maxLength={200} value={owner} onChange={event => edit(setOwner)(event.target.value)} /></label>
+          <label className="flex flex-col">Basecamp link (optional)<input className={input} type="url" maxLength={2000} value={basecampUrl} onChange={event => edit(setBasecampUrl)(event.target.value)} /></label>
+          {planDiffers && <label className="flex items-start gap-2"><input type="checkbox" checked={replacePlan} onChange={event => edit(setReplacePlan)(event.target.checked)} />
+            <span>Replace saved expected impact and stop/reverse plan with this AI recommendation</span></label>}
+        </>}
+        {actionChanged && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">The proposed action changed, so saving this decision will clear the previously attached product action.</p>}
+        {mode === 'deferred' && <label className="flex flex-col">Revisit on<input className={input} type="date" required min={todayUtc()} value={reviewAfter} onChange={event => edit(setReviewAfter)(event.target.value)} /></label>}
+        <label className="flex flex-col">Reason<textarea className={textarea} required minLength={3} maxLength={1000} value={reason} onChange={event => edit(setReason)(event.target.value)} /></label>
+        <div className="flex gap-2">
+          <button type="submit" className="console-action-primary" disabled={busy || reason.trim().length < 3}>{busy ? 'Recording…' : 'Record decision'}</button>
+          <button type="button" className={secondary} disabled={busy} onClick={() => { reset(); setMode(null) }}>Cancel</button>
+        </div>
+      </fieldset>
+      {error && <p role="alert" className="console-error">{error}</p>}
+      {refreshPending && <RetryRefresh busy={busy} onRetry={() => void retryRefresh(() => setMode(null))} />}
+    </form>}
+  </div>
+}
+
+type LifecycleOp = 'save' | 'approve' | 'withdraw' | 'implement' | 'measure'
+type RecordedOp = LifecycleOp | 'adopt' | 'reject'
+const lifecycleLabels: Record<RecordedOp, string> = {
+  save: 'Save details', approve: 'Approve', withdraw: 'Withdraw', implement: 'Record implementation', measure: 'Record measured result',
+  adopt: 'Adopt as work', reject: 'Reject',
+}
+function eventLabel(event: ProductEvent) { return `${event.product} · ${event.action} · ${formatWhen(event.created_at)}` }
+
+/** Lifecycle actions offered for each effective decision state. */
+export function recordedDecisionActions(record: Pick<DecisionRecord, 'state' | 'payload'>): Array<{ op: RecordedOp; label: string }> {
+  const a = (op: RecordedOp, label = lifecycleLabels[op]) => ({ op, label })
+  switch (record.state) {
+    case 'deferred': return [a('adopt'), a('reject'), a('withdraw')]
+    case 'reject_pending': return [a('reject', 'Complete rejection'), a('adopt')]
+    case 'proposed_work': return [a('save', 'Edit details'), a('approve'), a('reject'), a('withdraw')]
+    case 'approved': return [record.payload.releaseEvent ? a('implement') : a('save', 'Edit to attach action (returns to draft)'), a('withdraw'), a('reject')]
+    case 'implemented': return [a('measure')]
+    default: return []
+  }
+}
+/** Measurement events recorded at or after the decision was implemented. */
+export function eligibleMeasurements(events: ProductEvent[], document: Pick<Document, 'updated_at'>) {
+  const since = Date.parse(document.updated_at)
+  return events.filter(event => event.purpose === 'measurement' && Date.parse(event.created_at) >= since)
+}
+
+function RecordedDecision({ propertyId, record, events, canManage, onChanged }: {
+  propertyId: string; record: DecisionRecord; events: ProductEvent[]; canManage: boolean; onChanged: () => Promise<void>;
+}) {
+  const { document, payload } = record
+  const [op, setOp] = useState<RecordedOp | null>(null)
+  const [reason, setReason] = useState('')
+  const [details, setDetails] = useState({ owner: payload.owner, basecampUrl: payload.basecampUrl, releaseEvent: payload.releaseEvent ?? '', expectedImpact: payload.expectedImpact, rollback: payload.rollback })
+  const [measure, setMeasure] = useState({ measurementEvent: '', result: '' })
+  const { post, busy, error, refreshPending, retryRefresh, reset } = useIdempotentPost()
+  const releases = events.filter(event => event.purpose === 'release')
+  const measurements = eligibleMeasurements(events, document)
+  const open = (next: RecordedOp) => {
+    reset(); setOp(next)
+    setReason(next === 'reject' && record.state === 'reject_pending' ? payload.decision.note : '')
+  }
+  const submit = async () => {
+    if (!op) return
+    if (op === 'adopt' || op === 'reject') {
+      // Rejections and adoptions always go through the decision service so the decision,
+      // its reason and its time are recorded together.
+      const disposition = op === 'adopt' ? 'proposed_work' : 'rejected'
+      const value: Record<string, unknown> = {
+        propertyId, sourceDocumentId: payload.sourceAnalysis.documentId, recommendationIndex: payload.sourceAnalysis.recommendationIndex,
+        disposition, reason: reason.trim(), expectedRevision: document.revision,
+        ...(disposition === 'proposed_work' ? { owner: payload.owner, basecampUrl: payload.basecampUrl } : {}),
+      }
+      if (await post('/api/intelligence/recommendations/decisions', value, onChanged)) setOp(null)
+      return
+    }
+    const body: Record<string, unknown> = { propertyId, kind: 'recommendation', key: document.key, expectedRevision: document.revision, operation: op, reason: reason.trim() }
+    if (op === 'save') body.payload = { ...payload, owner: details.owner.trim(), basecampUrl: details.basecampUrl.trim(), releaseEvent: details.releaseEvent || null, expectedImpact: details.expectedImpact, rollback: details.rollback }
+    if (op === 'measure') body.payload = { ...payload, result: measure.result.trim(), measurementEvent: measure.measurementEvent || null }
+    if (await post('/api/intelligence', body, onChanged)) setOp(null)
+  }
+  const status = document.status
+  const actions = recordedDecisionActions(record)
+  const noMeasurements = op === 'measure' && !measurements.length
+  return <li className="rounded-xl border border-gray-200 p-4 text-sm">
+    <div className="flex flex-wrap items-center gap-2"><h4 className="font-semibold">{payload.title}</h4><DecisionBadge record={record} /><span className="rounded-full bg-stone-100 px-3 py-1 text-xs capitalize">{payload.sourceAnalysis.category}</span></div>
+    <p className="mt-2 text-gray-600">Owner: {payload.owner} {payload.basecampUrl && <> · <BasecampLink url={payload.basecampUrl} /></>}</p>
+    <p className="mt-1">Team note: {payload.decision.note}</p>
+    <p className="mt-1 text-xs text-gray-500">From AI analysis {payload.sourceAnalysis.sourceHash.slice(0, 8)} · generated {formatWhen(payload.sourceAnalysis.generatedAt)} · decided {formatWhen(payload.decision.decidedAt)}</p>
+    {status === 'measured' && payload.result && <p className="mt-2 rounded-lg bg-emerald-50 p-3">Observed result: {payload.result}</p>}
+    {['dismissed', 'withdrawn'].includes(status) && <p className="mt-2 text-xs text-gray-500">This can be reconsidered from the matching AI recommendation.</p>}
+    {canManage && actions.length > 0 && <div className="mt-3 flex flex-wrap gap-2">
+      {actions.map(action => <button key={action.op} type="button" className={secondary} disabled={busy || refreshPending} onClick={() => open(action.op)}>{action.label}</button>)}
+    </div>}
+    {canManage && status === 'approved' && !payload.releaseEvent && <p className="mt-2 text-xs text-amber-900">Attach a confirmed product action before recording implementation.</p>}
+    {canManage && op && <form className="mt-3 space-y-3 rounded-xl bg-stone-50 p-4" onSubmit={event => { event.preventDefault(); void submit() }}>
+      <fieldset disabled={busy || refreshPending} className="space-y-3">
+        {op === 'save' && <>
+          <label className="flex flex-col">Owner<input className={input} required maxLength={200} value={details.owner} onChange={event => { reset(); setDetails({ ...details, owner: event.target.value }) }} /></label>
+          <label className="flex flex-col">Basecamp link (optional)<input className={input} type="url" maxLength={2000} value={details.basecampUrl} onChange={event => { reset(); setDetails({ ...details, basecampUrl: event.target.value }) }} /></label>
+          <label className="flex flex-col">Confirmed product action<select className={input} value={details.releaseEvent} onChange={event => { reset(); setDetails({ ...details, releaseEvent: event.target.value }) }}>
+            <option value="">None yet</option>{releases.map(event => <option key={event.id} value={event.id}>{eventLabel(event)}</option>)}</select></label>
+          <label className="flex flex-col">Expected impact<textarea className={textarea} maxLength={8000} value={details.expectedImpact} onChange={event => { reset(); setDetails({ ...details, expectedImpact: event.target.value }) }} /></label>
+          <label className="flex flex-col">Stop or reverse<textarea className={textarea} maxLength={8000} value={details.rollback} onChange={event => { reset(); setDetails({ ...details, rollback: event.target.value }) }} /></label>
+        </>}
+        {op === 'measure' && (measurements.length ? <>
+          <label className="flex flex-col">Confirmed measurement action<select className={input} required value={measure.measurementEvent} onChange={event => { reset(); setMeasure({ ...measure, measurementEvent: event.target.value }) }}>
+            <option value="">Select a measurement</option>{measurements.map(event => <option key={event.id} value={event.id}>{eventLabel(event)}</option>)}</select></label>
+          <label className="flex flex-col">Observed result<textarea className={textarea} required minLength={3} maxLength={8000} value={measure.result} onChange={event => { reset(); setMeasure({ ...measure, result: event.target.value }) }} /></label>
+        </> : <p className="text-amber-900">No eligible measurement events recorded since this decision was implemented.</p>)}
+        <label className="flex flex-col">Reason<textarea className={textarea} required minLength={3} maxLength={1000} value={reason} onChange={event => { reset(); setReason(event.target.value) }} /></label>
+        <div className="flex gap-2">
+          <button type="submit" className="console-action-primary" disabled={busy || noMeasurements || reason.trim().length < 3}>{busy ? 'Recording…' : op === 'reject' && record.state === 'reject_pending' ? 'Complete rejection' : lifecycleLabels[op]}</button>
+          <button type="button" className={secondary} disabled={busy} onClick={() => { reset(); setOp(null) }}>Cancel</button>
+        </div>
+      </fieldset>
+      {error && <p role="alert" className="console-error">{error}</p>}
+      {refreshPending && <RetryRefresh busy={busy} onRetry={() => void retryRefresh(() => setOp(null))} />}
+    </form>}
+  </li>
+}
+
+export function AIRecommendations({ propertyId, propertyName, reportScope, documents, canManage, onChanged, events = [] }: {
+  propertyId: string; propertyName: string; reportScope?: ReportScope; documents: Document[]; canManage: boolean; onChanged: () => Promise<void>;
+  events?: ProductEvent[];
+}) {
+  // Team decisions are separate documents keyed by recommendation fingerprint. Legacy
+  // manual drafts without AI provenance are intentionally not shown here.
+  const decisions: DecisionRecord[] = documents.flatMap(document => {
+    if (document.property_id !== propertyId || document.kind !== 'recommendation' || !document.key.startsWith('rec-decision:')) return []
+    const parsed = recommendationSchema.safeParse(document.payload)
+    if (!parsed.success || !parsed.data.sourceAnalysis || !parsed.data.decision) return []
+    return [{ document, payload: parsed.data as DecisionRecord['payload'], state: effectiveRecommendationDecisionState(document) }]
+  }).sort((a, b) => b.document.updated_at.localeCompare(a.document.updated_at))
+  const decisionByFingerprint = new Map(decisions.map(record => [record.payload.sourceAnalysis.fingerprint, record]))
   const reports = documents.flatMap(document => {
     if (document.property_id !== propertyId || document.kind !== 'recommendation' || ['withdrawn', 'dismissed'].includes(document.status)) return []
     const parsed = aiRecommendationGeneration.safeParse((document.payload as Record<string, unknown>).generation)
@@ -199,13 +450,24 @@ export function AIRecommendations({ propertyId, propertyName, reportScope, docum
         <details className="mt-5 border-t pt-4"><summary className="cursor-pointer text-sm font-medium">Supporting evidence ({item.evidenceIds.length})</summary><ul className="mt-3 space-y-3 text-sm">{item.evidenceIds.map(id => {
           const source = generation.sources.find(value => value.id === id)
           if (!source) return null
+          if (id === 'decisions:prior') return <li key={id}>{decisions.length
+            ? <a href="#recorded-decisions" className="underline">{source.label}</a> : <span>{source.label} (team decision context)</span>}
+            <p className="mt-1 text-xs text-gray-500">Evidence saved {formatWhen(source.observedAt)}</p></li>
           const analytics = id.startsWith('ga4:')
           const external = !analytics && /^https?:\/\//.test(source.reference)
           const href = analytics ? trafficHref(propertyId, generation, trafficIdentity.safeParse(source.data).data?.accountId ?? null)
             : external ? source.reference : id.startsWith('knowledge:') ? '/dashboard/community' : id.startsWith('market:') ? '/dashboard/marketvision' : campaignEvidenceHref(propertyId, generation, source.data)
           return <li key={id}><a href={href} className="underline" {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{source.label}</a><p className="mt-1 text-xs text-gray-500">Evidence saved {formatWhen(source.observedAt)}</p></li>
         })}</ul></details>
+        <CardDecision key={`${report.document.id}:${index}:${decisionByFingerprint.get(recommendationFingerprint(item))?.document.revision ?? 0}`}
+          propertyId={propertyId} sourceDocumentId={report.document.id} index={index} item={item}
+          linked={decisionByFingerprint.get(recommendationFingerprint(item))} canManage={canManage} onChanged={onChanged} />
       </article>)}
     </> : !busy && <section className="console-panel p-6"><h3 className="font-semibold">AI recommendations</h3><p className="mt-2 text-sm text-gray-600">{canManage ? 'Generate an analysis of this community’s current evidence to see recommended actions.' : 'No AI analysis has been generated for this community yet.'}</p><Link href={reportHref('campaigns', { propertyId, ...period, ...segment })} className="mt-4 inline-block text-sm underline">View campaign performance</Link></section>}
+    {decisions.length > 0 && <section id="recorded-decisions" className="console-panel p-6" aria-label="Recorded decisions and proposed work">
+      <h3 className="font-semibold">Recorded decisions &amp; proposed work</h3>
+      <p className="mt-1 text-sm text-gray-600">Team decisions on AI recommendations. Approval, implementation and measurement are recorded here; external work still happens in the relevant product.</p>
+      <ul className="mt-4 space-y-3">{decisions.map(record => <RecordedDecision key={`${record.document.id}:${record.document.revision}`} propertyId={propertyId} record={record} events={events} canManage={canManage} onChanged={onChanged} />)}</ul>
+    </section>}
   </div>
 }

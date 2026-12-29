@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { AIRecommendations } from './AIRecommendations'
 import type { Document } from '@/utils/intelligence/contracts'
+import { recommendationFingerprint as fingerprint, postActionState, idlePostActionState, REFRESH_FAILED_MESSAGE, effectiveRecommendationDecisionState } from '@/utils/intelligence/recommendation-decisions-shared'
+import { eligibleMeasurements, recordedDecisionActions } from './AIRecommendations'
 const render = (documents: Document[] = [], canManage = true) => renderToStaticMarkup(React.createElement(AIRecommendations, { propertyId: 'cayman', propertyName: 'Cayman', documents, canManage, onChanged: async () => {} }))
 it('replaces the manual recommendation form with community-scoped AI generation', () => {
   const html = render()
@@ -94,4 +96,117 @@ it('explains small samples and hides metrics with inconsistent scope or missing 
   expect(missing).not.toContain('View website traffic')
   expect(missing).not.toContain('0 of 7 days')
   expect(render([{ ...saved(), property_id: 'andalusia' }])).not.toContain('Review event measurement')
+})
+
+const analysisId = '33333333-3333-4333-8333-333333333333'
+function decision(status: Document['status'], disposition: 'proposed_work' | 'deferred' | 'rejected', over: Record<string, unknown> = {}): Document {
+  const item = (saved().payload as { generation: { recommendations: Array<{ title: string; category: string; targetMetric: string }> } }).generation.recommendations[0]
+  return { id: 'decision-' + status, property_id: 'cayman', kind: 'recommendation', key: 'rec-decision:' + fingerprint(item as never), status, revision: 2,
+    locked: false, updated_at: observedAt, actor_id: 'manager', payload: {
+      title: item.title, rationale: 'Finding: check', targetMetric: item.targetMetric, owner: 'Web team', executionType: 'data', confidence: 'medium',
+      evidence: [{ label: 'Campaign report', reference: 'campaign:test', observedAt }], basecampUrl: 'https://3.basecamp.com/1/todos/2',
+      expectedImpact: 'Fewer duplicates.', rollback: 'Restore.', result: status === 'measured' ? 'Duplicates fell to zero.' : '', releaseEvent: null, measurementEvent: null,
+      sourceAnalysis: { documentId: analysisId, sourceHash: 'abcdef12' + 'a'.repeat(56), generatedAt: observedAt, recommendationIndex: 0, fingerprint: fingerprint(item as never),
+        title: item.title, category: 'data', priority: 'medium', action: 'Check event setup.', steps: ['Open the report.'], measurement: 'Compare.', evidenceIds: ['campaign:test'] },
+      decision: { disposition, note: 'Team agreed to check tracking', reviewAfter: disposition === 'deferred' ? '2027-02-01' : null, decidedAt: observedAt },
+      ...over,
+    } }
+}
+const analysisDoc = () => ({ ...saved(), id: analysisId, key: 'ai-recommendations:' + 'a'.repeat(64) })
+
+it('offers decision controls on AI cards only to managers', () => {
+  const manager = render([analysisDoc()])
+  for (const label of ['Create work', 'Defer', 'Reject']) expect(manager).toContain('>' + label + '<')
+  const reader = render([analysisDoc(), decision('draft', 'proposed_work')], false)
+  for (const label of ['Create work', 'Update work', '>Defer<', '>Reject<', 'Approve', 'Edit details', 'Withdraw', 'type="date"']) expect(reader).not.toContain(label)
+  expect(reader).toContain('Proposed work')
+})
+
+it('shows saved decisions on matching cards and in the recorded decisions list', () => {
+  const html = render([analysisDoc(), decision('draft', 'deferred')])
+  expect(html).toContain('Deferred · revisit 2027-02-01')
+  expect(html.split('Deferred · revisit 2027-02-01').length - 1).toBe(2)
+  expect(html).toContain('Recorded decisions &amp; proposed work')
+  expect(html).toContain('Team agreed to check tracking'); expect(html).toContain('Web team')
+  expect(html).toContain('rel="noopener noreferrer"'); expect(html).toContain('abcdef12')
+  // Deferred decisions are reconsidered or closed; they cannot be approved or edited directly.
+  for (const label of ['>Adopt as work<', '>Reject<', '>Withdraw<']) expect(html).toContain(label)
+  for (const label of ['>Approve<', '>Edit details<']) expect(html).not.toContain(label)
+  const pending = render([analysisDoc(), decision('draft', 'rejected')])
+  expect(pending).toContain('Complete rejection'); expect(pending).toContain('Rejection not finished')
+  expect(pending).toContain('>Adopt as work<')
+  for (const label of ['>Approve<', '>Edit details<', '>Withdraw<']) expect(pending).not.toContain(label)
+  const proposed = render([analysisDoc(), decision('draft', 'proposed_work')])
+  for (const label of ['>Edit details<', '>Approve<', '>Withdraw<']) expect(proposed).toContain(label)
+})
+
+it('freezes implemented and measured work and explains a missing product action', () => {
+  const measured = render([analysisDoc(), decision('measured', 'proposed_work')])
+  expect(measured).toContain('Result measured'); expect(measured).toContain('Duplicates fell to zero.')
+  expect(measured).not.toContain('Create work'); expect(measured).not.toContain('Update work')
+  const approved = render([analysisDoc(), decision('approved', 'proposed_work')])
+  expect(approved).toContain('Edit to attach action (returns to draft)'); expect(approved).not.toContain('Record implementation')
+  expect(render([analysisDoc(), decision('approved', 'proposed_work', { releaseEvent: '77777777-7777-4777-8777-777777777777' })])).toContain('Record implementation')
+  expect(render([analysisDoc(), decision('implemented', 'proposed_work')])).toContain('Record measured result')
+})
+
+it('keeps legacy manual drafts without AI provenance out of recorded decisions', () => {
+  const legacy = { ...decision('draft', 'proposed_work'), key: 'legacy-key', payload: { title: 'Legacy manual work', rationale: 'Opinion' } } as Document
+  const html = render([analysisDoc(), legacy])
+  expect(html).not.toContain('Recorded decisions'); expect(html).not.toContain('Legacy manual work')
+})
+
+it('links prior team decision evidence to the recorded decisions list, never the campaign report', () => {
+  const doc = analysisDoc()
+  const generation = (doc.payload as { generation: { sources: Array<Record<string, unknown>>; recommendations: Array<{ evidenceIds: string[] }> } }).generation
+  const prior = { id: 'decisions:prior', label: 'Prior team decisions on community recommendations', reference: 'intelligence:recommendation-decisions', observedAt, data: { decisions: [] } }
+  const withPrior = { ...doc, payload: { generation: { ...generation, sources: [...generation.sources, prior],
+    recommendations: [{ ...generation.recommendations[0], evidenceIds: ['campaign:test', 'decisions:prior'] }] } } }
+  const html = render([withPrior, decision('draft', 'proposed_work')])
+  expect(html).toContain('id="recorded-decisions"')
+  expect(html).toContain('<a href="#recorded-decisions" class="underline">Prior team decisions on community recommendations</a>')
+  const withoutList = render([withPrior])
+  expect(withoutList).not.toContain('#recorded-decisions')
+  expect(withoutList).toContain('Prior team decisions on community recommendations (team decision context)')
+  expect(withoutList.split('section=campaigns').length).toBe(html.split('section=campaigns').length)
+})
+
+it('offers lifecycle actions strictly by effective decision state', () => {
+  const ops = (status: Document['status'], disposition: 'proposed_work' | 'deferred' | 'rejected', over = {}) => {
+    const document = decision(status, disposition, over)
+    return recordedDecisionActions({ state: effectiveRecommendationDecisionState(document), payload: document.payload as never }).map(a => a.label)
+  }
+  expect(ops('draft', 'deferred')).toEqual(['Adopt as work', 'Reject', 'Withdraw'])
+  expect(ops('draft', 'rejected')).toEqual(['Complete rejection', 'Adopt as work'])
+  expect(ops('draft', 'proposed_work')).toEqual(['Edit details', 'Approve', 'Reject', 'Withdraw'])
+  expect(ops('approved', 'proposed_work')).toEqual(['Edit to attach action (returns to draft)', 'Withdraw', 'Reject'])
+  expect(ops('approved', 'proposed_work', { releaseEvent: '77777777-7777-4777-8777-777777777777' })).toEqual(['Record implementation', 'Withdraw', 'Reject'])
+  expect(ops('implemented', 'proposed_work')).toEqual(['Record measured result'])
+  for (const status of ['measured', 'dismissed', 'withdrawn'] as const) expect(ops(status, 'proposed_work')).toEqual([])
+})
+
+it('only offers measurement events recorded since implementation', () => {
+  const events = [
+    { id: 'old', product: 'SiteForge', action: 'Measured', purpose: 'measurement' as const, created_at: '2026-10-09T18:59:59.000Z' },
+    { id: 'same', product: 'SiteForge', action: 'Measured', purpose: 'measurement' as const, created_at: observedAt },
+    { id: 'new', product: 'SiteForge', action: 'Measured', purpose: 'measurement' as const, created_at: '2026-10-10T00:00:00.000Z' },
+    { id: 'release', product: 'SiteForge', action: 'Released', purpose: 'release' as const, created_at: '2026-10-10T00:00:00.000Z' },
+  ]
+  expect(eligibleMeasurements(events, { updated_at: observedAt }).map(e => e.id)).toEqual(['same', 'new'])
+  expect(eligibleMeasurements(events.slice(0, 1), { updated_at: observedAt })).toEqual([])
+})
+
+it('keeps a recorded decision locked and retries only the refresh after a refresh failure', () => {
+  let state = postActionState(idlePostActionState, { type: 'submit' })
+  expect(state).toEqual({ busy: true, refreshPending: false, error: '' })
+  expect(postActionState(state, { type: 'failed', message: 'Nope' })).toEqual({ busy: false, refreshPending: false, error: 'Nope' })
+  state = postActionState(postActionState(state, { type: 'recorded' }), { type: 'refresh_failed' })
+  expect(state).toEqual({ busy: false, refreshPending: true, error: REFRESH_FAILED_MESSAGE })
+  // Neither a resubmission nor an edit can clear a pending refresh.
+  expect(postActionState(state, { type: 'submit' })).toBe(state)
+  expect(postActionState(state, { type: 'reset' })).toBe(state)
+  state = postActionState(state, { type: 'retry_refresh' })
+  expect(state).toMatchObject({ busy: true, refreshPending: true })
+  expect(postActionState(state, { type: 'refresh_failed' })).toMatchObject({ refreshPending: true, busy: false })
+  expect(postActionState(state, { type: 'refreshed' })).toEqual(idlePostActionState)
 })

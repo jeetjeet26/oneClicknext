@@ -51,6 +51,9 @@ p11-platform/supabase/.branches/
 !wordpress-plugin/oneclick-siteforge-runtime/fixtures/v3/*.json
 !wordpress-theme/oneclick-siteforge/acf-json/group_siteforge_*.json
 !wordpress-theme/oneclick-siteforge/theme.json
+# Explicit inert release-pipeline config & policy (no secrets or client data)
+!docs/release-pipeline/environment-matrix.json
+!docs/release-pipeline/real_data_extract_policy.json
 google-credentials.json
 *-credentials.json
 oneclick-*.json

@@ -491,7 +491,7 @@ export function ReviewedRecordsWorkspace({ propertyId, propertyName, mode, initi
         <PropertyPerformance scope={reportScope} />
       ) : tab === 'decisions' ? (
         view && <AIRecommendations reportScope={reportScope} key={propertyId} propertyId={propertyId} propertyName={propertyName}
-          documents={view.documents} canManage={view.canManage} onChanged={reloadRecommendations} />
+          documents={view.documents} events={view.events} canManage={view.canManage} onChanged={reloadRecommendations} />
       ) : (
         view && (
           <>
