@@ -5,7 +5,8 @@ import { clientPortalHref, propertyDestination } from "@/utils/client-portal/nav
 import { ClientProgress } from "./ClientProgress";
 import { FunnelSummary } from "./FunnelSummary";
 import { ClientPortalHeader } from "./ClientPortalHeader";
-import { channelsIn, reportFigures, type ChannelGroup } from "./marketing-channels";
+import { IlsComparisonCard } from "./IlsComparisonCard";
+import { channelsIn, isWebsiteChannel, reportFigures, type ChannelGroup } from "./marketing-channels";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -27,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { getMarketingChannelLabel } from "@/utils/analytics/channel-identity";
+import { buildIlsComparison, IlsComparisonInputError, type IlsComparisonSummary } from "@/utils/analytics/ils-comparison";
 import type { PortalData, ClientReport } from "@/utils/client-portal/contracts";
 const count = (n: number) =>
   n.toLocaleString("en-US", { maximumFractionDigits: 1 });
@@ -46,8 +48,10 @@ const date = (s: string) =>
     timeZone: "UTC",
   });
 const defaultBrand = "P11";
+/** Blank text counts as not supplied, so it never replaces a real value. */
+const nonBlank = (value?: string | null) => (typeof value === "string" && value.trim() ? value.trim() : null);
 /** The agency name clients see. P11 stands in when no agency brand is supplied. */
-const displayBrand = (brandName?: string | null) => brandName?.trim() || defaultBrand;
+export const displayBrand = (brandName?: string | null) => nonBlank(brandName) ?? defaultBrand;
 export const pageTitles = (brand = defaultBrand): Record<string, { title: string; description: string }> => ({
   overview: {
     title: "Your properties at a glance",
@@ -369,14 +373,18 @@ export function Trend({ data }: { data: PortalData }) {
 const hasCoverageGap = (row: PortalData["coverage"][number]) =>
   !row.sources?.length || row.sources.some((source) => source.days < row.requestedDays);
 
+/** Partial marketing records can support "at least this much", but they cannot support "none". */
+const hasPartialMarketing = (data: PortalData) => {
+  const rows = data.coverage ?? [];
+  return !rows.length || rows.some(hasCoverageGap) || !!data.incompleteMarketingRows;
+};
+
 /** What the ad platforms actually reported. A null means unknown, which is never the same as zero. */
 function marketingFigures(data: PortalData) {
-  const rows = data.coverage ?? [];
   const ads = channelsIn(data, "ads");
   const analytics = channelsIn(data, "website");
-  const partial = !rows.length || rows.some(hasCoverageGap) || !!data.incompleteMarketingRows;
+  const partial = hasPartialMarketing(data);
   const total = (values: number[]) => values.reduce((sum, value) => sum + value, 0);
-  // Partial records can support "at least this much", but they cannot support "none".
   const known = (value: number | null) => (value === null || (value === 0 && partial) ? null : value);
   const reported = data.hasMarketingData && ads.length > 0;
   return {
@@ -391,6 +399,68 @@ function marketingFigures(data: PortalData) {
     // Google Analytics stores its sessions in the impressions column.
     websiteSessions: analytics.length ? known(total(analytics.map((c) => c.impressions))) : null,
   };
+}
+
+/**
+ * Compares listing sites with paid media using acquisition sources only. `funnel.sources` records where
+ * someone made contact, not what brought them in, so it is never used here. Returns null when there is
+ * nothing trustworthy to compare: older data saved without acquisition sources, or packages that could
+ * not be read. An empty list is different. It confirms there are none.
+ */
+export function portalIlsComparison(data: PortalData): IlsComparisonSummary | null {
+  const attributedSources = data.funnel?.attributedSources;
+  const ilsPackages = data.ilsPackages;
+  if (!Array.isArray(attributedSources) || !Array.isArray(ilsPackages)) return null;
+  const rows = data.coverage ?? [];
+  const missingRequiredCoverage = !rows.length || rows.some((row) => !row.sources?.length) || !!data.incompleteMarketingRows;
+  const partial = hasPartialMarketing(data);
+  const scope = data.outcomeScope;
+  try {
+    const summary = buildIlsComparison({
+      outcomeScope: tracksLeases(scope) ? "rental" : scope === "for_sale" ? "for_sale" : "other",
+      periodDays: data.period.days,
+      ilsPackages: ilsPackages.map(({ source, label, periodSpend }) => ({ source, label, periodSpend })),
+      paidChannels: channelsIn(data, "ads").map(({ channel, spend, clicks, impressions }) => ({
+        channel,
+        spend: spend === 0 && partial ? null : spend,
+        clicks,
+        impressions,
+      })),
+      outcomesBySource: attributedSources.map(({ attributed, ...row }) => ({
+        ...row,
+        // Never sent as "verified": the engine still rejects contact points and placeholder names.
+        attributionStatus: attributed ? undefined : ("unattributed" as const),
+      })),
+      coverage: rows
+        .filter((row) => row.requestedDays >= 1)
+        .flatMap((row) =>
+          (row.sources ?? [])
+            .filter((source) => !isWebsiteChannel(source.channel))
+            .map((source) => ({
+              channel: source.channel,
+              expectedDays: row.requestedDays,
+              observedDays: source.days,
+              previousObservedDays: source.previousDays,
+            })),
+        ),
+    });
+    if (!summary.rows.length && !summary.totalOutcomes && !summary.excludedNonLeadSources.length) return null;
+    // Package spend arrives already matched to its active dates, so the engine cannot tell it was prorated.
+    const disclosed =
+      ilsPackages.some((p) => p.prorated) && !summary.ilsSpendProrated ? { ...summary, ilsSpendProrated: true } : summary;
+    return missingRequiredCoverage && !disclosed.headlineComparisonHeld
+      ? {
+          ...disclosed,
+          headlineComparisonHeld: true,
+          holdReason: data.incompleteMarketingRows
+            ? "Comparison held because some marketing records for this period are incomplete."
+            : "Comparison held because marketing source coverage is missing for this period.",
+        }
+      : disclosed;
+  } catch (error) {
+    if (error instanceof IlsComparisonInputError) return null;
+    throw error;
+  }
 }
 
 export type BriefingItem = { label: string; value?: string; note?: string };
@@ -710,11 +780,14 @@ export function CoveragePanel({ data, brandName }: { data: PortalData; brandName
 }
 
 /** P11's own tagline stays with P11. An agency's portal carries only a plain description. */
-export function PortalFooter({ updatedAt, brandName }: { updatedAt: string; brandName?: string | null }) {
+export function portalTagline(brandName?: string | null) {
   const brand = displayBrand(brandName);
+  return brand === defaultBrand ? "P11 · Real estate marketing. Amplified." : `${brand} · Real estate marketing`;
+}
+export function PortalFooter({ updatedAt, brandName }: { updatedAt: string; brandName?: string | null }) {
   return (
     <footer className="portal-footer">
-      <span>{brand === defaultBrand ? "P11 · Real estate marketing. Amplified." : `${brand} · Real estate marketing`}</span>
+      <span>{portalTagline(brandName)}</span>
       <span>
         Page loaded{" "}
         {new Date(updatedAt).toLocaleTimeString("en-US", {
@@ -729,8 +802,8 @@ export function PortalFooter({ updatedAt, brandName }: { updatedAt: string; bran
 export function ClientPortal({
   view,
   products,
-  brandName,
-  brandLogoUrl,
+  brandName: initialBrandName,
+  brandLogoUrl: initialBrandLogoUrl,
 }: {
   view: string;
   products: PortalProduct[];
@@ -739,7 +812,6 @@ export function ClientPortal({
   /** Agency logo: an https address or a path on this site. */
   brandLogoUrl?: string | null;
 }) {
-  const brand = displayBrand(brandName);
   const params = useSearchParams(),
     path = usePathname(),
     router = useRouter(),
@@ -762,6 +834,10 @@ export function ClientPortal({
     data = loading ? null : response.data,
     error = !loading ? response.error : "",
     selectedReport = selection?.key === requestKey ? selection.report : null;
+  // The page supplies branding for the first paint. Loaded results carry the current values.
+  const brandName = nonBlank(data?.brandName) ?? nonBlank(initialBrandName),
+    brandLogoUrl = nonBlank(data?.brandLogoUrl) ?? nonBlank(initialBrandLogoUrl),
+    brand = displayBrand(brandName);
   const setSelectedReport = (report: ClientReport | null) =>
     setSelection(report ? { key: requestKey, report } : null);
   useEffect(() => {
@@ -803,6 +879,7 @@ export function ClientPortal({
   const hasReports = shared.includes("reporting");
   const hasChat = (id:string) => id ? !!data?.chatbotProperties?.includes(id) : !!data?.hasLumaLeasing;
   const ads = data && marketingFigures(data);
+  const ilsSummary = data && hasReports && view === "performance" ? portalIlsComparison(data) : null;
   const showPeriod = hasReports && (view === "overview" || view === "performance");
   const available = portalProducts.filter(p => shared.includes(p.id) && (p.id !== "lumaleasing" || hasChat(property)));
   return (
@@ -1010,6 +1087,7 @@ export function ClientPortal({
                       <ChannelOverview data={data} />
                     </div>
                   )}
+                  {ilsSummary && <IlsComparisonCard summary={ilsSummary} className="mt-6" />}
                   {hasReports && view === "overview" && <section className="console-panel mt-6 flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6"><div><h2 className="text-lg font-semibold">Understand your results</h2><p className="mt-1 text-sm text-slate-600">See trends, data coverage and reviewed next steps.</p></div><div className="flex flex-wrap gap-3"><Link className="console-action-primary" href={target('/client/performance')}>View results</Link><Link className="console-action" href={target('/client/insights')}>What changed?</Link></div></section>}
                   {["overview", "properties"].includes(view) && (
                     <section className="mt-6 console-panel">

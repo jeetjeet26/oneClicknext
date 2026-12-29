@@ -160,7 +160,7 @@ export function IlsComparisonCard({ summary, className = "" }: { summary: IlsCom
         <div className="space-y-1 border-t border-slate-100 px-5 py-4 text-xs leading-5 text-slate-600 sm:px-6">
           {summary.ilsSpendProrated && (
             <p>
-              {`Listing site costs prorated from monthly packages to ${summary.periodDays} ${summary.periodDays === 1 ? "day" : "days"}`}
+              {`Listing site costs prorated from monthly packages to ${summary.periodDays} ${summary.periodDays === 1 ? "day" : "days"}, counting only the days each package was active`}
             </p>
           )}
           {summary.rows.length > 0 && (

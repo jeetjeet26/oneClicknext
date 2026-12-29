@@ -59,9 +59,14 @@ export default async function ClientPage({
       }
     >
       {section[0] === "conversations" ? (
-        <ClientConversations />
+        <ClientConversations brandName={scope.brandName} brandLogoUrl={scope.brandLogoUrl} />
       ) : (
-        <ClientPortal view={section[0] ?? "overview"} products={visibleProducts(scope)} />
+        <ClientPortal
+          view={section[0] ?? "overview"}
+          products={visibleProducts(scope)}
+          brandName={scope.brandName}
+          brandLogoUrl={scope.brandLogoUrl}
+        />
       )}
     </Suspense>
   );

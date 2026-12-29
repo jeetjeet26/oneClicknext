@@ -11,6 +11,7 @@ import {
   MessageSquare,
   RefreshCw,
 } from "lucide-react";
+import { displayBrand, portalTagline } from "./ClientPortal";
 import { ClientPortalHeader } from "./ClientPortalHeader";
 import type { ClientConversationsData } from "@/utils/client-portal/conversation-contracts";
 
@@ -66,7 +67,30 @@ function useConversations(query: string | null, revision: number) {
   };
 }
 
-export function ClientConversations() {
+/** Shown when none of the client's properties has a chatbot. */
+export function NoChatbotNotice({ brandName }: { brandName?: string | null }) {
+  return (
+    <section className="console-panel console-empty">
+      <MessageSquare size={32} />
+      <h2>No chatbot conversations yet</h2>
+      <p>
+        LumaLeasing is not configured for your assigned properties. Your{" "}
+        {displayBrand(brandName)} team can help.
+      </p>
+    </section>
+  );
+}
+
+export function ClientConversations({
+  brandName,
+  brandLogoUrl,
+}: {
+  /** Agency name shown in place of P11 branding. */
+  brandName?: string | null;
+  /** Agency logo: an https address or a path on this site. */
+  brandLogoUrl?: string | null;
+}) {
+  const brand = displayBrand(brandName);
   const params = useSearchParams(),
     router = useRouter();
   const property = params.get("propertyId") ?? "",
@@ -128,6 +152,8 @@ export function ClientConversations() {
         Skip to content
       </a>
       <ClientPortalHeader
+        brandName={brandName}
+        brandLogoUrl={brandLogoUrl}
         products={data?.products ?? []}
         view="conversations"
         name={data?.name}
@@ -212,7 +238,7 @@ export function ClientConversations() {
           </div>
         </div>
         <p className="mb-6 text-sm text-slate-600">
-          Read-only chat history. Your P11 team manages replies and chatbot
+          Read-only chat history. Your {brand} team manages replies and chatbot
           settings.
         </p>
         {currentProperty && !currentProperty.active && (
@@ -233,14 +259,7 @@ export function ClientConversations() {
           </section>
         )}
         {data && !data.properties.length && (
-          <section className="console-panel console-empty">
-            <MessageSquare size={32} />
-            <h2>No chatbot conversations yet</h2>
-            <p>
-              LumaLeasing is not configured for your assigned properties. Your
-              P11 team can help.
-            </p>
-          </section>
+          <NoChatbotNotice brandName={brandName} />
         )}
         {data && !!data.properties.length && (
           <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.6fr)]">
@@ -467,7 +486,7 @@ export function ClientConversations() {
           </div>
         )}
         <footer className="portal-footer">
-          <span>P11 · Real estate marketing. Amplified.</span>
+          <span>{portalTagline(brandName)}</span>
           <span>
             Conversations are available only for your assigned chatbot
             properties.

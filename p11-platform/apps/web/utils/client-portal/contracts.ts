@@ -85,6 +85,8 @@ export type PortalScope = {
   orgId: string;
   revision: number;
   properties: PortalProperty[];
+  brandName?: string | null;
+  brandLogoUrl?: string | null;
 };
 export type Totals = {
   spend: number | null;
@@ -145,6 +147,16 @@ export type PortalData = {
   comparison: BiReport["comparison"];
   coverage: ReturnType<typeof propertyCoverage>[];
   goals: (Goal & { propertyName: string })[];
+  brandName?: string | null;
+  brandLogoUrl?: string | null;
+  /** Undefined only when the package read failed or was incomplete; [] when confirmed empty. */
+  ilsPackages?: {
+    source: string;
+    label: string;
+    periodSpend: number | null;
+    monthlySpend: number | null;
+    prorated: boolean;
+  }[];
 };
 export type AccessAccount = {
   products?: PortalProduct[];

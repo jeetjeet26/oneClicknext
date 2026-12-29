@@ -3,10 +3,11 @@
  * Sends a manual message to a lead via SMS or Email
  */
 
+import { randomUUID } from 'node:crypto'
 import { createClient } from '@/utils/supabase/server'
 import { createServiceClient } from '@/utils/supabase/admin'
 import { NextRequest, NextResponse } from 'next/server'
-import { sendMessage, replaceTemplateVariables, type TemplateVariables } from '@/utils/services/messaging'
+import { sendMessage, replaceTemplateVariables, type MessageResult, type TemplateVariables } from '@/utils/services/messaging'
 import { validatePropertyAccess } from '@/utils/services/auth-guard'
 import {
   badRequest,
@@ -16,6 +17,31 @@ import {
   unauthorized,
 } from '@/utils/services/api-helpers'
 import { createRequestContext } from '@/utils/services/request-context'
+import {
+  beginSmsOutboundAttempt,
+  finishSmsOutboundAttempt,
+  type SmsAttemptOutcome,
+} from '@/utils/services/sms-ledger'
+
+const SMS_UNCONFIRMED = 'SMS acceptance was not confirmed. Review delivery before retrying.'
+
+function validProviderId(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
+}
+
+// Fail closed: only a provider id proves acceptance and only an explicit
+// 'not_sent' proves nothing left. Everything else may have reached the
+// provider and stays 'uncertain', so a reply from this prospect is never
+// routed to a different community on a guess.
+function smsAttemptOutcome(result: MessageResult): SmsAttemptOutcome {
+  if (result.success && validProviderId(result.messageId)) return 'accepted'
+  if (!result.success && result.deliveryCertainty === 'not_sent') return 'failed'
+  return 'uncertain'
+}
+
+function smsUnavailable(error: string, headers: Record<string, string>) {
+  return NextResponse.json({ error }, { status: 503, headers })
+}
 
 type LeadWithProperty = {
   id: string
@@ -26,6 +52,34 @@ type LeadWithProperty = {
   phone: string | null
   status: string | null
   properties: { id: string; name: string } | { id: string; name: string }[] | null
+}
+
+type ServiceClient = ReturnType<typeof createServiceClient>
+
+async function findOrCreateConversation(
+  supabase: ServiceClient,
+  lead: { id: string; property_id: string },
+  channel: string,
+): Promise<string> {
+  const { data: existingConv } = await supabase
+    .from('conversations')
+    .select('id')
+    .eq('lead_id', lead.id)
+    .eq('property_id', lead.property_id)
+    .eq('channel', channel)
+    .single()
+  if (existingConv) return existingConv.id
+
+  const { data: newConv } = await supabase
+    .from('conversations')
+    .insert({
+      lead_id: lead.id,
+      property_id: lead.property_id,
+      channel,
+    })
+    .select('id')
+    .single()
+  return newConv?.id || ''
 }
 
 function getLeadPropertyName(lead: LeadWithProperty): string {
@@ -81,6 +135,7 @@ export async function POST(
       ctx.logSuccess(404, { reason: 'property_not_found', leadId })
       return notFound('Property', ctx.responseHeaders)
     }
+    const leadRef = { id: lead.id, property_id: lead.property_id }
 
     const access = await validatePropertyAccess(user.id, lead.property_id)
     if (!access.authorized) {
@@ -132,55 +187,129 @@ export async function POST(
       )
     }
 
-    // Send message
-    const result = await sendMessage({
+    const propertyName = getLeadPropertyName(lead as LeadWithProperty)
+    const outgoing = {
       to: recipient,
       channel,
       body: messageBody,
-      subject: messageSubject || `Message from ${getLeadPropertyName(lead as LeadWithProperty)}`,
-      propertyName: getLeadPropertyName(lead as LeadWithProperty),
-    })
+      subject: messageSubject || `Message from ${propertyName}`,
+      propertyName,
+    }
 
-    if (!result.success) {
-      ctx.logError(500, result.error || 'Failed to send message', {
+    let result: MessageResult
+    let smsOutcome: SmsAttemptOutcome | null = null
+    let smsProviderId: string | null = null
+    if (channel === 'sms') {
+      // SMS uses the configured sender explicitly so the reply ledger records
+      // the exact number the prospect will answer.
+      const smsSender = process.env.TELNYX_PHONE_NUMBER?.trim() || ''
+      if (!smsSender) {
+        ctx.logError(503, 'SMS sender is not configured', { operation: 'send_message', channel, leadId })
+        return smsUnavailable('SMS sender is not configured', ctx.responseHeaders)
+      }
+
+      // Record intent before transport so a racing reply is never routed to
+      // another community while this send is in flight.
+      const dispatchId = randomUUID()
+      try {
+        const begun = await beginSmsOutboundAttempt({
+          dispatchId,
+          propertyId: lead.property_id,
+          leadId: lead.id,
+          sender: smsSender,
+          recipient,
+          sourceKind: 'manual_sms',
+        }, supabase)
+        if (begun.error) throw new Error(begun.error.message || 'SMS ledger intent failed')
+      } catch (ledgerError) {
+        ctx.logError(503, ledgerError, { operation: 'begin_sms_outbound_attempt', leadId })
+        return smsUnavailable('SMS could not be recorded. Nothing was sent; try again.', ctx.responseHeaders)
+      }
+
+      let outcome: SmsAttemptOutcome
+      try {
+        result = await sendMessage({ ...outgoing, from: smsSender })
+        outcome = smsAttemptOutcome(result)
+      } catch (sendError) {
+        result = {
+          success: false,
+          error: sendError instanceof Error ? sendError.message : 'Failed to send message',
+          channel: 'sms',
+        }
+        outcome = 'uncertain'
+      }
+      smsOutcome = outcome
+      const providerId = outcome === 'accepted' ? validProviderId(result.messageId) : null
+      smsProviderId = providerId
+
+      // An accepted send is logged first so the ledger row can link the exact
+      // assistant message; an unlinked assistant SMS blocks reply routing for
+      // this prospect forever. Logging failures never skip settlement.
+      let loggedMessageId: string | null = null
+      if (outcome === 'accepted') {
+        try {
+          const conversationId = await findOrCreateConversation(supabase, leadRef, channel)
+          if (conversationId) {
+            const { data: logged, error: logError } = await supabase
+              .from('messages')
+              .insert({ conversation_id: conversationId, role: 'assistant', content: messageBody })
+              .select('id')
+              .single()
+            if (logError) throw new Error(logError.message || 'Message log failed')
+            loggedMessageId = typeof logged?.id === 'string' && logged.id ? logged.id : null
+          }
+        } catch (logError) {
+          ctx.logError(500, logError, { operation: 'log_sms_message', leadId })
+          loggedMessageId = null
+        }
+      }
+
+      const settle = (messageId: string | null) => finishSmsOutboundAttempt({
+        dispatchId,
+        state: outcome,
+        providerId,
+        messageId,
+      }, supabase)
+      try {
+        let finished = await settle(loggedMessageId)
+        if (finished.error && loggedMessageId) {
+          // Linking was refused (e.g. the conversation belongs elsewhere):
+          // still record the provider-confirmed acceptance. The unlinked
+          // message keeps blocking other communities, which fails closed.
+          ctx.logError(500, finished.error.message || 'SMS ledger link failed', {
+            operation: 'finish_sms_outbound_attempt', leadId, outcome,
+          })
+          finished = await settle(null)
+        }
+        if (finished.error) throw new Error(finished.error.message || 'SMS ledger settle failed')
+      } catch (ledgerError) {
+        // The attempt stays 'attempting', which quarantines ambiguous replies.
+        ctx.logError(500, ledgerError, { operation: 'finish_sms_outbound_attempt', leadId, outcome })
+      }
+    } else {
+      result = await sendMessage(outgoing)
+    }
+
+    if (!result.success || (channel === 'sms' && smsOutcome !== 'accepted')) {
+      const failure = result.success ? SMS_UNCONFIRMED : (result.error || 'Failed to send message')
+      ctx.logError(500, failure, {
         operation: 'send_message',
         channel,
         leadId,
       })
-      return serverError(result.error || 'Failed to send message', ctx.responseHeaders)
+      return serverError(failure, ctx.responseHeaders)
     }
 
-    // Log to conversation
-    let conversationId: string
-
-    const { data: existingConv } = await supabase
-      .from('conversations')
-      .select('id')
-      .eq('lead_id', lead.id)
-      .eq('channel', channel)
-      .single()
-
-    if (existingConv) {
-      conversationId = existingConv.id
-    } else {
-      const { data: newConv } = await supabase
-        .from('conversations')
-        .insert({
-          lead_id: lead.id,
-          property_id: lead.property_id,
-          channel,
+    if (channel === 'email') {
+      // Log to conversation
+      const conversationId = await findOrCreateConversation(supabase, leadRef, channel)
+      if (conversationId) {
+        await supabase.from('messages').insert({
+          conversation_id: conversationId,
+          role: 'assistant',
+          content: messageBody,
         })
-        .select('id')
-        .single()
-      conversationId = newConv?.id || ''
-    }
-
-    if (conversationId) {
-      await supabase.from('messages').insert({
-        conversation_id: conversationId,
-        role: 'assistant',
-        content: messageBody,
-      })
+      }
     }
 
     // Update lead
@@ -193,12 +322,13 @@ export async function POST(
       })
       .eq('id', lead.id)
 
-    ctx.logSuccess(200, { leadId, channel, messageId: result.messageId || null })
+    const responseMessageId = channel === 'sms' ? smsProviderId : result.messageId
+    ctx.logSuccess(200, { leadId, channel, messageId: responseMessageId || null })
 
     return NextResponse.json(
       {
         success: true,
-        messageId: result.messageId,
+        messageId: responseMessageId,
         channel,
       },
       { headers: ctx.responseHeaders }

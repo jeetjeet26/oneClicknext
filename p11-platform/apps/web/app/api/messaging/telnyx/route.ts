@@ -1,6 +1,7 @@
-import { createPublicKey, verify } from 'node:crypto'
+import { createHash, createPublicKey, verify } from 'node:crypto'
 import { z } from 'zod'
 import { createServiceClient } from '@/utils/supabase/admin'
+import { recordInboundSmsReply } from '@/utils/services/sms-ledger'
 
 export const runtime = 'nodejs'
 const phone = z.object({ phone_number: z.string().regex(/^\+[1-9]\d{7,14}$/) })
@@ -9,7 +10,10 @@ const incoming = z.object({
   to: z.array(phone).min(1).max(20),
   text: z.string().nullish(),
   autoresponse_type: z.string().nullish(),
+  id: z.string().nullish(),
+  received_at: z.string().nullish(),
 })
+const replyStates = new Set(['routed', 'quarantined', 'replayed'])
 const stopWords = new Set(['STOP','STOPALL','STOP ALL','UNSUBSCRIBE','CANCEL','END','QUIT','REVOKE','OPT OUT'])
 
 export async function POST(request: Request) {
@@ -53,12 +57,35 @@ export async function POST(request: Request) {
   const parsed = incoming.safeParse(event.payload)
   if (!parsed.success) return new Response(null, {status: 400})
   const {from, to, text, autoresponse_type} = parsed.data
+  // Any database failure, thrown or returned, asks Telnyx to redeliver.
   if (autoresponse_type?.toUpperCase() === 'STOP' || stopWords.has(text?.trim().toUpperCase() ?? '')) {
-    const db = createServiceClient()
-    for (const sender of to) {
-      const result = await db.rpc('record_workflow_sms_optout', {p_sender:sender.phone_number, p_recipient:from.phone_number})
-      if (result.error) return new Response(null, {status: 503})
-    }
+    try {
+      const db = createServiceClient()
+      for (const sender of new Set(to.map(t => t.phone_number))) {
+        const result = await db.rpc('record_workflow_sms_optout', {p_sender:sender, p_recipient:from.phone_number})
+        if (result.error) return new Response(null, {status: 503})
+      }
+    } catch { return new Response(null, {status: 503}) }
+    return new Response(null, {status: 204})
   }
-  return new Response(null, {status: 204})
+  // One inbound message is one reply, however many of our numbers it reached.
+  // Prefer the provider message id (stable across webhook redeliveries) over
+  // the envelope id; without either, hash only the semantic content.
+  const senders = [...new Set(to.map(t => t.phone_number))].sort()
+  const messageId = parsed.data.id?.trim()
+    || (typeof event.id === 'string' ? event.id.trim() : '')
+    || createHash('sha256').update(JSON.stringify([
+      'telnyx_inbound_fallback_v1', from.phone_number, senders, text ?? '', parsed.data.received_at ?? '',
+    ])).digest('hex')
+  let result: Awaited<ReturnType<typeof recordInboundSmsReply>>
+  try {
+    result = await recordInboundSmsReply({
+      senders, recipient: from.phone_number, messageId, text: text ?? '',
+    }, createServiceClient())
+  } catch { return new Response(null, {status: 503}) }
+  const state = (result.data as {state?: unknown} | null)?.state
+  if (result.error || !result.data || typeof state !== 'string') return new Response(null, {status: 503})
+  if (state === 'invalid') return new Response(null, {status: 400})
+  if (replyStates.has(state)) return new Response(null, {status: 204})
+  return new Response(null, {status: 503})
 }

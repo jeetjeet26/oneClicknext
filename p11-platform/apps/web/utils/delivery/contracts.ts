@@ -265,6 +265,14 @@ export type Funnel = {
     Funnel,
     "inquiries" | "booked" | "attended" | "applications" | "leases"
   >)[];
+  // Marketing attribution (leads.attribution->>'source'), never the capture
+  // surface. Absent on snapshots published before attribution was recorded.
+  attributedSources?: ({
+    source: string;
+    attributed: boolean;
+    contracts?: number;
+    closings?: number;
+  } & Pick<Funnel, "inquiries" | "booked" | "attended" | "applications" | "leases">)[];
   campaigns?: { captureSource: string; source: string | null; medium: string | null; campaign: string | null; inquiries: number; booked: number }[];
   bookingCampaigns?: { source: string | null; medium: string | null; campaign: string | null; bookings: number }[];
   reportedRecords: number;

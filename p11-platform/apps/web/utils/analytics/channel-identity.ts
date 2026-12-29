@@ -24,7 +24,9 @@ export function normalizeMarketingChannelId(channel: string | null | undefined):
   if (!normalized) {
     return 'unknown'
   }
-  return MARKETING_CHANNEL_ALIASES[normalized] || normalized
+  // Own-property lookup: inherited keys such as 'constructor' or '__proto__'
+  // must never resolve to Object.prototype members.
+  return Object.hasOwn(MARKETING_CHANNEL_ALIASES, normalized) ? MARKETING_CHANNEL_ALIASES[normalized] : normalized
 }
 
 // Provider APIs and saved account pickers use different display formats for
@@ -81,5 +83,7 @@ export function getMarketingChannelLabel(channel: string | null | undefined): st
     newhomesource: 'NewHomeSource',
     unknown: 'Unknown',
   }
-  return labels[normalized] || normalized.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase())
+  return Object.hasOwn(labels, normalized)
+    ? labels[normalized]
+    : normalized.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase())
 }

@@ -6,7 +6,7 @@ import type { ClientReport, PortalData } from '@/utils/client-portal/contracts'
 import type { Funnel } from '@/utils/delivery/contracts'
 import {
   ChannelOverview, ClientPortal, CoveragePanel, ExecutiveBriefing, PortalFooter, ReportDialog, Trend,
-  executiveBriefing, pageTitles, reportCsv, reportFilename, trendSeries,
+  executiveBriefing, pageTitles, portalIlsComparison, reportCsv, reportFilename, trendSeries,
 } from './ClientPortal'
 
 vi.mock('next/navigation', () => ({
@@ -15,6 +15,19 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }))
 vi.mock('@/app/auth/actions', () => ({ signOut: async () => {} }))
+/** Static rendering never runs effects, so a test can stand in for the portal's finished request here. */
+const request = vi.hoisted(() => ({ response: null as unknown }))
+vi.mock('react', async original => {
+  const react = await original<typeof import('react')>()
+  return {
+    ...react,
+    useState: (initial: unknown) => {
+      const response = initial === null ? request.response : null
+      if (response) request.response = null
+      return react.useState(response ?? initial)
+    },
+  }
+})
 
 const funnel: Funnel = {
   definition: 'inquiry-cohort-v2', start: '2026-11-28', end: '2026-12-27',
@@ -340,6 +353,181 @@ describe('saved reports', () => {
   })
 })
 
+type Attributed = NonNullable<Funnel['attributedSources']>[number]
+const source = (name: string, attributed: boolean, change: Partial<Attributed> = {}): Attributed => ({
+  source: name, attributed, inquiries: 0, booked: 0, attended: 0, applications: 0, leases: 0, ...change,
+})
+const listing = { source: 'apartments_com', label: 'Apartments.com Gold', periodSpend: 291.67, monthlySpend: 1250, prorated: true }
+const week = { ...coverage(7), requestedDays: 7, sources: [{ channel: 'google_ads', days: 7, previousDays: 7, latestDate: '2026-12-27' }] }
+const compared = (change: Partial<PortalData> = {}) => portal({
+  period: { start: '2026-12-21', end: '2026-12-27', days: 7 }, coverage: [week], ilsPackages: [listing],
+  funnel: {
+    ...funnel,
+    // Contact points, which must never be mistaken for acquisition sources.
+    sources: [{ source: 'zillow', inquiries: 99, booked: 99, attended: 0, applications: 0, leases: 99 }],
+    attributedSources: [
+      source('google_ads', true, { inquiries: 20, booked: 8, leases: 2 }),
+      source('apartments_com', true, { inquiries: 10, booked: 4, leases: 2 }),
+      source('unknown', false, { inquiries: 5, booked: 1, leases: 1 }),
+    ],
+  },
+  ...change,
+})
+const loaded = (view: string, data: PortalData, brand: { brandName?: string; brandLogoUrl?: string } = {}) => {
+  const properties = [{ id: 'a', name: 'Harbor House', address: { street: null, city: null, state: null, zip: null } }]
+  request.response = { key: JSON.stringify(['', '30', '0', 0]), data: { ...data, properties }, error: '' }
+  return load(renderToStaticMarkup(createElement(ClientPortal, { view, products: ['reporting'], ...brand })))
+}
+const card = 'section[aria-label="Listing sites compared with paid media"]'
+
+describe('listing sites compared with paid media', () => {
+  const withSources = (attributedSources: Attributed[], change: Partial<PortalData> = {}) =>
+    portalIlsComparison(compared({ funnel: { ...funnel, attributedSources }, ...change }))
+
+  it('works out unit costs from acquisition sources and prorated package spend', () => {
+    const summary = portalIlsComparison(compared())!
+    expect(summary.rows.map(row => [row.key, row.category, row.spend, row.costPerInquiry, row.costPerTour, row.costPerOutcome])).toEqual([
+      ['google_ads', 'paid_media', 5200, 260, 650, 2600],
+      ['apartments_com', 'ils', 291.67, 29.17, 72.92, 145.84],
+      ['unknown', 'organic_or_other', null, null, null, null],
+    ])
+    expect(summary).toMatchObject({
+      outcomeScope: 'rental', periodDays: 7, ilsSpendProrated: true, headlineComparisonHeld: false,
+      totalAttributedOutcomes: 4, totalUnattributedOutcomes: 1, verifiedSourceSharePct: 80,
+    })
+  })
+
+  it('shows the card in the performance view only', () => {
+    const $ = loaded('performance', compared())
+    expect($(card)).toHaveLength(1)
+    const text = $(card).text().replace(/\s+/g, ' ')
+    expect(text).toContain('80% of signed leases with a verified source')
+    expect(text).toContain('4 attributed · 1 unknown')
+    expect(text).toContain('Listing site costs prorated from monthly packages to 7 days')
+    expect($(card).find('tbody tr').toArray().map(tr => $(tr).children().toArray().map(cell => $(cell).text())))
+      .toContainEqual(['Apartments.com Gold', '$291.67', '10', '4', '2', '$29.17', '$72.92', '$145.84'])
+    expect(loaded('overview', compared())(card)).toHaveLength(0)
+  })
+
+  it('withholds the card from data saved without acquisition sources', () => {
+    const contact = (name: string) => ({ source: name, inquiries: 9, booked: 4, attended: 2, applications: 1, leases: 3 })
+    const legacy = portal({ funnel: { ...funnel, sources: [contact('apartments_com'), contact('google_ads')] } })
+    expect(portalIlsComparison(legacy)).toBeNull()
+    expect(portalIlsComparison({ ...legacy, ilsPackages: [] })).toBeNull()
+    const $ = loaded('performance', legacy)
+    expect($('h2').text()).toContain('Interest over time')
+    expect($(card)).toHaveLength(0)
+  })
+
+  it('withholds the card without acquisition sources even when packages exist', () => {
+    // These leases are real, so "No recorded outcomes" would be wrong.
+    const contact = { source: 'apartments_com', inquiries: 9, booked: 4, attended: 2, applications: 1, leases: 3 }
+    const legacy = compared({ funnel: { ...funnel, leases: 3, sources: [contact] } })
+    expect(legacy.ilsPackages).toHaveLength(1)
+    expect(portalIlsComparison(legacy)).toBeNull()
+    expect(loaded('performance', legacy)(card)).toHaveLength(0)
+  })
+
+  it('tells packages that could not be read apart from confirmed empty ones', () => {
+    const unread = compared({ ilsPackages: undefined })
+    expect(portalIlsComparison(unread)).toBeNull()
+    expect(loaded('performance', unread)(card)).toHaveLength(0)
+    expect(portalIlsComparison(compared({ ilsPackages: [] }))!.rows.find(row => row.key === 'apartments_com'))
+      .toMatchObject({ spend: null, inquiries: 10, costPerInquiry: null })
+  })
+
+  it('uses the exact spend for the dates a package was active and discloses it', () => {
+    // Active for 12 of 30 days: the period length alone would never reveal the proration.
+    const month = { period: portal().period, coverage: [coverage()] }
+    const partial = compared({ ...month, ilsPackages: [{ ...listing, periodSpend: 500, prorated: true }] })
+    expect(portalIlsComparison(partial)).toMatchObject({ ilsSpendProrated: true, periodDays: 30, headlineComparisonHeld: false })
+    const $ = loaded('performance', partial)
+    expect($(card).find('tbody tr').toArray().map(tr => $(tr).children().toArray().map(cell => $(cell).text())))
+      .toContainEqual(['Apartments.com Gold', '$500', '10', '4', '2', '$50', '$125', '$250'])
+    expect($(card).text()).toContain('prorated from monthly packages to 30 days, counting only the days each package was active')
+    const full = compared({ ...month, ilsPackages: [{ ...listing, periodSpend: 1250, prorated: false }] })
+    expect(portalIlsComparison(full)!.ilsSpendProrated).toBe(false)
+    expect(loaded('performance', full)(card).text()).not.toContain('prorated')
+  })
+
+  it('keeps unknown package spend unknown instead of falling back to the monthly price', () => {
+    const summary = portalIlsComparison(compared({ ilsPackages: [{ ...listing, periodSpend: null }] }))!
+    expect(summary.rows.find(row => row.key === 'apartments_com')).toMatchObject({ spend: null, costPerInquiry: null })
+  })
+
+  it('handles source names that match built-in object properties', () => {
+    for (const name of ['constructor', '__proto__', 'toString']) {
+      const data = compared({ funnel: { ...funnel, attributedSources: [source(name, true, { inquiries: 3, leases: 1 })] } })
+      expect(portalIlsComparison(data)).toMatchObject({ totalOutcomes: 1, totalAttributedOutcomes: 0 })
+      expect(loaded('performance', data)(card)).toHaveLength(1)
+    }
+  })
+
+  it('never counts a contact point or placeholder as a verified source', () => {
+    for (const name of ['website', 'phone', 'not set'])
+      expect(withSources([source(name, true, { inquiries: 4, leases: 2 })]))
+        .toMatchObject({ totalAttributedOutcomes: 0, totalUnattributedOutcomes: 2, verifiedSourceSharePct: 0 })
+    expect(withSources([source('google_ads', false, { leases: 2 })])!.verifiedSourceSharePct).toBe(0)
+  })
+
+  it('treats zero ad spend as unknown only while records are missing', () => {
+    const free = { channels: [{ ...google, spend: 0 }] }
+    const spend = (change: Partial<PortalData>) =>
+      portalIlsComparison(compared({ ...free, ...change }))!.rows.find(row => row.key === 'google_ads')
+    expect(spend({})).toMatchObject({ spend: 0, costPerInquiry: 0 })
+    for (const change of [{ coverage: [] }, { incompleteMarketingRows: 1 }, { coverage: [{ ...week, sources: [{ ...week.sources[0], days: 5 }] }] }])
+      expect(spend(change)).toMatchObject({ spend: null, costPerInquiry: null })
+  })
+
+  it('holds the comparison while marketing records are incomplete', () => {
+    expect(portalIlsComparison(compared({ incompleteMarketingRows: 2 }))).toMatchObject({
+      headlineComparisonHeld: true,
+      holdReason: 'Comparison held because some marketing records for this period are incomplete.',
+    })
+    const gap = (channel: string, days: number, previousDays: number) => ({ ...week, sources: [{ ...week.sources[0], channel, days, previousDays }] })
+    for (const row of [gap('google_ads', 5, 7), gap('google_ads', 7, 5)])
+      expect(portalIlsComparison(compared({ coverage: [row], incompleteMarketingRows: 2 }))!.holdReason).toContain('Google Ads is missing days')
+    // Website analytics is not a lead source, and a row without requested days says nothing.
+    for (const row of [gap('ga4', 1, 0), { ...gap('google_ads', 0, 0), requestedDays: 0 }])
+      expect(portalIlsComparison(compared({ coverage: [row] }))!.headlineComparisonHeld).toBe(false)
+  })
+
+  it('holds the comparison when marketing coverage is missing', () => {
+    const missing = {
+      headlineComparisonHeld: true,
+      holdReason: 'Comparison held because marketing source coverage is missing for this period.',
+    }
+    const unreported = { ...week, propertyId: 'b', propertyName: 'Mill Yard', sources: [] }
+    for (const coverage of [[], [unreported], [week, unreported]])
+      expect(portalIlsComparison(compared({ coverage }))).toMatchObject(missing)
+    expect(loaded('performance', compared({ coverage: [] }))(card).find('[role="status"]').text()).toContain(missing.holdReason)
+    expect(portalIlsComparison(compared({ coverage: [], incompleteMarketingRows: 1 }))!.holdReason).toContain('records for this period are incomplete')
+    const website = { ...week.sources[0], channel: 'ga4', days: 1, previousDays: 0 }
+    expect(portalIlsComparison(compared({ coverage: [{ ...week, sources: [...week.sources, website] }] })))
+      .toMatchObject({ headlineComparisonHeld: false, holdReason: null })
+  })
+
+  it('leaves website analytics out of paid media', () => {
+    const ga4 = { channel: 'ga4', spend: 0, impressions: 900, clicks: 300, conversions: 4, ctr: null }
+    expect(portalIlsComparison(compared({ channels: [google, ga4] }))!.rows.map(row => row.key)).not.toContain('ga4')
+  })
+
+  it('uses the outcome that fits the community', () => {
+    const sold = [source('google_ads', true, { leases: 5, closings: 3 })]
+    expect(withSources(sold, { outcomeScope: 'for_sale' })).toMatchObject({ outcomeLabel: 'Closings', totalOutcomes: 3 })
+    expect(withSources(sold, { outcomeScope: 'commercial_lease' })).toMatchObject({ outcomeLabel: 'Leases', totalOutcomes: 5 })
+    expect(withSources(sold, { outcomeScope: 'mixed' })).toMatchObject({ outcomeLabel: 'Outcomes', totalOutcomes: 8 })
+  })
+
+  it('withholds the card when there is nothing to compare or a figure is invalid', () => {
+    expect(withSources([], { channels: [], ilsPackages: [] })).toBeNull()
+    const invalid = compared({ ilsPackages: [{ ...listing, periodSpend: -1 }] })
+    expect(portalIlsComparison(invalid)).toBeNull()
+    expect(portalIlsComparison(compared({ channels: [{ ...google, spend: -5 }] }))).toBeNull()
+    expect(loaded('performance', invalid)(card)).toHaveLength(0)
+  })
+})
+
 describe('agency branding', () => {
   const quiet = portal({ inquiries: 0, coverage: [coverage(24)] })
   const copy = (brandName?: string) => [
@@ -363,6 +551,28 @@ describe('agency branding', () => {
     })))
     expect(page('/brand/logo.svg')('.console-brand img').attr('src')).toBe('/brand/logo.svg')
     expect(page('javascript:alert(1)')('.console-brand img')).toHaveLength(0)
+  })
+
+  it('uses the branding returned with the results, or the page branding without it', () => {
+    const page = { brandName: 'Northline', brandLogoUrl: '/brand/northline.svg' }
+    const $ = loaded('performance', portal({ brandName: 'Southbank', brandLogoUrl: '/brand/southbank.svg' }), page)
+    expect($('.console-brand strong').text()).toBe('Southbank')
+    expect($('.console-brand img').attr('src')).toBe('/brand/southbank.svg')
+    expect($('.portal-footer').text()).toContain('Southbank · Real estate marketing')
+    expect($.html()).not.toMatch(/Northline|P11/)
+    const kept = loaded('performance', portal({ brandName: null }), page)
+    expect(kept('.console-brand strong').text()).toBe('Northline')
+    expect(kept('.console-brand img').attr('src')).toBe('/brand/northline.svg')
+  })
+
+  it('keeps the page branding when the results return blank values', () => {
+    for (const blank of ['', '   ']) {
+      const $ = loaded('performance', portal({ brandName: blank, brandLogoUrl: blank }), { brandName: 'Northline', brandLogoUrl: '/brand/northline.svg' })
+      expect($('.console-brand strong').text()).toBe('Northline')
+      expect($('.console-brand img').attr('src')).toBe('/brand/northline.svg')
+      expect($('.portal-footer').text()).toContain('Northline · Real estate marketing')
+      expect($.html()).not.toContain('P11')
+    }
   })
 
   it('keeps the P11 wording when no agency is supplied', () => {

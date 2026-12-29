@@ -43,4 +43,24 @@ describe('channel identity normalization', () => {
     expect(normalizeMarketingChannelId('facebook_ads')).toBe('meta_ads')
     expect(getMarketingChannelLabel('ga4')).toBe('Google Analytics')
   })
+
+  it.each(['constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty'])(
+    'never resolves inherited Object members for %s',
+    (key) => {
+      expect(() => normalizeMarketingChannelId(key)).not.toThrow()
+      expect(normalizeMarketingChannelId(key)).toBe(key.toLowerCase())
+      expect(typeof normalizeMarketingChannelId(key)).toBe('string')
+      expect(normalizeMarketingChannelId(` ${key.toUpperCase()} `)).toBe(key.toLowerCase())
+      expect(() => getMarketingChannelLabel(key)).not.toThrow()
+      expect(typeof getMarketingChannelLabel(key)).toBe('string')
+      expect(getMarketingChannelLabel(key)).not.toMatch(/function|\[object/i)
+      expect(normalizeMarketingChannels([key])).toEqual([key.toLowerCase()])
+      expect(() => getMarketingChannelFilterValues([key])).not.toThrow()
+    }
+  )
+  it('labels inherited-name channels by title-casing the raw id', () => {
+    expect(getMarketingChannelLabel('constructor')).toBe('Constructor')
+    expect(getMarketingChannelLabel('__proto__')).toBe('  Proto  ')
+    expect(getMarketingChannelLabel('valueOf')).toBe('Valueof')
+  })
 })

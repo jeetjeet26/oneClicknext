@@ -55,6 +55,210 @@ export function buildPortalTrend(report: BiReport): PortalData["trend"] {
     };
   });
 }
+type AttributedSourceRow = NonNullable<Funnel["attributedSources"]>[number];
+const ATTRIBUTED_METRICS = ["inquiries", "booked", "attended", "applications", "leases"] as const;
+/**
+ * Portfolio attribution. Emitted only when every funnel carries
+ * attributedSources: a legacy or mixed portfolio returns undefined so partial
+ * attribution is never presented as complete.
+ */
+export function sumAttributedSources(funnels: Funnel[]): Funnel["attributedSources"] {
+  if (!funnels.length || !funnels.every((f) => Array.isArray(f.attributedSources))) return undefined;
+  const totals = new Map<string, AttributedSourceRow>();
+  for (const f of funnels) {
+    for (const row of f.attributedSources!) {
+      // Case-insensitive: 'Google_Ads' and 'google_ads' are one source.
+      const source = (row.source ?? "").trim().toLowerCase() || "unattributed";
+      const key = `${row.attributed}:${source}`;
+      let entry = totals.get(key);
+      if (!entry) {
+        entry = { source, attributed: row.attributed, inquiries: 0, booked: 0, attended: 0, applications: 0, leases: 0, contracts: 0, closings: 0 };
+        totals.set(key, entry);
+      }
+      for (const metric of ATTRIBUTED_METRICS) entry[metric] += row[metric] ?? 0;
+      // Contracts and closings stay unknown once any contributing row lacks them.
+      for (const metric of ["contracts", "closings"] as const)
+        entry[metric] = entry[metric] === undefined || row[metric] === undefined ? undefined : entry[metric]! + row[metric]!;
+    }
+  }
+  return [...totals.values()]
+    .map((row) => {
+      const out = { ...row };
+      if (out.contracts === undefined) delete out.contracts;
+      if (out.closings === undefined) delete out.closings;
+      return out;
+    })
+    .sort((a, b) => Number(b.attributed) - Number(a.attributed) || (a.source < b.source ? -1 : a.source > b.source ? 1 : 0));
+}
+export type IlsPackageRow = {
+  id?: string;
+  source: string;
+  label: string;
+  monthly_spend: number | string | null;
+  effective_start: string;
+  effective_end: string | null;
+};
+/** Canonical ILS source key, consistent with ils-comparison's ilsSourceKey. */
+const ilsPackageSource = (value: string) =>
+  normalizeMarketingChannelId((value ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_"));
+const DAY_MS = 86_400_000;
+/** UTC calendar day number for a YYYY-MM-DD date (time parts ignored), or NaN. */
+function utcDay(value: string | null | undefined): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? "");
+  if (!match) return NaN;
+  const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return NaN;
+  return date.getTime() / DAY_MS;
+}
+const PRORATION_DAYS = 30;
+/**
+ * ILS package spend for the reporting period by normalized source. Each
+ * package contributes its monthly spend prorated by the inclusive UTC calendar
+ * days it overlaps the period (a 30-day month equivalent). Spend sums in integer
+ * cents; any overlapping package with unknown (null or invalid) spend keeps the
+ * source's spend unknown rather than reporting $0.
+ */
+export function aggregateIlsPackages(
+  rows: IlsPackageRow[],
+  period: { start: string; end: string },
+): NonNullable<PortalData["ilsPackages"]> {
+  const periodStart = utcDay(period.start);
+  const periodEnd = utcDay(period.end);
+  if (!Number.isFinite(periodStart) || !Number.isFinite(periodEnd) || periodEnd < periodStart) return [];
+  type Total = { label: string; labelStart: number; periodCents: number; monthlyCents: number; known: boolean; prorated: boolean };
+  const totals = new Map<string, Total>();
+  for (const row of rows) {
+    const rowStart = utcDay(row.effective_start);
+    const rowEnd = row.effective_end === null || row.effective_end === undefined ? periodEnd : utcDay(row.effective_end);
+    const source = ilsPackageSource(row.source);
+    const datesValid = Number.isFinite(rowStart) && Number.isFinite(rowEnd);
+    const overlapDays = datesValid ? Math.min(rowEnd, periodEnd) - Math.max(rowStart, periodStart) + 1 : NaN;
+    if (datesValid && overlapDays <= 0) continue;
+    let entry = totals.get(source);
+    if (!entry) {
+      entry = { label: "", labelStart: -Infinity, periodCents: 0, monthlyCents: 0, known: true, prorated: false };
+      totals.set(source, entry);
+    }
+    // The label of the most recently started package wins; ties break on label text.
+    const label = (row.label ?? "").trim();
+    const start = Number.isFinite(rowStart) ? rowStart : -Infinity;
+    if (label && (!entry.label || start > entry.labelStart || (start === entry.labelStart && label < entry.label))) {
+      entry.label = label;
+      entry.labelStart = start;
+    }
+    if (!datesValid) {
+      entry.known = false;
+      continue;
+    }
+    if (overlapDays !== PRORATION_DAYS) entry.prorated = true;
+    const raw = row.monthly_spend;
+    const spend = raw === null || raw === undefined || (typeof raw === "string" && raw.trim() === "") ? NaN : Number(raw);
+    if (!Number.isFinite(spend) || spend < 0) {
+      entry.known = false;
+      continue;
+    }
+    const monthlyCents = Math.round(spend * 100);
+    const proratedCents = overlapDays === PRORATION_DAYS ? monthlyCents : Math.round((monthlyCents * overlapDays) / PRORATION_DAYS);
+    const nextPeriod = entry.periodCents + proratedCents;
+    const nextMonthly = entry.monthlyCents + monthlyCents;
+    if (!Number.isSafeInteger(monthlyCents) || !Number.isSafeInteger(proratedCents) || !Number.isSafeInteger(nextPeriod) || !Number.isSafeInteger(nextMonthly)) {
+      entry.known = false;
+      continue;
+    }
+    entry.periodCents = nextPeriod;
+    entry.monthlyCents = nextMonthly;
+  }
+  return [...totals.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([source, t]) => ({
+      source,
+      label: t.label || source,
+      periodSpend: t.known ? t.periodCents / 100 : null,
+      monthlySpend: t.known ? t.monthlyCents / 100 : null,
+      prorated: t.prorated,
+    }));
+}
+type IlsPage = { data: (IlsPackageRow & { id: string })[] | null; error: unknown; count?: number | null };
+type IlsPackagesQuery = {
+  eq: (column: string, value: string) => IlsPackagesQuery;
+  in: (column: string, values: string[]) => IlsPackagesQuery;
+  lte: (column: string, value: string) => IlsPackagesQuery;
+  or: (filter: string) => IlsPackagesQuery;
+  order: (column: string, options: { ascending: boolean }) => IlsPackagesQuery;
+  range: (from: number, to: number) => PromiseLike<IlsPage>;
+};
+type IlsPackagesDb = {
+  from: (table: "community_ils_packages") => {
+    select: (columns: string, options?: { count: "exact" }) => IlsPackagesQuery;
+  };
+};
+export const ILS_PACKAGE_PAGE_SIZE = 500;
+const ILS_PACKAGE_COLUMNS = "id,source,label,monthly_spend,effective_start,effective_end";
+/**
+ * Packages overlapping [start, end] for the selected communities, read in
+ * id-ordered pages and verified against the exact count. A failed, truncated
+ * or inconsistent read returns undefined (spend unavailable) rather than a
+ * partial or empty list that would read as "no ILS spend".
+ */
+export async function readIlsPackages(
+  db: unknown,
+  input: { orgId: string; propertyIds: string[]; start: string; end: string },
+): Promise<PortalData["ilsPackages"]> {
+  if (!input.propertyIds.length) return [];
+  try {
+    const page = (from: number) =>
+      (db as IlsPackagesDb)
+        .from("community_ils_packages")
+        .select(ILS_PACKAGE_COLUMNS, { count: "exact" })
+        .eq("org_id", input.orgId)
+        .in("property_id", input.propertyIds)
+        .lte("effective_start", input.end)
+        .or(`effective_end.is.null,effective_end.gte.${input.start}`)
+        .order("id", { ascending: true })
+        .range(from, from + ILS_PACKAGE_PAGE_SIZE - 1);
+    const rows: IlsPackageRow[] = [];
+    const ids = new Set<string>();
+    let expected: number | null = null;
+    for (let from = 0; ; from += ILS_PACKAGE_PAGE_SIZE) {
+      const { data, error, count } = await page(from);
+      if (error || !Array.isArray(data)) {
+        console.error("[client-portal] ILS packages unavailable", error);
+        return undefined;
+      }
+      // Every page carries its own exact count; a missing count or one that
+      // moved between pages (a concurrent insert or delete) means the pages
+      // are not one consistent snapshot, so spend is reported as unavailable.
+      if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) {
+        console.error("[client-portal] ILS packages unavailable: missing exact count");
+        return undefined;
+      }
+      if (expected === null) expected = count;
+      else if (count !== expected) {
+        console.error("[client-portal] ILS packages unavailable: count changed between pages", { expected, count });
+        return undefined;
+      }
+      for (const row of data) {
+        if (!row?.id || ids.has(row.id)) {
+          console.error("[client-portal] ILS packages unavailable: duplicate or missing id");
+          return undefined;
+        }
+        ids.add(row.id);
+        rows.push(row);
+      }
+      if (rows.length > expected!) break;
+      if (data.length < ILS_PACKAGE_PAGE_SIZE || rows.length === expected) break;
+    }
+    if (rows.length !== expected) {
+      console.error("[client-portal] ILS packages unavailable: count mismatch", { expected, fetched: rows.length });
+      return undefined;
+    }
+    return aggregateIlsPackages(rows, { start: input.start, end: input.end });
+  } catch (error) {
+    console.error("[client-portal] ILS packages unavailable", error);
+    return undefined;
+  }
+}
 export type SavedPortalReportRow = {
   id: string;
   label: string;
@@ -196,7 +400,7 @@ export async function readPortal(
   );
   const { start, end, priorStart, priorEnd } = completedPeriod(query.days);
   const db = createServiceClient();
-  const [sources, published, chatbotProperties, models] = await Promise.all([
+  const [sources, published, chatbotProperties, models, ilsPackages] = await Promise.all([
     Promise.all(
       selected.map(async (p) => {
         const [current, previous, delivery] = await Promise.all([
@@ -241,6 +445,7 @@ export async function readPortal(
     clientLumaProperties(scope),
     selected.length ? db.from("properties").select("id, property_type, settings")
       .eq("org_id",scope.orgId).in("id", selected.map(p => p.id)) : Promise.resolve({data:[]}),
+    readIlsPackages(db, { orgId: scope.orgId, propertyIds: selected.map(p => p.id), start, end }),
   ]);
   const scopes = new Map((models.data ?? []).map(p => [p.id, reportOutcomeScope(communityModel(p))]));
   const outcome = combinedScope(selected.map(p => scopes.get(p.id) ?? "other"));
@@ -356,6 +561,8 @@ export async function readPortal(
         }
       }
     }
+    const attributedSources = sumAttributedSources(values);
+    if (attributedSources) result.attributedSources = attributedSources;
     result.bookingCampaigns = [...bookingTotals.values()].sort((a,b) => b.bookings-a.bookings);
     result.campaigns = [...campaignTotals.values()].sort((a,b) => b.inquiries-a.inquiries);
     return result;
@@ -402,5 +609,8 @@ export async function readPortal(
     goals: sources.flatMap((s) =>
       s.delivery.goals.map((g) => ({ ...g, propertyName: s.property.name })),
     ),
+    brandName: scope.brandName ?? null,
+    brandLogoUrl: scope.brandLogoUrl ?? null,
+    ilsPackages,
   };
 }

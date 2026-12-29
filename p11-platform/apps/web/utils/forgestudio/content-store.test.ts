@@ -130,6 +130,11 @@ describe('atomic publication controls',()=>{
  it.each(['stale_revision','connection_unavailable','variant_unavailable','already_scheduled','schedule_time_required','timezone_required','approval_access_changed'])('surfaces %s without partial writes',async state=>{
   setResponses('social_content_revisions',[{data:{property_id:'property'},error:null}]);rpcMock.mockResolvedValue({data:{state},error:null});const {schedulePublications}=await import('./content-store');await expect(schedulePublications(input)).rejects.toThrow();expect(callLog.filter(x=>['insert','update','delete'].includes(x.method))).toHaveLength(0)
  })
+ it('explains a channel authority restriction specifically',async()=>{
+  setResponses('social_content_revisions',[{data:{property_id:'property'},error:null}]);rpcMock.mockResolvedValue({data:{state:'channel_authority_restricted'},error:null})
+  const {schedulePublications}=await import('./content-store');const failure=await schedulePublications(input).catch(error=>error)
+  expect(failure).toMatchObject({message:'Publishing on this channel is restricted by this community’s agency authority settings. Review Channel Authority before scheduling.',statusCode:409});expect(callLog.filter(x=>['insert','update','delete'].includes(x.method))).toHaveLength(0)
+ })
  it('binds cancellation to the version opened and recovers a lost reply',async()=>{
   setResponses('social_publications',[{data:{property_id:'property'},error:null}]);rpcMock.mockResolvedValue({data:{state:'replayed',publication:{id:'pub',status:'cancelled'}},error:null});const {cancelPublication}=await import('./content-store');expect(await cancelPublication('pub',{requestId:PACKAGE_ID,actorId:'operator',expectedUpdatedAt:'2026-09-17T00:00:00Z'})).toMatchObject({status:'cancelled'});expect(rpcMock).toHaveBeenCalledWith('control_forgestudio_publication',expect.objectContaining({p_payload:{action:'cancel',publicationId:'pub',expectedUpdatedAt:'2026-09-17T00:00:00Z'}}))
  })

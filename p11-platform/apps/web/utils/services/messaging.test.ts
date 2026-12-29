@@ -39,6 +39,7 @@ describe('messaging service', () => {
       success: false,
       error: 'SMS provider not configured (missing TELNYX_API_KEY or TELNYX_PHONE_NUMBER)',
       channel: 'sms',
+      deliveryCertainty: 'not_sent',
     })
   })
 
@@ -62,6 +63,107 @@ describe('messaging service', () => {
       success: false,
       error: 'Invalid destination number',
       channel: 'sms',
+      deliveryCertainty: 'not_sent',
+    })
+  })
+
+  describe('sms delivery certainty', () => {
+    beforeEach(() => {
+      vi.stubEnv('TELNYX_API_KEY', 'telnyx-key')
+      vi.stubEnv('TELNYX_PHONE_NUMBER', '+15550000000')
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(console, 'log').mockImplementation(() => {})
+    })
+
+    const respond = (status: number, body: unknown) => ({
+      ok: status >= 200 && status < 300,
+      status,
+      text: vi.fn().mockResolvedValue(body === undefined ? '' : JSON.stringify(body)),
+    })
+
+    it.each([
+      [400, 'not_sent'],
+      [401, 'not_sent'],
+      [422, 'not_sent'],
+      [429, 'not_sent'],
+      [408, 'uncertain'],
+      [500, 'uncertain'],
+      [502, 'uncertain'],
+      [504, 'uncertain'],
+    ])('classifies HTTP %i as %s', async (status, certainty) => {
+      fetchMock.mockResolvedValue(respond(status, undefined))
+      const { sendSMS } = await import('./messaging')
+      expect(await sendSMS('+15551112222', 'hello')).toEqual({
+        success: false,
+        error: `Telnyx API error (${status})`,
+        channel: 'sms',
+        deliveryCertainty: certainty,
+      })
+    })
+
+    it('marks a 2xx with a message id as accepted', async () => {
+      fetchMock.mockResolvedValue(respond(200, { data: { id: 'msg-1' } }))
+      const { sendSMS } = await import('./messaging')
+      expect(await sendSMS('+15551112222', 'hello')).toEqual({
+        success: true, messageId: 'msg-1', channel: 'sms', deliveryCertainty: 'accepted',
+      })
+    })
+
+    it('trims a padded provider message id', async () => {
+      fetchMock.mockResolvedValue(respond(200, { data: { id: '  telnyx-123  ' } }))
+      const { sendSMS } = await import('./messaging')
+      expect(await sendSMS('+15551112222', 'hello')).toEqual({
+        success: true, messageId: 'telnyx-123', channel: 'sms', deliveryCertainty: 'accepted',
+      })
+    })
+
+    it.each([
+      ['a blank string', '  '],
+      ['an empty string', ''],
+      ['a number', 42],
+      ['an object', {}],
+      ['null', null],
+      ['an array', []],
+    ])('marks a 2xx whose message id is %s as uncertain', async (_label, id) => {
+      fetchMock.mockResolvedValue(respond(200, { data: { id } }))
+      const { sendSMS } = await import('./messaging')
+      const result = await sendSMS('+15551112222', 'hello')
+      expect(result).toEqual({
+        success: false,
+        error: 'SMS acceptance was not confirmed. Review delivery before retrying.',
+        channel: 'sms',
+        deliveryCertainty: 'uncertain',
+      })
+      expect(result.messageId).toBeUndefined()
+    })
+
+    it.each([
+      ['no message id', respond(200, { data: {} })],
+      ['an empty body', respond(202, undefined)],
+      ['an unparseable body', { ok: true, status: 200, text: vi.fn().mockResolvedValue('{not json') }],
+    ])('marks a 2xx with %s as uncertain', async (_label, response) => {
+      fetchMock.mockResolvedValue(response)
+      const { sendSMS } = await import('./messaging')
+      expect(await sendSMS('+15551112222', 'hello')).toMatchObject({ success: false, deliveryCertainty: 'uncertain' })
+    })
+
+    it.each([
+      ['a network failure', () => fetchMock.mockRejectedValue(new TypeError('fetch failed'))],
+      ['a terminated body stream', () => fetchMock.mockResolvedValue({
+        ok: true, status: 200, text: vi.fn().mockRejectedValue(new TypeError('terminated')),
+      })],
+      ['a non-Error throw', () => fetchMock.mockRejectedValue('boom')],
+    ])('marks %s as uncertain', async (_label, arrange) => {
+      arrange()
+      const { sendSMS } = await import('./messaging')
+      expect(await sendSMS('+15551112222', 'hello')).toMatchObject({ success: false, deliveryCertainty: 'uncertain' })
+    })
+
+    it('marks paused delivery as not_sent without calling the provider', async () => {
+      vi.stubEnv('OUTBOUND_DELIVERY_PAUSED', 'true')
+      const { sendSMS } = await import('./messaging')
+      expect(await sendSMS('+15551112222', 'hello')).toMatchObject({ success: false, deliveryCertainty: 'not_sent' })
+      expect(fetchMock).not.toHaveBeenCalled()
     })
   })
 

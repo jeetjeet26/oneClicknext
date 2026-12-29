@@ -23,6 +23,18 @@ export interface MessageResult {
   messageId?: string
   error?: string
   channel: MessageChannel
+  /**
+   * Whether the provider may have taken the message. Only 'not_sent' proves
+   * nothing left this process; anything ambiguous is 'uncertain'.
+   */
+  deliveryCertainty?: DeliveryCertainty
+}
+
+export type DeliveryCertainty = 'accepted' | 'not_sent' | 'uncertain'
+
+/** HTTP 4xx other than 408 is a definite rejection; 408 and 5xx may have been processed. */
+function certaintyForHttpFailure(status: number): DeliveryCertainty {
+  return status >= 400 && status < 500 && status !== 408 ? 'not_sent' : 'uncertain'
 }
 
 export interface TemplateVariables {
@@ -129,7 +141,7 @@ export async function sendSMS(
   body: string,
   from?: string
 ): Promise<MessageResult> {
-  if (isDeliveryPaused()) return { success: false, error: DELIVERY_PAUSED_MESSAGE, channel: 'sms' }
+  if (isDeliveryPaused()) return { success: false, error: DELIVERY_PAUSED_MESSAGE, channel: 'sms', deliveryCertainty: 'not_sent' }
   const apiKey = process.env.TELNYX_API_KEY
   const fromNumber = from || process.env.TELNYX_PHONE_NUMBER
 
@@ -139,6 +151,7 @@ export async function sendSMS(
       success: false,
       error: 'SMS provider not configured (missing TELNYX_API_KEY or TELNYX_PHONE_NUMBER)',
       channel: 'sms',
+      deliveryCertainty: 'not_sent',
     }
   }
 
@@ -167,25 +180,39 @@ export async function sendSMS(
         success: false,
         error: errorDetail,
         channel: 'sms',
+        deliveryCertainty: certaintyForHttpFailure(response.status),
       }
     }
 
-    const messageId = data?.data?.id
-    if (!messageId) return { success: false, error: 'SMS acceptance was not confirmed. Review delivery before retrying.', channel: 'sms' }
+    // Only a non-blank string id proves the provider accepted the message.
+    const rawMessageId = (data?.data as { id?: unknown } | null | undefined)?.id
+    const messageId = typeof rawMessageId === 'string' ? rawMessageId.trim() : ''
+    if (!messageId) {
+      return {
+        success: false,
+        error: 'SMS acceptance was not confirmed. Review delivery before retrying.',
+        channel: 'sms',
+        deliveryCertainty: 'uncertain',
+      }
+    }
     console.log(`[SMS] Sent to ${to}: ${messageId}`)
 
     return {
       success: true,
       messageId,
       channel: 'sms',
+      deliveryCertainty: 'accepted',
     }
   } catch (error) {
     console.error('[SMS] Error sending:', error)
 
+    // Network failures, aborted streams and unreadable bodies can follow a
+    // request the provider already processed.
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error',
       channel: 'sms',
+      deliveryCertainty: 'uncertain',
     }
   }
 }
