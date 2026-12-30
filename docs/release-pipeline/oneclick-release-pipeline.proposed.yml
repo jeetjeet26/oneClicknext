@@ -73,8 +73,14 @@ env:
   NPM_VERSION: "11.12.1"
   PYTHON_VERSION: "3.11.16"
   CANONICAL_REPO: "jeetjeet26/oneClicknext"
-  STAGING_SUPABASE_PROJECT_REF: "<PLACEHOLDER_STAGING_SUPABASE_PROJECT_REF>"
+  # Staging Supabase: oneclick-staging (us-west-2); migrations not pushed yet.
+  # riixdbjugzyxkjeyqfyk (oneclicknext, us-east-1) was verified stale and left
+  # untouched; never reuse it as staging.
+  STAGING_SUPABASE_PROJECT_REF: "riuddgpbsaexjwqpdxba"
   STAGING_VERCEL_TARGET: "staging"
+  STAGING_VERCEL_CUSTOM_ENVIRONMENT_ID: "env_AWRa5C22uH7GZnRVkITREy9Zrqcw"
+  # Render staging services are not created yet; these stay placeholders and the
+  # deploy-staging guard fails closed until they are real srv- ids.
   STAGING_RENDER_DATA_ENGINE_SERVICE_ID: "<PLACEHOLDER_STAGING_RENDER_DATA_ENGINE_SERVICE_ID>"
   STAGING_RENDER_BRAIN_WORKER_SERVICE_ID: "<PLACEHOLDER_STAGING_RENDER_BRAIN_WORKER_SERVICE_ID>"
   PROD_SUPABASE_PROJECT_REF: "lmjmutuggvzuadwreqxx"
@@ -287,6 +293,7 @@ jobs:
           [[ "$STAGING_RENDER_DATA_ENGINE_SERVICE_ID" =~ ^srv-[a-z0-9]{20}$ ]] || fail "staging data engine id malformed"
           [[ "$STAGING_RENDER_BRAIN_WORKER_SERVICE_ID" =~ ^srv-[a-z0-9]{20}$ ]] || fail "staging worker id malformed"
           [ "$STAGING_VERCEL_TARGET" = "staging" ] || fail "staging Vercel target must be the 'staging' Custom Environment"
+          [[ "$STAGING_VERCEL_CUSTOM_ENVIRONMENT_ID" =~ ^env_[A-Za-z0-9]{20,40}$ ]] || fail "staging Vercel custom environment id malformed"
           [ "$STAGING_SUPABASE_PROJECT_REF" != "$PROD_SUPABASE_PROJECT_REF" ] || fail "staging Supabase ref collides with production"
           [ "$STAGING_RENDER_DATA_ENGINE_SERVICE_ID" != "$PROD_RENDER_DATA_ENGINE_SERVICE_ID" ] || fail "staging data engine collides with production"
           [ "$STAGING_RENDER_BRAIN_WORKER_SERVICE_ID" != "$PROD_RENDER_BRAIN_WORKER_SERVICE_ID" ] || fail "staging worker collides with production"

@@ -1,0 +1,65 @@
+name: SiteForge Theme Rebuild
+
+# Manual, read-only rebuild of the signed SiteForge theme package. It produces
+# a short-lived workflow artifact for owner review; it never commits, pushes or
+# deploys anything.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: siteforge-theme-rebuild
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fail closed outside canonical repository main
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REPOSITORY" != "jeetjeet26/oneClicknext" ] || [ "$REF" != "refs/heads/main" ]; then
+            echo "FAIL CLOSED: theme rebuild runs only on jeetjeet26/oneClicknext refs/heads/main (got $REPOSITORY $REF)"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.21.0
+          cache: npm
+          cache-dependency-path: p11-platform/apps/web/package-lock.json
+      - run: npm install --global npm@11.12.1
+      - run: npm ci --ignore-scripts
+        working-directory: p11-platform/apps/web
+      - name: Require theme signing key (value never printed)
+        env:
+          SITEFORGE_THEME_SIGNING_KEY: ${{ secrets.SITEFORGE_THEME_SIGNING_KEY }}
+        run: |
+          if [ -z "${SITEFORGE_THEME_SIGNING_KEY:-}" ]; then
+            echo "FAIL CLOSED: SITEFORGE_THEME_SIGNING_KEY secret is unset or empty"
+            exit 1
+          fi
+          echo "SITEFORGE_THEME_SIGNING_KEY is set."
+      - name: Rebuild signed theme and verify artifact drift
+        env:
+          SITEFORGE_THEME_SIGNING_KEY: ${{ secrets.SITEFORGE_THEME_SIGNING_KEY }}
+          # ZIP timestamps use local calendar fields; match the retained packages.
+          TZ: America/Los_Angeles
+        run: |
+          npm --prefix p11-platform/apps/web run theme:build
+          npm --prefix p11-platform/apps/web run siteforge:artifacts:drift-check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siteforge-theme-rebuilt
+          path: |
+            p11-platform/apps/web/runtime-assets/oneclick-siteforge.zip
+            p11-platform/apps/web/runtime-assets/oneclick-siteforge.zip.sha256
+          retention-days: 1
+          if-no-files-found: error

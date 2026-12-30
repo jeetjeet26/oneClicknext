@@ -26,10 +26,13 @@
       "gated_by": "docs/release-pipeline/real_data_extract_policy.json approval_record"
     },
     "staging": {
-      "supabase_project_ref": "<PLACEHOLDER_STAGING_SUPABASE_PROJECT_REF>",
-      "supabase_candidate_note": "riixdbjugzyxkjeyqfyk (oneclicknext, us-east-1) is UNVERIFIED; do not assume staging, do not delete",
-      "vercel_target": "<PLACEHOLDER_STAGING_VERCEL_CUSTOM_ENV>",
-      "vercel_env_vars": "<PLACEHOLDER_STAGING_VERCEL_ENV_SET> (staging-only set; no variable may reference production Supabase or production credentials)",
+      "supabase_project_ref": "riuddgpbsaexjwqpdxba",
+      "supabase_project": {"name": "oneclick-staging", "region": "us-west-2", "created": "2026-12-30", "status": "ACTIVE_HEALTHY", "migrations_pushed": false},
+      "supabase_stale_project_note": "riixdbjugzyxkjeyqfyk (oneclicknext, us-east-1) was verified stale (56 migrations, 91 tables) and left untouched; do not reuse as staging, do not delete",
+      "vercel_target": "staging",
+      "vercel_custom_environment_id": "env_AWRa5C22uH7GZnRVkITREy9Zrqcw",
+      "vercel_env_vars": {"wired": ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "OUTBOUND_DELIVERY_PAUSED=true", "WORKFLOW_DELIVERY_PAUSED=true"], "pending": ["SUPABASE_SERVICE_ROLE_KEY", "DATA_ENGINE_URL"], "rule": "staging-only set; no variable may reference production Supabase or production credentials"},
+      "render_staging_status": "pending; staging services not yet created (requires owner render login or dashboard)",
       "render_data_engine_service_id": "<PLACEHOLDER_STAGING_RENDER_DATA_ENGINE_SERVICE_ID>",
       "render_brain_worker_service_id": "<PLACEHOLDER_STAGING_RENDER_BRAIN_WORKER_SERVICE_ID>",
       "render_environment_id": "<PLACEHOLDER_STAGING_RENDER_ENVIRONMENT_ID>"
@@ -44,7 +47,7 @@
         "services": {
           "data_engine": {"id": "srv-d5rqmn8gjchc73cfsc3g", "name": "oneClick", "root": "p11-platform/services/data-engine", "region": "virginia", "plan": "standard", "auto_deploy": "off", "health_check_path": "/health", "build_command_requirement": "pip install --require-hashes", "auto_deploy_eligible": true, "deploy_mode": "manual pipeline only"},
           "brain_worker": {"id": "srv-db8ktcs9v7es73el3veg", "name": "p11-community-brain-worker", "dockerfile": "Dockerfile.community-brain", "region": "virginia", "plan": "1c-2g", "auto_deploy": "off", "auto_deploy_eligible": true, "deploy_mode": "manual pipeline only"},
-          "googleCalendar": {"id_source": "vars.RENDER_NEVER_DEPLOY_IDS", "type": "cron", "schedule": "0 */12 * * *", "auto_deploy": "off", "auto_deploy_eligible": false, "deploy_mode": "never by this pipeline; separate owner decision"},
+          "googleCalendar": {"id_source": "vars.RENDER_NEVER_DEPLOY_IDS", "type": "cron", "auto_deploy_eligible": false, "deploy_mode": "never by this pipeline; separate owner decision"},
           "seo-audit-worker": {"id_source": "vars.RENDER_NEVER_DEPLOY_IDS", "relationship": "unrelated; not managed by this pipeline", "auto_deploy_eligible": false, "deploy_mode": "never by this pipeline"}
         },
         "env_vars_and_datastores": "<PLACEHOLDER_RENDER_ENV_INVENTORY> (inventory and verify before activation)",
@@ -56,20 +59,19 @@
   },
   "plan_options": {
     "hobby_minimum_safe": {
-      "render": "Hobby $0/mo workspace; 2 environments per project; no network-isolated environments",
-      "supabase": "existing Pro; staging project adds compute (~$9.81 per 730h Micro after consumed $10 credit) + usage",
-      "vercel": "existing Pro; use the 1 included custom environment for staging",
+      "render": "Hobby workspace tier; 2 environments per project; no network-isolated environments",
+      "supabase": "existing Pro organization; staging project adds standard compute and usage (see private operator billing notes)",
+      "vercel": "existing Pro team; use the included custom environment for staging",
       "isolation": "separate credentials, separate Supabase project, separate Render services, no shared secrets"
     },
     "pro_upgrade_if_needed": {
-      "render": "Pro $25/mo + compute (lowest plan qualifying for network-isolated environments; re-verify live pricing). Isolation blocks private Render traffic ACROSS environments only (NOT public internet or Supabase)",
+      "render": "Pro workspace tier + compute (lowest Render tier qualifying for network-isolated environments; verify current vendor pricing). Isolation blocks private Render traffic ACROSS environments only (NOT public internet or Supabase)",
       "trigger": "see docs/release-pipeline/COST_AND_ISOLATION_COMPARISON.md upgrade criteria",
       "approval": "<PLACEHOLDER_BILLING_OWNER_APPROVAL>"
     }
   },
   "billing": {
-    "supabase_compute_credit": "$10/mo already consumed",
-    "note": "Live payment methods, billing posture (spend caps and overages), backup/PITR status and branch-protection status are maintained in private operator notes outside this public repository. Do not change any payment method, spend setting or plan without owner action."
+    "note": "Account billing details, compute credits, payment methods, spend settings, backup/PITR status and branch-protection status are maintained in private operator notes outside this public repository. Do not change any payment method, spend setting or plan without owner action."
   },
   "deploy_routing_note": "AUTHORITATIVE path mapping. detect-changes reads this block (no duplicated regexes in the workflow). Diff bases are NEVER caller-supplied: each environment discovers ITS OWN live deployed revisions (base_source.staging for staging Web / Data Engine / Brain Worker, base_source.production for production, captured fresh inside that environment's job), so staging never inherits production's diff base. Each component is diffed with `git diff --name-only -z --no-renames` and split strictly on NUL bytes. Brain-worker inputs are exactly the files Dockerfile.community-brain COPYs (requirements-brain.txt, community_brain/) plus the Dockerfile itself; they are excluded from data_engine. The data engine does not import community_brain (verified 2026-12-28 by read-only grep; only tests/test_community_processors.py does).",
   "deploy_routing": [
