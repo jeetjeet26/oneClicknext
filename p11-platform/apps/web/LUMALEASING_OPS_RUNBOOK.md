@@ -14,7 +14,8 @@ The following must be present in every environment that serves the public widget
 | `OPENAI_API_KEY` | Server | Required for chat responses + embeddings. Without it `/api/lumaleasing/chat` will return 500. |
 | `NEXT_PUBLIC_SITE_URL` (preferred) or `NEXT_PUBLIC_APP_URL` / `NEXT_PUBLIC_BASE_URL` | All | Server uses this to build OAuth redirect URLs. Must be HTTPS in prod. |
 | `LUMALEASING_ALLOWED_ORIGINS` | Server | Comma-separated list of customer property domains permitted to call the widget endpoints. **In production, set this. The fallback is permissive and noted as a TODO in `utils/services/api-helpers.ts:134`.** |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Server | OAuth client used for both Calendar and Gmail flows. Redirect URIs must include `${NEXT_PUBLIC_SITE_URL}/api/lumaleasing/calendar/callback` and `${NEXT_PUBLIC_SITE_URL}/api/lumaleasing/email/callback`. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Server | OAuth client used for both Calendar and Gmail flows. Authorized redirect URI must include `${NEXT_PUBLIC_SITE_URL}/api/lumaleasing/integrations/oauth/google/callback` (legacy `/api/lumaleasing/calendar/callback` and `/api/lumaleasing/email/callback` routes are retired). |
+| `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | Server | OAuth client used for Microsoft Outlook Calendar and Mail flows (optional `MICROSOFT_TENANT_ID`). Authorized redirect URI must include `${NEXT_PUBLIC_SITE_URL}/api/lumaleasing/integrations/oauth/microsoft/callback`. |
 | `GOOGLE_CALENDAR_WEBHOOK_URL` | Server | Public HTTPS URL for Google Calendar push notifications (defaults to `${NEXT_PUBLIC_SITE_URL}/api/lumaleasing/calendar/webhook`). |
 | `GMAIL_WATCH_TOPIC` | Server | Pub/Sub topic for Gmail push subscription. |
 | `RESEND_API_KEY` / `RESEND_FROM_EMAIL` | Server | Tour confirmation email + LumaLeasing operator notifications. Without it emails silently no-op. |
