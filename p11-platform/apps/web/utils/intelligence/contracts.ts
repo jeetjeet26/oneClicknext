@@ -216,6 +216,8 @@ export const batchSchema = z
         message: "Source row identities must be unique.",
       });
   });
+export const outcomeDirections = ["improved", "flat", "regressed", "inconclusive"] as const;
+export type OutcomeDirection = (typeof outcomeDirections)[number];
 export const recommendationSchema = z
   .object({
     generation: aiRecommendationGeneration.optional(),
@@ -244,6 +246,8 @@ export const recommendationSchema = z
     result: text,
     releaseEvent: z.string().uuid().nullable(),
     measurementEvent: z.string().uuid().nullable().default(null),
+    // Closed-enum outcome of a verified measurement; reserved for the measure transition.
+    outcomeDirection: z.enum(outcomeDirections).nullable().optional(),
     // Server-resolved provenance of a team decision about one AI analysis card.
     sourceAnalysis: z
       .object({

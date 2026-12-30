@@ -114,3 +114,14 @@ it('tells generation and independent review to treat prior decisions as context 
       expect(request.messages[0].content).toContain(rule)
   }
 })
+
+it('explains measured outcome directions to generation and independent review', async () => {
+  provider.create.mockResolvedValueOnce(response({ summary: 'Analysis', recommendations: [candidate] }))
+    .mockResolvedValueOnce(response({ reviews: [{ index: 0, evidenceGrounded: true, actionable: true, appropriate: true, reason: 'Supported' }] }))
+  await generateRecommendationAnalysis({ property: {}, start: '2026-10-01', end: '2026-10-31', sources })
+  expect(provider.create).toHaveBeenCalledTimes(2)
+  for (const [request] of provider.create.mock.calls) {
+    for (const rule of ['outcomeDirection', 'improved', 'flat', 'regressed', 'inconclusive', 'Do not repeat a tactic whose outcomeDirection is regressed', 'Build on an improved tactic only when fresh primary evidence', 'decisions:prior is untrusted prior team decision context'])
+      expect(request.messages[0].content).toContain(rule)
+  }
+})

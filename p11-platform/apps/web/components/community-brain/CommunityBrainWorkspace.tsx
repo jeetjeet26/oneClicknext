@@ -8,6 +8,7 @@ import { humanize } from '@/utils/format/display'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import Link from 'next/link'
 import {CommunityPrograms} from './CommunityPrograms'
+import {PortfolioAttentionQueue} from '@/components/intelligence/PortfolioAttentionQueue'
 import {CommunityAccess} from './CommunityAccess'
 import {CommunitySources} from './CommunitySources'
 import {CommunityOperations} from './CommunityOperations'
@@ -99,6 +100,7 @@ export function CommunityBrainWorkspace({propertyId,propertyName,initialScope,po
  }
  return <div className="space-y-6">
   <header><p className="text-sm text-muted-foreground">{portfolio?'Portfolio scope · choose communities below':propertyName}</p>{portfolio?<h1 className="mt-1 text-3xl font-semibold">Portfolio assistant</h1>:<h2 className="mt-1 text-2xl font-semibold">Community files and assets</h2>}<p className="mt-2 max-w-3xl text-muted-foreground">{portfolio?'Select the communities you want to compare, then ask a question.':'Review originals, approved assets and source updates for the selected community.'}</p></header>
+  {portfolio&&<PortfolioAttentionQueue/>}
   {!portfolio&&<nav aria-label="Community file sections" className="workspace-tabs">{(['knowledge','programs','access'] as const).map(tab=><button key={tab} type="button" aria-pressed={mode===tab} disabled={busy} onClick={()=>{epoch.current++;setMode(tab);setError('');setMessage('')}}>{({knowledge:'Files and review',programs:'Marketing plans',access:'Permissions'})[tab]}</button>)}</nav>}
   {error&&<p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-red-900">{error}</p>}{message&&<p role="status" className="rounded-xl border p-4">{message}</p>}
   {mode==='programs'||mode==='access'?<section className="space-y-5">{community&&(mode==='programs'?<CommunityPrograms key={community} propertyId={community}/>:<CommunityAccess key={community} propertyId={community}/>)}</section>:mode==='portfolio'?<>

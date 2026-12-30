@@ -72,7 +72,15 @@
       "public.client_portal_accounts",
       "public.conversations",
       "public.messages",
-      "public.property_websites"
+      "public.property_websites",
+      "public.crm_handoffs",
+      "public.crm_mapping_reviews",
+      "public.crm_qualifications",
+      "public.crm_setup_operations",
+      "public.crm_validation_receipts",
+      "public.email_token_refreshes",
+      "public.siteforge_component_versions",
+      "public.siteforge_runtime_packages"
     ],
     "table_level_exclusion_reasons": {
       "public.property_websites": "Excluded at the TABLE level (not column-projected): it stores wp_credentials and wordpress_credential_ref (secret-bearing per committed migrations). Any table the migration scan detects as secret-bearing may never appear in the allowlist, regardless of which columns are projected, so a future column addition or projection mistake cannot leak credentials."
@@ -140,7 +148,7 @@
      "transforms": {}},
     {"table": "public.competitor_price_history", "tier": 1, "max_rows": 250000, "window_days": 400,
      "columns": ["id", "competitor_unit_id", "recorded_at", "rent_min", "rent_max", "available_count", "source", "capture_id"],
-     "transforms": {}},
+     "transforms": {"capture_id": "NULL"}},
     {"table": "public.documents", "tier": 1, "max_rows": 1000,
      "columns": ["id", "property_id", "original_file_type", "original_file_size", "embedding_model", "embedding_recipe", "created_at"],
      "omitted_columns_note": "original_file_name, content, search_text, embedding, metadata, original_file_url, original_file_path excluded (metadata only).",
@@ -160,16 +168,16 @@
      "excluded_columns": ["preferences"],
      "transforms": {
        "id": "remap_to_synthetic_local_auth_user_uuid(id)",
-       "full_name": "'User '||left(md5(id::text||:salt),6)"
+       "full_name": "'User '||left(md5(id::text||:'salt'),6)"
      }},
     {"table": "public.leads", "tier": 2, "max_rows": 1000,
      "columns": ["id", "org_id", "property_id", "source", "status", "bedrooms", "move_in_date", "score", "score_bucket", "consent", "consented_at", "attribution", "created_at", "updated_at", "first_name", "last_name", "email", "phone"],
      "excluded_columns": ["notes", "external_crm_id", "provider_submission_id", "crm_sync_error"],
      "transforms": {
        "first_name": "'Lead'",
-       "last_name": "left(md5(id::text||:salt),8)",
-       "email": "'lead-'||left(md5(id::text||:salt),10)||'@local.invalid'",
-       "phone": "'+1555010'||lpad((abs(hashtext(id::text||:salt)) % 10000)::text,4,'0')"
+       "last_name": "left(md5(id::text||:'salt'),8)",
+       "email": "'lead-'||left(md5(id::text||:'salt'),10)||'@local.invalid'",
+       "phone": "'+1555010'||lpad((abs(hashtext(id::text||:'salt')) % 10000)::text,4,'0')"
      },
      "source_side_transforms": {
        "attribution": {"type": "json_reconstruction", "allowed_keys": ["source", "medium", "campaign"],
@@ -182,7 +190,7 @@
     {"table": "public.tours", "tier": 2, "max_rows": 1000,
      "columns": ["id", "org_id", "property_id", "lead_id", "tour_date", "tour_time", "duration_minutes", "tour_type", "status", "schedule_timezone", "schedule_version", "slot_id", "attribution", "created_at", "updated_at"],
      "excluded_columns": ["notes", "provider_tour_id", "assigned_agent_id", "created_by"],
-     "transforms": {},
+     "transforms": {"slot_id": "NULL"},
      "source_side_transforms": {
        "attribution": {"type": "json_reconstruction", "allowed_keys": ["source", "medium", "campaign"],
                        "key_types": {"source": "string|null", "medium": "string|null", "campaign": "string|null"},
@@ -194,7 +202,7 @@
     {"table": "public.tour_bookings", "tier": 2, "max_rows": 1000,
      "columns": ["id", "property_id", "lead_id", "scheduled_date", "scheduled_time", "duration_minutes", "status", "source", "schedule_timezone", "schedule_version", "slot_id", "attribution", "completed_at", "created_at", "updated_at"],
      "excluded_columns": ["completion_notes", "special_requests", "booked_via_conversation_id"],
-     "transforms": {},
+     "transforms": {"slot_id": "NULL"},
      "source_side_transforms": {
        "attribution": {"type": "json_reconstruction", "allowed_keys": ["source", "medium", "campaign"],
                        "key_types": {"source": "string|null", "medium": "string|null", "campaign": "string|null"},

@@ -5,7 +5,8 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import { z } from 'zod'
 import { calendarDate } from '@/utils/delivery/contracts'
 import { propertyIdSchema } from '@/utils/property-setup/contracts'
-import type { Document } from './contracts'
+import type { Document, OutcomeDirection } from './contracts'
+import { reportHref, type ReportLink } from '@/utils/analytics/reporting-period'
 import type { AIRecommendation } from './recommendation-contracts'
 
 const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -49,6 +50,85 @@ export const DECISION_STATE_LABELS: Record<DecisionState, string> = {
   withdrawn: 'Withdrawn',
 }
 
+export const OUTCOME_DIRECTION_LABELS: Record<OutcomeDirection, string> = {
+  improved: 'Improved',
+  flat: 'Flat / no clear change',
+  regressed: 'Regressed',
+  inconclusive: 'Inconclusive',
+}
+
+const utcToday = () => new Date().toISOString().slice(0, 10)
+type DecisionDoc = Pick<Document, 'status' | 'payload'>
+const payloadOf = (doc: DecisionDoc) => (doc.payload && typeof doc.payload === 'object' ? doc.payload : {}) as {
+  decision?: { reviewAfter?: unknown } | null; outcomeDirection?: unknown
+}
+
+/** True when a deferred decision has reached its revisit date (UTC calendar). */
+export function isDeferredDueForReview(doc: DecisionDoc, todayUtc = utcToday()): boolean {
+  if (effectiveRecommendationDecisionState(doc) !== 'deferred') return false
+  const reviewAfter = payloadOf(doc).decision?.reviewAfter
+  return typeof reviewAfter === 'string' && reviewAfter !== '' && reviewAfter <= todayUtc
+}
+
+export type DecisionSummary = {
+  total: number; proposedWork: number; approved: number; implemented: number; measured: number
+  dueForReview: number; deferred: number; rejected: number; rejectPending: number; withdrawn: number
+  outcomes: { improved: number; flat: number; regressed: number; inconclusive: number; unlabelled: number }
+}
+
+/** Counts decisions by effective state; outcomes are counted only for measured decisions. */
+export function summarizeDecisions(docs: DecisionDoc[], todayUtc = utcToday()): DecisionSummary {
+  const summary: DecisionSummary = {
+    total: 0, proposedWork: 0, approved: 0, implemented: 0, measured: 0, dueForReview: 0, deferred: 0,
+    rejected: 0, rejectPending: 0, withdrawn: 0, outcomes: { improved: 0, flat: 0, regressed: 0, inconclusive: 0, unlabelled: 0 },
+  }
+  for (const doc of docs) {
+    summary.total++
+    const state = effectiveRecommendationDecisionState(doc)
+    switch (state) {
+      case 'proposed_work': summary.proposedWork++; break
+      case 'approved': summary.approved++; break
+      case 'implemented': summary.implemented++; break
+      case 'measured': {
+        summary.measured++
+        const direction = payloadOf(doc).outcomeDirection
+        if (typeof direction === 'string' && direction in OUTCOME_DIRECTION_LABELS) summary.outcomes[direction as OutcomeDirection]++
+        else summary.outcomes.unlabelled++
+        break
+      }
+      case 'deferred': summary.deferred++; if (isDeferredDueForReview(doc, todayUtc)) summary.dueForReview++; break
+      case 'rejected': summary.rejected++; break
+      case 'reject_pending': summary.rejectPending++; break
+      case 'withdrawn': summary.withdrawn++; break
+    }
+  }
+  return summary
+}
+
+export type RecommendationCategory = 'website' | 'media' | 'content' | 'search' | 'data' | 'operations'
+export type ProductHandoff = { label: string; href: string; description: string; canCreateForgeBrief: boolean }
+
+/** Product workspace where approved work of this category is carried out. Navigation only; nothing is executed. */
+export function recommendationProductHandoff(
+  category: RecommendationCategory, propertyId: string, reportScope?: Omit<ReportLink, 'propertyId'>,
+): ProductHandoff {
+  const scope = (): ReportLink => {
+    if (reportScope) return { ...reportScope, propertyId }
+    const end = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+    const start = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
+    return { propertyId, start, end }
+  }
+  const pid = `propertyId=${encodeURIComponent(propertyId)}`
+  switch (category) {
+    case 'media': return { label: 'Review campaigns', href: reportHref('campaigns', scope()), description: 'Open campaign reporting for this community. Spend and campaign changes still need separate approval.', canCreateForgeBrief: false }
+    case 'data': return { label: 'Review data sources', href: reportHref('sources', scope()), description: 'Open source coverage and connections for this community.', canCreateForgeBrief: false }
+    case 'website': return { label: 'Open SiteForge', href: `/dashboard/siteforge?${pid}`, description: 'Plan website changes in SiteForge. Publishing requires separate approval.', canCreateForgeBrief: false }
+    case 'content': return { label: 'Open ForgeStudio', href: `/dashboard/forgestudio?${pid}&tab=campaigns`, description: 'Plan content in ForgeStudio. Drafts are never published automatically.', canCreateForgeBrief: true }
+    case 'search': return { label: 'Open PropertyAudit', href: `/dashboard/propertyaudit?${pid}`, description: 'Review search and answer-engine visibility for this community.', canCreateForgeBrief: false }
+    case 'operations': return { label: 'Open MarketVision', href: `/dashboard/marketvision?${pid}`, description: 'Review market context and operating observations for this community.', canCreateForgeBrief: false }
+  }
+}
+
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
 const basecampUrl = z.string().max(2000, 'Keep the optional Basecamp link to 2,000 characters or fewer.').refine(value => {
   try {
@@ -80,6 +160,11 @@ export type RecordDecisionInput = z.infer<typeof recordDecisionInputSchema>
 export function deriveDecisionRequestUuid(requestId: string, step: 'save' | 'dismiss'): string {
   const h = sha256Hex(`recommendation-decision:${requestId.toLowerCase()}:${step}`)
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`
+}
+
+/** ForgeStudio link to a saved draft brief, scoped to its community. */
+export function buildBriefHref(propertyId: string, briefId: string): string {
+  return `/dashboard/forgestudio?propertyId=${encodeURIComponent(propertyId)}&tab=campaigns&briefId=${encodeURIComponent(briefId)}`
 }
 
 /** Field-specific, user-facing message for an invalid decision request (never implies optional fields are required). */

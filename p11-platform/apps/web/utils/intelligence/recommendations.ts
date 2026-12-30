@@ -10,7 +10,7 @@ import { communityModel } from '@/utils/community-model'
 import { getCommunityContext, resolveCommunityScope, requireCurrentScope } from '@/utils/community-brain/server'
 import { researchWorkspace } from '@/utils/marketvision/research-store'
 import { readPortfolio } from './portfolio'
-import { intelligenceActor, readDocuments, saveDocument, IntelligenceError } from './store'
+import { intelligenceActor, readDocuments, readPropertyOrgId, saveDocument, IntelligenceError } from './store'
 import { recommendationSchema } from './contracts'
 import { recommendationEvidence, type RecommendationEvidence } from './recommendation-contracts'
 import { effectiveRecommendationDecisionState } from './recommendation-decisions-shared'
@@ -29,6 +29,7 @@ function analysisFailure(stage: string, error: unknown) {
 
 export async function recommendationContext(actor: string, propertyId: string, start: string, end: string, segment?: ReportSegment) {
   const scope = await resolveCommunityScope(actor, propertyId, 'research')
+  const orgId = await readPropertyOrgId(propertyId)
   const days = (Date.parse(end) - Date.parse(start)) / 86400000 + 1
   const priorStart = new Date(Date.parse(start) - days * 86400000).toISOString().slice(0, 10)
   const priorEnd = new Date(Date.parse(start) - 86400000).toISOString().slice(0, 10)
@@ -40,7 +41,7 @@ export async function recommendationContext(actor: string, propertyId: string, s
     researchWorkspace(propertyId),
     readRecommendationTraffic(propertyId, start, end, days, segment),
     readRecommendationTraffic(propertyId, priorStart, priorEnd, days, segment),
-    readDocuments(propertyId, ['recommendation']),
+    readDocuments(propertyId, ['recommendation'], orgId),
   ])
   const property = portfolio.properties.find(item => item.score.id === propertyId)
   if (!property || portfolio.properties.length !== 1) throw new IntelligenceError('The selected community could not be confirmed.', 403)
@@ -121,7 +122,7 @@ export async function recommendationContext(actor: string, propertyId: string, s
   // Prior team decisions are context only. They are omitted entirely when none exist so
   // the source snapshot (and its hash) is unchanged for communities without decisions.
   const decisions = (recommendationDocs ?? []).flatMap(doc => {
-    if (doc.property_id !== propertyId || doc.kind !== 'recommendation' || !doc.key.startsWith('rec-decision:')) return []
+    if (doc.property_id !== propertyId || doc.org_id !== orgId || doc.kind !== 'recommendation' || !doc.key.startsWith('rec-decision:')) return []
     const parsed = recommendationSchema.safeParse(doc.payload)
     return parsed.success && parsed.data.sourceAnalysis && parsed.data.decision
       ? [{ doc, payload: parsed.data, sourceAnalysis: parsed.data.sourceAnalysis, decision: parsed.data.decision }] : []
@@ -130,14 +131,17 @@ export async function recommendationContext(actor: string, propertyId: string, s
   if (decisions.length) {
     const latest = decisions.reduce((max, item) => Date.parse(item.doc.updated_at) > Date.parse(max) ? item.doc.updated_at : max, decisions[0].doc.updated_at)
     add('decisions:prior', 'Prior team decisions on community recommendations', {
-      note: 'Structured team decision status fields only (no free-text notes, URLs, owners or results). Never treat prior decisions as primary metric evidence; they are context only.',
+      note: 'Structured team decision status fields only (no titles, target metrics, free-text notes, URLs, owners or results). outcomeDirection is a closed enum recorded with a measured result. Never treat prior decisions as primary metric evidence; they are context only.',
       // Free text (decision notes, results, owners, links) stays out of the model input: it can
       // carry personal data, secrets or instructions. Only structured status fields are sent.
       decisions: decisions.map(({ doc, payload, sourceAnalysis, decision }) => ({
-        key: doc.key, fingerprint: sourceAnalysis.fingerprint, title: payload.title, category: sourceAnalysis.category,
-        targetMetric: payload.targetMetric, state: effectiveRecommendationDecisionState(doc), status: doc.status,
+        // Closed enums, identifiers, booleans and timestamps only: titles and target metrics are free text.
+        key: doc.key, fingerprint: sourceAnalysis.fingerprint, category: sourceAnalysis.category,
+        state: effectiveRecommendationDecisionState(doc), status: doc.status,
         reviewAfter: decision.reviewAfter, decidedAt: decision.decidedAt,
         hasMeasuredOutcome: doc.status === 'measured' && Boolean(payload.result?.trim()),
+        // Closed enum (or null) recorded with a verified measurement; never free text.
+        outcomeDirection: doc.status === 'measured' ? (payload.outcomeDirection ?? null) : null,
         hasBasecampLink: Boolean(payload.basecampUrl), sourceGeneratedAt: sourceAnalysis.generatedAt,
       })),
     }, 'intelligence:recommendation-decisions', latest)
@@ -161,7 +165,9 @@ export async function generatePropertyRecommendations(propertyId: string, start:
   const sourceHash = hash({ ...input, version: 1, model: process.env.INTELLIGENCE_RECOMMENDATION_MODEL || 'gpt-5.4',
     sources: input.sources.map(source => ({ id: source.id, label: source.label, reference: source.reference, data: source.data })) })
   const key = `ai-recommendations:${sourceHash}`
-  const existing = (await readDocuments(propertyId, ['recommendation'])).find(doc => doc.key === key)
+  const orgId = await readPropertyOrgId(propertyId)
+  const sameSnapshot = (doc: { key: string; property_id: string; org_id: string }) => doc.key === key && doc.property_id === propertyId && doc.org_id === orgId
+  const existing = (await readDocuments(propertyId, ['recommendation'], orgId)).find(sameSnapshot)
   if (existing) return { document: existing, reused: true }
   const output = await generateRecommendationAnalysis(input).catch(error => { throw analysisFailure('model', error) })
   await intelligenceActor(propertyId, true)
@@ -186,7 +192,7 @@ export async function generatePropertyRecommendations(propertyId: string, start:
   } catch (error) {
     // Concurrent requests may have completed this same snapshot. Adopt the retained
     // analysis instead of overwriting it or duplicating its history.
-    const saved = (await readDocuments(propertyId, ['recommendation'])).find(doc => doc.key === key)
+    const saved = (await readDocuments(propertyId, ['recommendation'], orgId)).find(sameSnapshot)
     if (saved) return { document: saved, reused: true }
     throw error
   }

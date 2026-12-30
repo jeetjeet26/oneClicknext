@@ -3,14 +3,14 @@ import { completedPeriod, DAY_MS, reportHref, type ReportScope } from '@/utils/a
 import { selectedSegment, describeSegment } from '@/utils/analytics/report-segment'
 import { formatWhen } from '@/utils/format/display'
 
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { z } from 'zod'
-import { recommendationSchema, type Document, type Recommendation } from '@/utils/intelligence/contracts'
+import { outcomeDirections, recommendationSchema, type Document, type OutcomeDirection, type Recommendation } from '@/utils/intelligence/contracts'
 import { aiRecommendationGeneration } from '@/utils/intelligence/recommendation-contracts'
 import {
-  DECISION_STATE_LABELS, effectiveRecommendationDecisionState, idlePostActionState, postActionState, recommendationFingerprint,
-  type DecisionState,
+  DECISION_STATE_LABELS, OUTCOME_DIRECTION_LABELS, effectiveRecommendationDecisionState, idlePostActionState, isDeferredDueForReview,
+  postActionState, recommendationFingerprint, recommendationProductHandoff, summarizeDecisions, type DecisionState, type DecisionSummary,
 } from '@/utils/intelligence/recommendation-decisions-shared'
 
 function defaultPeriod(days = 30) {
@@ -129,22 +129,27 @@ function useIdempotentPost() {
   const pending = useRef<{ key: string; id: string } | null>(null)
   const lastOnDone = useRef<(() => Promise<void>) | null>(null)
   const [state, dispatch] = useReducer(postActionState, idlePostActionState)
-  const post = useCallback(async (url: string, value: Record<string, unknown>, onDone: () => Promise<void>) => {
+  const post = useCallback(async (url: string, value: Record<string, unknown>, onDone: (body: Record<string, unknown>) => Promise<void>,
+    validate?: (body: Record<string, unknown>) => string | null) => {
     const identity = JSON.stringify([url, value])
     if (pending.current?.key !== identity) pending.current = { key: identity, id: crypto.randomUUID() }
     dispatch({ type: 'submit' })
+    let body: Record<string, unknown> = {}
     try {
       const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...value, requestId: pending.current.id }) })
-      const body = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(body.error || 'The decision could not be recorded.')
+      body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(typeof body.error === 'string' && body.error ? body.error : 'The decision could not be recorded.')
+      // A malformed success keeps the same request id, so a retry replays instead of duplicating.
+      const invalid = validate?.(body)
+      if (invalid) throw new Error(invalid)
     } catch (failure) {
       dispatch({ type: 'failed', message: failure instanceof Error ? failure.message : 'The decision could not be recorded.' })
       return false
     }
     pending.current = null
-    lastOnDone.current = onDone
+    lastOnDone.current = () => onDone(body)
     dispatch({ type: 'recorded' })
-    try { await onDone() } catch { dispatch({ type: 'refresh_failed' }); return false }
+    try { await onDone(body) } catch { dispatch({ type: 'refresh_failed' }); return false }
     dispatch({ type: 'refreshed' })
     return true
   }, [])
@@ -162,8 +167,97 @@ function RetryRefresh({ busy, onRetry }: { busy: boolean; onRetry: () => void })
 }
 
 function DecisionBadge({ record }: { record: DecisionRecord }) {
-  return <span className={`rounded-full px-3 py-1 text-xs font-medium ${stateTone(record.state)}`}>{DECISION_STATE_LABELS[record.state]}
+  const due = isDeferredDueForReview(record.document)
+  return <span className={`rounded-full px-3 py-1 text-xs font-medium ${due ? 'bg-amber-200 text-amber-950' : stateTone(record.state)}`}>{due ? 'Due for review' : DECISION_STATE_LABELS[record.state]}
     {record.state === 'deferred' && record.payload.decision.reviewAfter && ' · revisit ' + record.payload.decision.reviewAfter}</span>
+}
+
+function OutcomeBadge({ direction }: { direction?: OutcomeDirection | null }) {
+  if (!direction) return null
+  const tone = direction === 'improved' ? 'bg-emerald-100 text-emerald-900' : direction === 'regressed' ? 'bg-rose-100 text-rose-900' : 'bg-stone-100 text-stone-800'
+  return <span className={`rounded-full px-3 py-1 text-xs font-medium ${tone}`}>Outcome: {OUTCOME_DIRECTION_LABELS[direction]}</span>
+}
+
+/** Scoreboard tiles. Due items are a subset of deferred ones, shown together. */
+export function scoreboardTiles(summary: DecisionSummary): Array<[string, string]> {
+  const tiles: Array<[string, string]> = [
+    ['Proposed', String(summary.proposedWork)], ['Approved', String(summary.approved)], ['Implemented', String(summary.implemented)],
+    ['Measured', String(summary.measured)], ['Deferred', `${summary.deferred} (${summary.dueForReview} due)`], ['Rejected', String(summary.rejected)],
+    ['Pending rejection', String(summary.rejectPending)],
+  ]
+  if (summary.withdrawn > 0) tiles.push(['Withdrawn', String(summary.withdrawn)])
+  return tiles
+}
+
+function DecisionScoreboard({ summary }: { summary: DecisionSummary }) {
+  const tiles = scoreboardTiles(summary)
+  const outcomes: Array<[string, number]> = [
+    ['Improved', summary.outcomes.improved], ['Flat', summary.outcomes.flat], ['Regressed', summary.outcomes.regressed], ['Inconclusive', summary.outcomes.inconclusive],
+  ]
+  return <div aria-label="Decision scoreboard" className="mt-4 rounded-xl bg-stone-50 p-3 text-sm">
+    <p className="text-xs font-semibold uppercase tracking-wide text-gray-600">Decision scoreboard</p>
+    <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+      {tiles.map(([label, value]) => <div key={label}><dt className="text-xs text-gray-600">{label}</dt><dd className="font-semibold tabular-nums">{value}</dd></div>)}
+    </dl>
+    {summary.measured > 0 && <dl aria-label="Measured outcomes" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 border-t pt-2 text-xs">
+      {outcomes.map(([label, value]) => <div key={label} className="flex gap-1"><dt className="text-gray-600">{label}</dt><dd className="font-semibold tabular-nums">{value}</dd></div>)}
+      {summary.outcomes.unlabelled > 0 && <div className="flex gap-1"><dt className="text-gray-600">Not labelled</dt><dd className="font-semibold tabular-nums">{summary.outcomes.unlabelled}</dd></div>}
+    </dl>}
+  </div>
+}
+
+type HandoffScope = { start: string; end: string; channel?: string; account?: string; compare?: boolean }
+export type ConfirmedHandoff = { briefId: string; href: string }
+const BRIEF_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const HANDOFF_UNCONFIRMED = 'The draft brief link could not be confirmed. Retry to retrieve it.'
+
+/** Accepts only a console-relative ForgeStudio link to the returned brief for the expected community. */
+export function parseHandoffResult(body: unknown, expectedPropertyId: string): ConfirmedHandoff | null {
+  if (!body || typeof body !== 'object' || typeof expectedPropertyId !== 'string' || !expectedPropertyId) return null
+  const { briefId, href } = body as { briefId?: unknown; href?: unknown }
+  if (typeof briefId !== 'string' || !BRIEF_UUID.test(briefId) || typeof href !== 'string') return null
+  // Relative paths only: no scheme, protocol-relative or backslash-normalized hosts.
+  if (!href.startsWith('/') || href.startsWith('//') || href.includes('\\')) return null
+  try {
+    const url = new URL(href, 'https://p11.local')
+    if (url.origin !== 'https://p11.local' || url.pathname !== '/dashboard/forgestudio') return null
+    if (url.searchParams.get('propertyId') !== expectedPropertyId || url.searchParams.get('briefId') !== briefId) return null
+    return { briefId, href }
+  } catch { return null }
+}
+export const handoffStorageKey = (propertyId: string, decisionKey: string, revision: number) => `p11.recHandoff.v1:${propertyId}:${decisionKey}:${revision}`
+type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>
+const sessionStore = (): KeyValueStorage | null => { try { return typeof window === 'undefined' ? null : window.sessionStorage } catch { return null } }
+/** Reads a confirmed handoff for this exact decision revision; restricted or corrupt storage reads as none. */
+export function readStoredHandoff(storage: KeyValueStorage | null, key: string, expectedPropertyId: string): ConfirmedHandoff | null {
+  try { const raw = storage?.getItem(key); return raw ? parseHandoffResult(JSON.parse(raw), expectedPropertyId) : null } catch { return null }
+}
+export function writeStoredHandoff(storage: KeyValueStorage | null, key: string, value: ConfirmedHandoff): void {
+  try { storage?.setItem(key, JSON.stringify(value)) } catch { /* The link still shows for this page view. */ }
+}
+const noSubscription = () => () => {}
+
+function ForgeBriefHandoff({ propertyId, decisionKey, revision }: { propertyId: string; decisionKey: string; revision: number }) {
+  const storageKey = handoffStorageKey(propertyId, decisionKey, revision)
+  const storedRaw = useSyncExternalStore(noSubscription, () => { try { return sessionStore()?.getItem(storageKey) ?? null } catch { return null } }, () => null)
+  const [created, setCreated] = useState<ConfirmedHandoff | null>(null)
+  const { post, busy, error, refreshPending, retryRefresh } = useIdempotentPost()
+  const confirmed = created ?? (storedRaw ? readStoredHandoff({ getItem: () => storedRaw, setItem: () => {} }, storageKey, propertyId) : null)
+  const create = async () => {
+    await post('/api/intelligence/recommendations/handoff', { propertyId, decisionKey, expectedRevision: revision }, async body => {
+      const result = parseHandoffResult(body, propertyId)
+      if (!result) throw new Error(HANDOFF_UNCONFIRMED)
+      writeStoredHandoff(sessionStore(), storageKey, result)
+      setCreated(result)
+    }, body => parseHandoffResult(body, propertyId) ? null : HANDOFF_UNCONFIRMED)
+  }
+  if (confirmed) return <p role="status" className="mt-2 text-sm text-emerald-800">Reviewable saved draft brief in ForgeStudio. Nothing was generated or published. <Link className="underline" href={confirmed.href}>Open reviewable draft brief in ForgeStudio</Link></p>
+  return <div className="mt-2">
+    <button type="button" className={secondary} disabled={busy || refreshPending} onClick={() => void create()}>{busy ? 'Creating draft brief…' : 'Create ForgeStudio draft brief'}</button>
+    <p className="mt-1 text-xs text-gray-500">Saves a reviewable draft brief in ForgeStudio from this approved work. Content generation, approval and publishing stay in ForgeStudio.</p>
+    {error && <p role="alert" className="console-error mt-2">{error}</p>}
+    {refreshPending && <RetryRefresh busy={busy} onRetry={() => void retryRefresh(() => {})} />}
+  </div>
 }
 
 function BasecampLink({ url }: { url: string }) {
@@ -260,19 +354,27 @@ export function recordedDecisionActions(record: Pick<DecisionRecord, 'state' | '
   }
 }
 /** Measurement events recorded at or after the decision was implemented. */
+/** Select value to form state: only a closed-enum direction, or '' (not labelled). */
+export function selectOutcomeDirection(value: string): OutcomeDirection | '' {
+  return (outcomeDirections as readonly string[]).includes(value) ? value as OutcomeDirection : ''
+}
+/** Form state to the measured payload: a cleared selection is sent as null, never as free text. */
+export function measuredDirection(value: OutcomeDirection | ''): OutcomeDirection | null {
+  return value === '' ? null : value
+}
 export function eligibleMeasurements(events: ProductEvent[], document: Pick<Document, 'updated_at'>) {
   const since = Date.parse(document.updated_at)
   return events.filter(event => event.purpose === 'measurement' && Date.parse(event.created_at) >= since)
 }
 
-function RecordedDecision({ propertyId, record, events, canManage, onChanged }: {
-  propertyId: string; record: DecisionRecord; events: ProductEvent[]; canManage: boolean; onChanged: () => Promise<void>;
+function RecordedDecision({ propertyId, record, events, canManage, onChanged, handoffScope }: {
+  propertyId: string; record: DecisionRecord; events: ProductEvent[]; canManage: boolean; onChanged: () => Promise<void>; handoffScope?: HandoffScope;
 }) {
   const { document, payload } = record
   const [op, setOp] = useState<RecordedOp | null>(null)
   const [reason, setReason] = useState('')
   const [details, setDetails] = useState({ owner: payload.owner, basecampUrl: payload.basecampUrl, releaseEvent: payload.releaseEvent ?? '', expectedImpact: payload.expectedImpact, rollback: payload.rollback })
-  const [measure, setMeasure] = useState({ measurementEvent: '', result: '' })
+  const [measure, setMeasure] = useState<{ measurementEvent: string; result: string; outcomeDirection: OutcomeDirection | '' }>({ measurementEvent: '', result: '', outcomeDirection: '' })
   const { post, busy, error, refreshPending, retryRefresh, reset } = useIdempotentPost()
   const releases = events.filter(event => event.purpose === 'release')
   const measurements = eligibleMeasurements(events, document)
@@ -296,18 +398,24 @@ function RecordedDecision({ propertyId, record, events, canManage, onChanged }: 
     }
     const body: Record<string, unknown> = { propertyId, kind: 'recommendation', key: document.key, expectedRevision: document.revision, operation: op, reason: reason.trim() }
     if (op === 'save') body.payload = { ...payload, owner: details.owner.trim(), basecampUrl: details.basecampUrl.trim(), releaseEvent: details.releaseEvent || null, expectedImpact: details.expectedImpact, rollback: details.rollback }
-    if (op === 'measure') body.payload = { ...payload, result: measure.result.trim(), measurementEvent: measure.measurementEvent || null }
+    if (op === 'measure') body.payload = { ...payload, result: measure.result.trim(), measurementEvent: measure.measurementEvent || null, outcomeDirection: measuredDirection(measure.outcomeDirection) }
     if (await post('/api/intelligence', body, onChanged)) setOp(null)
   }
   const status = document.status
   const actions = recordedDecisionActions(record)
   const noMeasurements = op === 'measure' && !measurements.length
+  const handoff = ['proposed_work', 'approved'].includes(record.state)
+    ? recommendationProductHandoff(payload.sourceAnalysis.category, propertyId, handoffScope) : null
   return <li className="rounded-xl border border-gray-200 p-4 text-sm">
     <div className="flex flex-wrap items-center gap-2"><h4 className="font-semibold">{payload.title}</h4><DecisionBadge record={record} /><span className="rounded-full bg-stone-100 px-3 py-1 text-xs capitalize">{payload.sourceAnalysis.category}</span></div>
     <p className="mt-2 text-gray-600">Owner: {payload.owner} {payload.basecampUrl && <> · <BasecampLink url={payload.basecampUrl} /></>}</p>
     <p className="mt-1">Team note: {payload.decision.note}</p>
     <p className="mt-1 text-xs text-gray-500">From AI analysis {payload.sourceAnalysis.sourceHash.slice(0, 8)} · generated {formatWhen(payload.sourceAnalysis.generatedAt)} · decided {formatWhen(payload.decision.decidedAt)}</p>
     {status === 'measured' && payload.result && <p className="mt-2 rounded-lg bg-emerald-50 p-3">Observed result: {payload.result}</p>}
+    {status === 'measured' && <div className="mt-2"><OutcomeBadge direction={payload.outcomeDirection} /></div>}
+    {handoff && <p className="mt-2 text-sm"><Link className="underline" href={handoff.href}>{handoff.label}</Link> <span className="text-xs text-gray-500">{handoff.description}</span></p>}
+    {canManage && record.state === 'approved' && handoff?.canCreateForgeBrief && payload.executionType === 'content' &&
+      <ForgeBriefHandoff propertyId={propertyId} decisionKey={document.key} revision={document.revision} />}
     {['dismissed', 'withdrawn'].includes(status) && <p className="mt-2 text-xs text-gray-500">This can be reconsidered from the matching AI recommendation.</p>}
     {canManage && actions.length > 0 && <div className="mt-3 flex flex-wrap gap-2">
       {actions.map(action => <button key={action.op} type="button" className={secondary} disabled={busy || refreshPending} onClick={() => open(action.op)}>{action.label}</button>)}
@@ -327,6 +435,8 @@ function RecordedDecision({ propertyId, record, events, canManage, onChanged }: 
           <label className="flex flex-col">Confirmed measurement action<select className={input} required value={measure.measurementEvent} onChange={event => { reset(); setMeasure({ ...measure, measurementEvent: event.target.value }) }}>
             <option value="">Select a measurement</option>{measurements.map(event => <option key={event.id} value={event.id}>{eventLabel(event)}</option>)}</select></label>
           <label className="flex flex-col">Observed result<textarea className={textarea} required minLength={3} maxLength={8000} value={measure.result} onChange={event => { reset(); setMeasure({ ...measure, result: event.target.value }) }} /></label>
+          <label className="flex flex-col">Outcome direction (optional)<select className={input} value={measure.outcomeDirection} onChange={event => { reset(); setMeasure({ ...measure, outcomeDirection: selectOutcomeDirection(event.target.value) }) }}>
+            <option value="">Not labelled</option>{outcomeDirections.map(direction => <option key={direction} value={direction}>{OUTCOME_DIRECTION_LABELS[direction]}</option>)}</select></label>
         </> : <p className="text-amber-900">No eligible measurement events recorded since this decision was implemented.</p>)}
         <label className="flex flex-col">Reason<textarea className={textarea} required minLength={3} maxLength={1000} value={reason} onChange={event => { reset(); setReason(event.target.value) }} /></label>
         <div className="flex gap-2">
@@ -352,6 +462,7 @@ export function AIRecommendations({ propertyId, propertyName, reportScope, docum
     if (!parsed.success || !parsed.data.sourceAnalysis || !parsed.data.decision) return []
     return [{ document, payload: parsed.data as DecisionRecord['payload'], state: effectiveRecommendationDecisionState(document) }]
   }).sort((a, b) => b.document.updated_at.localeCompare(a.document.updated_at))
+  const summary = summarizeDecisions(decisions.map(record => record.document))
   const decisionByFingerprint = new Map(decisions.map(record => [record.payload.sourceAnalysis.fingerprint, record]))
   const reports = documents.flatMap(document => {
     if (document.property_id !== propertyId || document.kind !== 'recommendation' || ['withdrawn', 'dismissed'].includes(document.status)) return []
@@ -403,7 +514,13 @@ export function AIRecommendations({ propertyId, propertyName, reportScope, docum
     saved.segment?.channel === segment?.channel && saved.segment?.account === segment?.account
   const report = reports.find(item => item.document.id === selected) ?? reports.find(item => matches(item.generation)) ?? reports[0]
   const generation = report?.generation
+  const handoffScope: HandoffScope = reportScope
+    ? { start: reportScope.start, end: reportScope.end, channel: reportScope.channel, account: reportScope.account, compare: reportScope.compare }
+    : period
   return <div className="space-y-6">
+    {summary.dueForReview > 0 && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+      {summary.dueForReview} deferred recommendation{summary.dueForReview === 1 ? '' : 's'} due for review. <a className="font-medium underline" href="#recorded-decisions">Review recorded decisions</a>
+    </p>}
     <section className="console-panel p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -467,7 +584,8 @@ export function AIRecommendations({ propertyId, propertyName, reportScope, docum
     {decisions.length > 0 && <section id="recorded-decisions" className="console-panel p-6" aria-label="Recorded decisions and proposed work">
       <h3 className="font-semibold">Recorded decisions &amp; proposed work</h3>
       <p className="mt-1 text-sm text-gray-600">Team decisions on AI recommendations. Approval, implementation and measurement are recorded here; external work still happens in the relevant product.</p>
-      <ul className="mt-4 space-y-3">{decisions.map(record => <RecordedDecision key={`${record.document.id}:${record.document.revision}`} propertyId={propertyId} record={record} events={events} canManage={canManage} onChanged={onChanged} />)}</ul>
+      <DecisionScoreboard summary={summary} />
+      <ul className="mt-4 space-y-3">{decisions.map(record => <RecordedDecision key={`${record.document.id}:${record.document.revision}`} propertyId={propertyId} record={record} events={events} canManage={canManage} onChanged={onChanged} handoffScope={handoffScope} />)}</ul>
     </section>}
   </div>
 }

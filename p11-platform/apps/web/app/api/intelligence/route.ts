@@ -23,6 +23,7 @@ import {
 import {
   intelligenceActor,
   readDocuments,
+  readPropertyOrgId,
   saveDocument,
   canonicalInformation,
   intelligenceDb,
@@ -70,13 +71,14 @@ export async function GET(req: NextRequest) {
     }
     const id = propertyIdSchema.parse(p.get("propertyId"));
     await intelligenceActor(id);
+    const orgId = await readPropertyOrgId(id);
     if (kind === "direction") {
       const db = createServiceClient();
       const [set, briefs] = await Promise.all([
         db.from("siteforge_creative_direction_sets").select("selected_direction_id")
           .eq("property_id", id).eq("status", "approved")
           .order("approved_at", { ascending: false }).limit(1).maybeSingle(),
-        readDocuments(id, ["creative"]),
+        readDocuments(id, ["creative"], orgId),
       ]);
       if (set.error) throw new IntelligenceError("Website direction could not be loaded.");
       const website = set.data?.selected_direction_id
@@ -100,11 +102,12 @@ export async function GET(req: NextRequest) {
       });
     }
     const [documents, history, events] = await Promise.all([
-      readDocuments(id),
+      readDocuments(id, undefined, orgId),
       intelligenceDb()
         .from("property_intelligence_changes")
         .select("id,actor_id,input,created_at")
         .eq("property_id", id)
+        .eq("org_id", orgId)
         .order("created_at", { ascending: false })
         .limit(50),
       createServiceClient()

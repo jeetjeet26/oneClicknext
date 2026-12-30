@@ -2,6 +2,7 @@
 import {reportOutcomeScope, supportsOutcome, tracksLeases} from "@/utils/delivery/outcome-scope";
 import {
   useEffect,
+  useRef,
   useState,
   useId,
   cloneElement,
@@ -19,6 +20,7 @@ import { usePropertyContext } from "@/components/layout/PropertyContext";
 import { reportAudience, reportReview } from "@/utils/delivery/review";
 import { parseOutcomeCsv } from "@/utils/delivery/model";
 import { buildBiReport, type BiReport } from "@/utils/analytics/report-data";
+import { draftRequestAction, invalidateDraft, isDraftCurrent, startDraft, REPLACE_EDITS_PROMPT } from "@/utils/delivery/narrative-draft-state";
 import { button, primary, field, panel, type Save } from "./styles";
 import { FunnelSummary } from "@/components/client-portal/FunnelSummary";
 type Props = { data: Workspace; disabled: boolean; save: Save };
@@ -515,8 +517,58 @@ function ReportCard({
   const [attempt, setAttempt] = useState(0);
   const [withdraw, setWithdraw] = useState(false);
   const editable = r.state !== "published" && (r.state !== "approved" || editing === r.id);
+  const [drafting, setDrafting] = useState(false);
+  const [draftNote, setDraftNote] = useState<{ caveats: string[] } | null>(null);
+  const [draftError, setDraftError] = useState("");
+  const [confirmReplace, setConfirmReplace] = useState(false);
+  const draftGen = useRef(0);
+  const draftAbort = useRef<AbortController | null>(null);
+  const draftContext = useRef({ reportId: r.id, revision: r.revision, editing });
+  useEffect(() => {
+    draftContext.current = { reportId: r.id, revision: r.revision, editing };
+  }, [r.id, r.revision, editing]);
+  // A late response never lands after unmount, a revision change or another report being edited.
+  useEffect(() => {
+    const gen = draftGen, abort = draftAbort;
+    return () => { gen.current = invalidateDraft(gen.current); abort.current?.abort(); abort.current = null; };
+  }, [r.id, r.revision, editing]);
+  function cancelDraft() {
+    draftGen.current = invalidateDraft(draftGen.current);
+    draftAbort.current?.abort(); draftAbort.current = null;
+    setDrafting(false); setConfirmReplace(false);
+  }
+  // Populates the editable fields only. Saving, approval and publication stay manual.
+  async function draftNarrative(confirmed = false) {
+    if (disabled || drafting) return;
+    if (draftRequestAction(dirty, confirmed) === "confirm") { setConfirmReplace(true); return; }
+    setConfirmReplace(false);
+    draftAbort.current?.abort();
+    const ticket = startDraft(draftGen.current, r.id, r.revision);
+    const controller = new AbortController();
+    draftGen.current = ticket.gen; draftAbort.current = controller;
+    const current = () => !controller.signal.aborted && isDraftCurrent(ticket, { gen: draftGen.current, ...draftContext.current });
+    setDrafting(true); setDraftError(""); setDraftNote(null);
+    try {
+      const response = await fetch("/api/delivery/narrative", {
+        method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", signal: controller.signal,
+        body: JSON.stringify({ propertyId: data.propertyId, reportId: r.id, expectedRevision: r.revision }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!current()) return;
+      if (!response.ok || typeof body.summary !== "string" || typeof body.nextSteps !== "string")
+        throw Error(typeof body.error === "string" && body.error ? body.error : "The draft could not be prepared.");
+      setSummary(body.summary.slice(0, 4000)); setNextSteps(body.nextSteps.slice(0, 2000));
+      setEditing(r.id); setReviewing(false);
+      setDraftNote({ caveats: Array.isArray(body.caveats) ? body.caveats.filter((c: unknown): c is string => typeof c === "string").slice(0, 8) : [] });
+    } catch (e) {
+      if (current()) setDraftError(e instanceof Error ? e.message : "The draft could not be prepared.");
+    } finally {
+      if (draftAbort.current === controller || draftAbort.current === null) { draftAbort.current = null; setDrafting(false); }
+    }
+  }
   function reset() {
-    setSummary(r.summary); setNextSteps(r.next_steps); setEditing(null); setReviewing(false);
+    cancelDraft();
+    setSummary(r.summary); setNextSteps(r.next_steps); setEditing(null); setReviewing(false); setDraftNote(null);
   }
   useEffect(() => {
     if (!reviewing) return;
@@ -561,6 +613,7 @@ function ReportCard({
   const { dirty, valid, next } = reportReview(r, summary, nextSteps, !!preview);
   const canTransition = !disabled && !editing && !!next && !!audience && reviewing;
   function review() {
+    cancelDraft();
     setAudience(null); setAudienceError(""); setReviewing(true); setWithdraw(false);
   }
   return (
@@ -660,7 +713,22 @@ function ReportCard({
             <strong>Next steps:</strong> {r.next_steps}
           </p>
         </>
-      ) : (
+      ) : (<>
+        {preview && data.canManage && <div className="mb-4 space-y-2">
+          <button type="button" className={button} disabled={disabled || drafting || confirmReplace} onClick={() => void draftNarrative()}>
+            {drafting ? "Drafting…" : "Draft executive summary & next steps"}
+          </button>
+          {confirmReplace && <div role="alertdialog" aria-label={REPLACE_EDITS_PROMPT} className="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            <span>{REPLACE_EDITS_PROMPT}</span>
+            <button type="button" className={button} disabled={disabled} onClick={() => void draftNarrative(true)}>Replace edits</button>
+            <button type="button" className={button} onClick={() => setConfirmReplace(false)}>Cancel</button>
+          </div>}
+          {draftError && <p role="alert" className="text-sm text-amber-900">{draftError}</p>}
+          {draftNote && <div role="status" className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+            <p>Draft populated from saved report evidence and approved recommendations. Review and edit before saving.</p>
+            {draftNote.caveats.length > 0 && <ul className="mt-2 list-disc pl-5 text-xs">{draftNote.caveats.map((c, i) => <li key={i}>{c}</li>)}</ul>}
+          </div>}
+        </div>}
         <form
           className="space-y-4"
           onSubmit={(e) => {
@@ -681,11 +749,11 @@ function ReportCard({
               rows={4}
               name="summary"
               value={summary}
-              onChange={e => { setSummary(e.target.value); setEditing(r.id); setReviewing(false); }}
+              onChange={e => { cancelDraft(); setSummary(e.target.value); setEditing(r.id); setReviewing(false); }}
               minLength={10}
               maxLength={4000}
               required
-              disabled={disabled}
+              disabled={disabled || drafting}
             />
           </Label>
           <Label text="Next steps for the coming month">
@@ -694,11 +762,11 @@ function ReportCard({
               rows={2}
               name="nextSteps"
               value={nextSteps}
-              onChange={e => { setNextSteps(e.target.value); setEditing(r.id); setReviewing(false); }}
+              onChange={e => { cancelDraft(); setNextSteps(e.target.value); setEditing(r.id); setReviewing(false); }}
               minLength={3}
               maxLength={2000}
               required
-              disabled={disabled}
+              disabled={disabled || drafting}
             />
           </Label>
           {editing === r.id && <p role="status" className="text-sm text-amber-900">
@@ -712,7 +780,7 @@ function ReportCard({
             {editing === r.id && <button type="button" className={button} disabled={disabled} onClick={reset}>Discard edits</button>}
           </div>
         </form>
-      )}
+      </>)}
       <div className="mt-5 flex flex-wrap gap-3 border-t border-slate-100 pt-4">
         {next && !reviewing && !editing && !withdraw && <button className={primary} disabled={disabled} onClick={review}>
           {next === "approved" ? "Review for approval" : "Review for publication"}

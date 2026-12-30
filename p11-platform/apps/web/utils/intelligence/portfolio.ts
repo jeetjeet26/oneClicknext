@@ -44,6 +44,7 @@ export async function readPortfolio(
   const actor = await portalActor(),
     db = createServiceClient();
   let scope: Awaited<ReturnType<typeof clientScope>> | null = null;
+  let actorOrgId: string | null = null;
   let properties: Array<{
     id: string;
     name: string;
@@ -69,6 +70,7 @@ export async function readPortfolio(
       .single();
     if (p.error || !p.data?.org_id)
       throw new IntelligenceError("Workspace access is required.", 403);
+    actorOrgId = p.data.org_id as string;
     properties = await brainRpc<Array<{id:string;name:string}>>("brain_list_communities",{p_actor_id:actor.id,p_capability:propertyId?'read':'portfolio'});
   }
   if(selectedPropertyIds){if(selectedPropertyIds.some(id=>!properties.some(p=>p.id===id)))throw new IntelligenceError('Selected properties are unavailable.',403);properties=properties.filter(p=>selectedPropertyIds.includes(p.id));}
@@ -84,16 +86,21 @@ export async function readPortfolio(
     priorEnd = day(Date.parse(start) - 86400000),
     priorStart = day(Date.parse(start) - days * 86400000);
   // Read business models only after the result set has been authorized and paged.
-  const models = properties.length ? await db.from("properties").select("id, property_type, settings")
+  const models = properties.length ? await db.from("properties").select("id, org_id, property_type, settings")
     .in("id", properties.map(p => p.id)) : { data: [] };
   const outcomes = new Map((models.data ?? []).map(p => [p.id, outcomeScope(communityModel(p))]));
+  // Service-role intelligence reads are bound to the property's verified organization.
+  const orgOf = new Map((models.data ?? []).map(p => [p.id, typeof p.org_id === "string" ? p.org_id : null]));
   const results = [];
   // Bound concurrency and aggregate only authorized property scopes.
   for (let offset = 0; offset < properties.length; offset += 5) {
     const group = await Promise.all(
       properties.slice(offset, offset + 5).map(async (p) => {
         if(communityScope)await requireCurrentScope(communityScope,p.id);
-        const [current, previous, docs, delivery, market, changes] =
+        const propertyOrgId = orgOf.get(p.id) ?? null;
+        if (!propertyOrgId || (!client && propertyOrgId !== actorOrgId))
+          throw new IntelligenceError("Property not available.", 403);
+        const [current, previous, orgDocs, delivery, market, changes] =
           await Promise.all([
             readMarketingFacts(db, {
               propertyId: p.id,
@@ -107,7 +114,7 @@ export async function readPortfolio(
               startDate: priorStart,
               endDate: priorEnd,
             }),
-            readDocuments(p.id),
+            readDocuments(p.id, undefined, propertyOrgId),
             client
               ? portalRpc("read_client_delivery", {
                   p_actor_id: actor.id,
@@ -142,6 +149,7 @@ export async function readPortfolio(
           throw new IntelligenceError(
             "Market context or activity could not be loaded.",
           );
+        const docs = orgDocs.filter((d) => d.property_id === p.id && d.org_id === propertyOrgId);
         const competitorIds = (market.data ?? []).map((c) => c.id);
         const unitData = competitorIds.length
           ? await db
@@ -234,6 +242,7 @@ export async function readPortfolio(
               confidence: value.confidence,
               expectedImpact: value.expectedImpact,
               result: value.result,
+              outcomeDirection: d.status === "measured" ? (value.outcomeDirection ?? null) : null,
               ...(!client
                 ? {
                     owner: value.owner,

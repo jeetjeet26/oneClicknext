@@ -4,7 +4,8 @@ import { expect, it } from 'vitest'
 import { AIRecommendations } from './AIRecommendations'
 import type { Document } from '@/utils/intelligence/contracts'
 import { recommendationFingerprint as fingerprint, postActionState, idlePostActionState, REFRESH_FAILED_MESSAGE, effectiveRecommendationDecisionState } from '@/utils/intelligence/recommendation-decisions-shared'
-import { eligibleMeasurements, recordedDecisionActions } from './AIRecommendations'
+import { eligibleMeasurements, recordedDecisionActions, parseHandoffResult, handoffStorageKey, readStoredHandoff, writeStoredHandoff, scoreboardTiles, selectOutcomeDirection, measuredDirection } from './AIRecommendations'
+import { summarizeDecisions } from '@/utils/intelligence/recommendation-decisions-shared'
 const render = (documents: Document[] = [], canManage = true) => renderToStaticMarkup(React.createElement(AIRecommendations, { propertyId: 'cayman', propertyName: 'Cayman', documents, canManage, onChanged: async () => {} }))
 it('replaces the manual recommendation form with community-scoped AI generation', () => {
   const html = render()
@@ -108,7 +109,7 @@ function decision(status: Document['status'], disposition: 'proposed_work' | 'de
       expectedImpact: 'Fewer duplicates.', rollback: 'Restore.', result: status === 'measured' ? 'Duplicates fell to zero.' : '', releaseEvent: null, measurementEvent: null,
       sourceAnalysis: { documentId: analysisId, sourceHash: 'abcdef12' + 'a'.repeat(56), generatedAt: observedAt, recommendationIndex: 0, fingerprint: fingerprint(item as never),
         title: item.title, category: 'data', priority: 'medium', action: 'Check event setup.', steps: ['Open the report.'], measurement: 'Compare.', evidenceIds: ['campaign:test'] },
-      decision: { disposition, note: 'Team agreed to check tracking', reviewAfter: disposition === 'deferred' ? '2027-02-01' : null, decidedAt: observedAt },
+      decision: { disposition, note: 'Team agreed to check tracking', reviewAfter: disposition === 'deferred' ? '2099-02-01' : null, decidedAt: observedAt },
       ...over,
     } }
 }
@@ -118,14 +119,14 @@ it('offers decision controls on AI cards only to managers', () => {
   const manager = render([analysisDoc()])
   for (const label of ['Create work', 'Defer', 'Reject']) expect(manager).toContain('>' + label + '<')
   const reader = render([analysisDoc(), decision('draft', 'proposed_work')], false)
-  for (const label of ['Create work', 'Update work', '>Defer<', '>Reject<', 'Approve', 'Edit details', 'Withdraw', 'type="date"']) expect(reader).not.toContain(label)
+  for (const label of ['Create work', 'Update work', '>Defer<', '>Reject<', '>Approve<', 'Edit details', 'Withdraw', 'type="date"']) expect(reader).not.toContain(label)
   expect(reader).toContain('Proposed work')
 })
 
 it('shows saved decisions on matching cards and in the recorded decisions list', () => {
   const html = render([analysisDoc(), decision('draft', 'deferred')])
-  expect(html).toContain('Deferred · revisit 2027-02-01')
-  expect(html.split('Deferred · revisit 2027-02-01').length - 1).toBe(2)
+  expect(html).toContain('Deferred · revisit 2099-02-01')
+  expect(html.split('Deferred · revisit 2099-02-01').length - 1).toBe(2)
   expect(html).toContain('Recorded decisions &amp; proposed work')
   expect(html).toContain('Team agreed to check tracking'); expect(html).toContain('Web team')
   expect(html).toContain('rel="noopener noreferrer"'); expect(html).toContain('abcdef12')
@@ -209,4 +210,113 @@ it('keeps a recorded decision locked and retries only the refresh after a refres
   expect(state).toMatchObject({ busy: true, refreshPending: true })
   expect(postActionState(state, { type: 'refresh_failed' })).toMatchObject({ refreshPending: true, busy: false })
   expect(postActionState(state, { type: 'refreshed' })).toEqual(idlePostActionState)
+})
+
+const contentDecision = (status: Document['status'], over: Record<string, unknown> = {}) => {
+  const base = decision(status, 'proposed_work', over)
+  const payload = base.payload as Record<string, unknown>
+  return { ...base, payload: { ...payload, executionType: 'content', sourceAnalysis: { ...(payload.sourceAnalysis as object), category: 'content' }, ...over } } as Document
+}
+
+it('shows a due-for-review banner and badge for overdue deferrals', () => {
+  const overdue = decision('draft', 'deferred')
+  ;(overdue.payload as { decision: { reviewAfter: string } }).decision.reviewAfter = '2026-01-05'
+  const html = render([analysisDoc(), overdue])
+  expect(html).toContain('1 deferred recommendation due for review')
+  expect(html).toContain('href="#recorded-decisions"')
+  expect(html).toContain('Due for review · revisit 2026-01-05')
+  const notDue = render([analysisDoc(), decision('draft', 'deferred')])
+  expect(notDue).not.toContain('deferred recommendation due for review'); expect(notDue).not.toContain('Due for review · revisit')
+})
+
+it('renders a decision scoreboard with outcome counts once results are measured', () => {
+  const html = render([analysisDoc(), decision('draft', 'proposed_work')])
+  expect(html).toContain('Decision scoreboard')
+  for (const label of ['Proposed', 'Approved', 'Implemented', 'Measured', 'Deferred', 'Rejected', 'Pending rejection']) expect(html).toContain('>' + label + '</dt>')
+  expect(html).toContain('>0 (0 due)</dd>'); expect(html).not.toContain('>Withdrawn</dt>'); expect(html).not.toContain('>Due for review</dt>')
+  expect(html).not.toContain('aria-label="Measured outcomes"')
+  const measured = render([analysisDoc(), decision('measured', 'proposed_work', { outcomeDirection: 'regressed' })])
+  expect(measured).toContain('aria-label="Measured outcomes"')
+  for (const label of ['Improved', 'Flat', 'Regressed', 'Inconclusive']) expect(measured).toContain('>' + label + '</dt>')
+  expect(measured).toContain('Outcome: Regressed')
+  expect(render([analysisDoc(), decision('measured', 'proposed_work')])).not.toContain('Outcome: ')
+})
+
+it('links proposed and approved work to its product without exposing mutation controls to readers', () => {
+  const proposed = render([analysisDoc(), decision('draft', 'proposed_work')])
+  expect(proposed).toContain('Review data sources'); expect(proposed).toContain('section=sources&amp;propertyId=cayman')
+  const approvedContent = render([analysisDoc(), contentDecision('approved')])
+  expect(approvedContent).toContain('href="/dashboard/forgestudio?propertyId=cayman&amp;tab=campaigns"')
+  expect(approvedContent).toContain('Create ForgeStudio draft brief')
+  expect(approvedContent).toContain('Saves a reviewable draft brief in ForgeStudio'); expect(approvedContent).not.toMatch(/editable draft brief/i)
+  // Proposed (not yet approved) content work and approved non-content work never offer a brief.
+  expect(render([analysisDoc(), contentDecision('draft')])).not.toContain('Create ForgeStudio draft brief')
+  expect(render([analysisDoc(), decision('approved', 'proposed_work')])).not.toContain('Create ForgeStudio draft brief')
+  for (const status of ['implemented', 'measured'] as const) expect(render([analysisDoc(), contentDecision(status)])).not.toContain('Open ForgeStudio')
+  const reader = render([analysisDoc(), contentDecision('approved')], false)
+  expect(reader).toContain('Open ForgeStudio')
+  for (const label of ['Create ForgeStudio draft brief', '>Withdraw<', '>Reject<', 'Record implementation', 'Edit to attach action', '<form', '<select']) expect(reader).not.toContain(label)
+})
+
+it('shows pending rejections, withdrawn decisions and due deferrals as a subset of deferred', () => {
+  const d = (status: Document['status'], disposition: string, reviewAfter: string | null = null) => ({ status, payload: { decision: { disposition, reviewAfter } } })
+  const summary = summarizeDecisions([d('draft', 'deferred', '2026-01-01'), d('draft', 'deferred', '2099-01-01'), d('draft', 'deferred', '2026-01-02'),
+    d('draft', 'rejected'), d('withdrawn', 'proposed_work')], '2026-06-01')
+  const tiles = Object.fromEntries(scoreboardTiles(summary))
+  expect(tiles).toMatchObject({ Deferred: '3 (2 due)', 'Pending rejection': '1', Withdrawn: '1' })
+  expect(Object.fromEntries(scoreboardTiles(summarizeDecisions([])))).not.toHaveProperty('Withdrawn')
+})
+
+it('links every product handoff with the community and keeps reviewers on the same community', () => {
+  for (const html of [render([analysisDoc(), decision('draft', 'proposed_work')]), render([analysisDoc(), contentDecision('approved')])])
+  {
+    const hrefs = html.match(/href="\/dashboard\/[^"]+"/g) ?? []
+    expect(hrefs.length).toBeGreaterThan(0)
+    for (const href of hrefs) expect(href).toContain('propertyId=cayman')
+  }
+})
+
+it('accepts only a confirmed, console-relative ForgeStudio brief link', () => {
+  const briefId = '0b9f2a1c-3d4e-4f50-a617-28394a5b6c7d'
+  const href = `/dashboard/forgestudio?propertyId=cayman&tab=campaigns&briefId=${briefId}`
+  expect(parseHandoffResult({ briefId, href, reused: true }, 'cayman')).toEqual({ briefId, href })
+  for (const bad of [null, {}, { briefId: 'brief-1', href: '/dashboard/forgestudio?propertyId=cayman&briefId=brief-1' }, { briefId, href: 'https://evil.example/dashboard/forgestudio?propertyId=cayman&briefId=' + briefId },
+    { briefId, href: '/dashboard/forgestudio?propertyId=cayman&tab=campaigns' }, { briefId, href: '/dashboard/forgestudio?propertyId=cayman&briefId=0b9f2a1c-3d4e-4f50-a617-000000000000' }, { briefId, href: '/dashboard/siteforge?propertyId=cayman&briefId=' + briefId },
+    // Missing or another community's propertyId.
+    { briefId, href: `/dashboard/forgestudio?tab=campaigns&briefId=${briefId}` }, { briefId, href: `/dashboard/forgestudio?propertyId=other&tab=campaigns&briefId=${briefId}` },
+    // Wrong pathname, including traversal and prefix lookalikes.
+    { briefId, href: `/dashboard/forgestudio/../siteforge?propertyId=cayman&briefId=${briefId}` }, { briefId, href: `/dashboard/forgestudiox?propertyId=cayman&briefId=${briefId}` },
+    // Non-relative URLs, even on the console placeholder origin.
+    { briefId, href: `https://p11.local/dashboard/forgestudio?propertyId=cayman&briefId=${briefId}` }, { briefId, href: `//evil.example/dashboard/forgestudio?propertyId=cayman&briefId=${briefId}` },
+    { briefId, href: `/\\evil.example/dashboard/forgestudio?propertyId=cayman&briefId=${briefId}` }])
+    expect(parseHandoffResult(bad, 'cayman')).toBeNull()
+  expect(parseHandoffResult({ briefId, href }, '')).toBeNull()
+  expect(parseHandoffResult({ briefId, href }, 'other')).toBeNull()
+})
+
+it('persists a confirmed handoff per decision revision and tolerates restricted storage', () => {
+  const briefId = '0b9f2a1c-3d4e-4f50-a617-28394a5b6c7d'
+  const value = { briefId, href: `/dashboard/forgestudio?propertyId=cayman&tab=campaigns&briefId=${briefId}` }
+  const map = new Map<string, string>()
+  const storage = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v) } }
+  const key = handoffStorageKey('cayman', 'rec-decision:' + 'b'.repeat(24), 3)
+  expect(key).toBe('p11.recHandoff.v1:cayman:rec-decision:' + 'b'.repeat(24) + ':3')
+  writeStoredHandoff(storage, key, value)
+  expect(readStoredHandoff(storage, key, 'cayman')).toEqual(value)
+  expect(readStoredHandoff(storage, key, 'other')).toBeNull()
+  expect(readStoredHandoff(storage, handoffStorageKey('cayman', 'rec-decision:' + 'b'.repeat(24), 4), 'cayman')).toBeNull()
+  map.set(key, '{not json'); expect(readStoredHandoff(storage, key, 'cayman')).toBeNull()
+  map.set(key, JSON.stringify({ briefId, href: 'https://evil.example' })); expect(readStoredHandoff(storage, key, 'cayman')).toBeNull()
+  const denied = { getItem: () => { throw new Error('SecurityError') }, setItem: () => { throw new Error('QuotaExceeded') } }
+  expect(() => writeStoredHandoff(denied, key, value)).not.toThrow(); expect(readStoredHandoff(denied, key, 'cayman')).toBeNull()
+  expect(readStoredHandoff(null, key, 'cayman')).toBeNull()
+})
+
+it('selects and clears an outcome direction using only the closed enum', () => {
+  for (const value of ['improved', 'flat', 'regressed', 'inconclusive']) {
+    expect(selectOutcomeDirection(value)).toBe(value); expect(measuredDirection(selectOutcomeDirection(value))).toBe(value)
+  }
+  for (const value of ['', 'better', 'IMPROVED', '<script>']) {
+    expect(selectOutcomeDirection(value)).toBe(''); expect(measuredDirection(selectOutcomeDirection(value))).toBeNull()
+  }
 })

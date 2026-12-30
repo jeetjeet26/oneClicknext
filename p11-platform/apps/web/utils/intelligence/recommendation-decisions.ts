@@ -6,7 +6,7 @@ import {
   type RecordDecisionInput,
 } from './recommendation-decisions-shared'
 import {
-  intelligenceActor, intelligenceDb, readDocuments, saveDocument, IntelligenceError, REQUEST_CONFLICT_MESSAGE,
+  intelligenceActor, intelligenceDb, readDocuments, readPropertyOrgId, saveDocument, IntelligenceError, REQUEST_CONFLICT_MESSAGE,
 } from './store'
 
 type Saved = Awaited<ReturnType<typeof saveDocument>>
@@ -19,12 +19,13 @@ const conflict = () => new IntelligenceError(REQUEST_CONFLICT_MESSAGE, 409)
 
 // A request id belongs to exactly one actor and property. Scope the lookup in PostgREST so a
 // foreign request id is never read; decide_property_intelligence still rejects it as a conflict.
-async function recordedChange(id: string, propertyId: string, actor: string) {
+async function recordedChange(id: string, propertyId: string, orgId: string, actor: string) {
   const r = await intelligenceDb().from('property_intelligence_changes')
-    .select('id,property_id,actor_id,input').eq('id', id).eq('property_id', propertyId).eq('actor_id', actor).maybeSingle()
+    .select('id,property_id,org_id,actor_id,input').eq('id', id).eq('property_id', propertyId)
+    .eq('org_id', orgId).eq('actor_id', actor).maybeSingle()
   if (r.error) throw new IntelligenceError('The decision could not be confirmed. Retry the same request to retrieve its result.')
   const row = r.data
-  if (!row || row.property_id !== propertyId || row.actor_id !== actor) return null
+  if (!row || row.property_id !== propertyId || row.org_id !== orgId || row.actor_id !== actor) return null
   return { ...row, input: (row.input && typeof row.input === 'object' ? row.input : {}) as RecordedInput }
 }
 
@@ -43,7 +44,7 @@ function sameDismissIntent(recorded: RecordedInput, key: string, input: RecordDe
   return recorded.kind === 'recommendation' && recorded.operation === 'dismiss' && recorded.key === key && recorded.reason === input.reason
 }
 
-async function dismissStep(actor: string, input: RecordDecisionInput, key: string, dismissId: string, revision: number): Promise<Saved> {
+async function dismissStep(actor: string, orgId: string, input: RecordDecisionInput, key: string, dismissId: string, revision: number): Promise<Saved> {
   await intelligenceActor(input.propertyId, true)
   try {
     return await saveDocument(actor, {
@@ -53,15 +54,15 @@ async function dismissStep(actor: string, input: RecordDecisionInput, key: strin
   } catch (error) {
     // A concurrent identical request may have completed the dismissal first.
     if (!isRequestConflict(error)) throw error
-    const row = await recordedChange(dismissId, input.propertyId, actor)
+    const row = await recordedChange(dismissId, input.propertyId, orgId, actor)
     if (!row || !sameDismissIntent(row.input, key, input)) throw error
     return replayRecorded(actor, dismissId, input.propertyId, row.input)
   }
 }
 
 /** Replays a previously recorded request of this actor for this property, or returns null if none exists. */
-async function tryReplayDecision(input: RecordDecisionInput, actor: string, saveId: string, dismissId: string): Promise<Saved | null> {
-  const saveRow = await recordedChange(saveId, input.propertyId, actor)
+async function tryReplayDecision(input: RecordDecisionInput, actor: string, orgId: string, saveId: string, dismissId: string): Promise<Saved | null> {
+  const saveRow = await recordedChange(saveId, input.propertyId, orgId, actor)
   if (!saveRow) return null
   const recorded = saveRow.input
   const payload = (recorded.payload && typeof recorded.payload === 'object' ? recorded.payload : {}) as Partial<Recommendation>
@@ -77,30 +78,32 @@ async function tryReplayDecision(input: RecordDecisionInput, actor: string, save
   if (!matches || typeof recorded.key !== 'string') throw conflict()
   const saved = await replayRecorded(actor, saveId, input.propertyId, recorded)
   if (input.disposition !== 'rejected' || saved.document.status === 'dismissed') return saved
-  const dismissRow = await recordedChange(dismissId, input.propertyId, actor)
+  const dismissRow = await recordedChange(dismissId, input.propertyId, orgId, actor)
   if (dismissRow) {
     if (!sameDismissIntent(dismissRow.input, recorded.key, input)) throw conflict()
     return replayRecorded(actor, dismissId, input.propertyId, dismissRow.input)
   }
   // The save completed but the dismissal was interrupted: finish it with rechecked authority.
-  return dismissStep(actor, input, recorded.key, dismissId, saved.document.revision)
+  return dismissStep(actor, orgId, input, recorded.key, dismissId, saved.document.revision)
 }
 
 export async function recordRecommendationDecision(rawInput: unknown) {
   const input = recordDecisionInputSchema.parse(rawInput)
   const actor = await intelligenceActor(input.propertyId, true)
+  // Resolve the owning organization before any replay so recorded changes are org-scoped.
+  const orgId = await readPropertyOrgId(input.propertyId)
   const saveId = deriveDecisionRequestUuid(input.requestId, 'save')
   const dismissId = deriveDecisionRequestUuid(input.requestId, 'dismiss')
   // Replay before date, freeze or source checks so a retry always returns its original result.
-  const replayed = await tryReplayDecision(input, actor, saveId, dismissId)
+  const replayed = await tryReplayDecision(input, actor, orgId, saveId, dismissId)
   if (replayed) return replayed
 
   const todayUtc = new Date().toISOString().slice(0, 10)
   if (input.disposition === 'deferred' && (!input.reviewAfter || input.reviewAfter < todayUtc))
     throw new IntelligenceError('Choose a revisit date of today or later for a deferred recommendation.', 400)
 
-  const docs = await readDocuments(input.propertyId, ['recommendation'])
-  const sourceDoc = docs.find(d => d.id === input.sourceDocumentId && d.property_id === input.propertyId && d.key.startsWith('ai-recommendations:'))
+  const docs = (await readDocuments(input.propertyId, ['recommendation'], orgId)).filter(d => d.org_id === orgId)
+  const sourceDoc = docs.find(d => d.id === input.sourceDocumentId && d.property_id === input.propertyId && d.org_id === orgId && d.key.startsWith('ai-recommendations:'))
   const parsedGeneration = sourceDoc && sourceDoc.payload && typeof sourceDoc.payload === 'object'
     ? aiRecommendationGeneration.safeParse((sourceDoc.payload as Record<string, unknown>).generation) : null
   if (!sourceDoc || !parsedGeneration?.success) throw new IntelligenceError('The AI analysis for this recommendation was not found.', 404)
@@ -169,10 +172,10 @@ export async function recordRecommendationDecision(rawInput: unknown) {
     // A concurrent identical request recorded this id first; replay it. A foreign
     // (other actor or property) request id is never visible here and stays a conflict.
     if (!isRequestConflict(error)) throw error
-    const replay = await tryReplayDecision(input, actor, saveId, dismissId)
+    const replay = await tryReplayDecision(input, actor, orgId, saveId, dismissId)
     if (replay) return replay
     throw error
   }
   if (input.disposition !== 'rejected' || saved.document.status === 'dismissed') return saved
-  return dismissStep(actor, input, key, dismissId, saved.document.revision)
+  return dismissStep(actor, orgId, input, key, dismissId, saved.document.revision)
 }
